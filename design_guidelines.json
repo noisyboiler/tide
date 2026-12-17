@@ -1,0 +1,217 @@
+{
+  "project_name": "Tide",
+  "archetype": "Organic Ocean Maritime Tech (Hybrid of Swiss Precision + Deep Trench Oceanic Atmosphere)",
+  "color_palette": {
+    "theme": "dark_dominant_ocean",
+    "background_abyss": "#070F18",
+    "background_deep_sea": "#0B1724",
+    "surface_trench_card": "#102235",
+    "surface_coastal_card_hover": "#172E47",
+    "border_tide_stroke": "#1E3A57",
+    "border_active_cyan": "#0EA5E9",
+    "text_foam_white": "#F0F9FF",
+    "text_driftwood_muted": "#8BA2B9",
+    "text_abyss_subtle": "#577390",
+    "primary_coral": "#FF6B6B",
+    "primary_coral_hover": "#FA5252",
+    "primary_coral_light": "rgba(255, 107, 107, 0.15)",
+    "accent_lagoon_cyan": "#38BDF8",
+    "accent_seafoam_teal": "#14B8A6",
+    "accent_amber_buoy": "#F59E0B",
+    "ripple_glow": "rgba(56, 189, 248, 0.2)"
+  },
+  "typography": {
+    "headings_display": "Outfit, -apple-system, sans-serif",
+    "body_font": "IBM Plex Sans, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif",
+    "mono_meta": "JetBrains Mono, monospace",
+    "scales": {
+      "h1_title": "text-3xl sm:text-4xl font-bold tracking-tight text-[#F0F9FF]",
+      "h2_section": "text-xl sm:text-2xl font-semibold tracking-tight text-[#F0F9FF]",
+      "h3_sub": "text-lg font-medium text-[#F0F9FF]",
+      "wave_body": "text-[15px] leading-relaxed text-[#E0F2FE]",
+      "author_name": "text-[15px] font-semibold text-[#F0F9FF] hover:underline",
+      "author_handle": "text-sm text-[#8BA2B9] font-normal",
+      "meta_timestamp": "text-xs text-[#577390] font-mono",
+      "counter_badges": "text-xs font-semibold px-2 py-0.5 rounded-full"
+    }
+  },
+  "layout_architecture": {
+    "desktop": {
+      "wrapper": "min-h-screen bg-[#070F18] text-[#F0F9FF] flex justify-center selection:bg-[#38BDF8]/20 selection:text-[#38BDF8]",
+      "container": "w-full max-w-[1280px] flex min-h-screen px-0 sm:px-4",
+      "left_sidebar": "w-20 xl:w-64 h-screen sticky top-0 flex flex-col justify-between py-4 px-2 xl:px-4 border-r border-[#1E3A57]/60 shrink-0 z-40 bg-[#070F18]/90 backdrop-blur-md",
+      "main_feed_column": "flex-1 min-w-0 max-w-[620px] border-r border-[#1E3A57]/60 min-h-screen pb-20 sm:pb-8",
+      "right_sidebar": "hidden lg:block w-[320px] xl:w-[350px] p-4 sticky top-0 h-screen overflow-y-auto shrink-0 space-y-4"
+    },
+    "mobile": {
+      "top_header": "sticky top-0 z-40 bg-[#0B1724]/90 backdrop-blur-lg border-b border-[#1E3A57]/80 px-4 py-3 flex items-center justify-between",
+      "bottom_dock": "sm:hidden fixed bottom-0 left-0 right-0 z-50 bg-[#070F18]/95 backdrop-blur-xl border-t border-[#1E3A57] flex items-center justify-around py-2.5 px-3 shadow-[0_-4px_20px_rgba(0,0,0,0.5)]",
+      "compose_floating_btn": "sm:hidden fixed bottom-20 right-4 z-40 rounded-full w-14 h-14 bg-gradient-to-tr from-[#FF6B6B] to-[#FF8E72] shadow-lg shadow-[#FF6B6B]/30 flex items-center justify-center text-white active:scale-95 transition-transform"
+    }
+  },
+  "vocabulary_and_terms": {
+    "platform_name": "Tide",
+    "post": "Wave",
+    "posts_plural": "Waves",
+    "publish_action": "Cast Wave",
+    "char_limit": 280,
+    "feed_tab_1": "Open Sea",
+    "feed_tab_1_desc": "Global oceanic stream of all live waves",
+    "feed_tab_2": "My Harbor",
+    "feed_tab_2_desc": "Waves from sailors and captains you follow",
+    "action_like": "Shell",
+    "action_like_icon": "Sparkles or Shell/Heart icon with coastal ping effect",
+    "action_repost": "Ripple",
+    "action_repost_icon": "Repeat / Waves swirl icon",
+    "action_reply": "Echo",
+    "action_reply_icon": "MessageSquare / Soundwave icon",
+    "action_delete": "Sink Wave",
+    "user_titles": "Sailor / Mariner / Coastal Explorer"
+  },
+  "component_specifications": {
+    "navigation_left": {
+      "logo": "Tide stylized wave glyph in #38BDF8 with neon coral glow dot",
+      "nav_items": [
+        {"name": "Open Sea", "path": "/", "icon": "Waves", "test_id": "nav-open-sea"},
+        {"name": "My Harbor", "path": "/harbor", "icon": "Anchor", "test_id": "nav-my-harbor"},
+        {"name": "Search & Explore", "path": "/search", "icon": "Compass", "test_id": "nav-explore"},
+        {"name": "Echoes (Notifications)", "path": "/notifications", "icon": "Radio", "test_id": "nav-notifications"},
+        {"name": "Profile", "path": "/profile", "icon": "User", "test_id": "nav-profile"}
+      ],
+      "cast_wave_button": "w-full py-3 px-4 rounded-full font-bold text-white bg-gradient-to-r from-[#FF6B6B] to-[#FF8E72] hover:shadow-[0_0_20px_rgba(255,107,107,0.4)] transition duration-200 active:scale-[0.98] flex items-center justify-center gap-2",
+      "user_bubble": "mt-auto p-2.5 rounded-full xl:rounded-2xl flex items-center gap-3 hover:bg-[#102235] border border-transparent hover:border-[#1E3A57] transition cursor-pointer"
+    },
+    "wave_compose_box": {
+      "container": "p-4 border-b border-[#1E3A57]/60 bg-[#0B1724]/60 backdrop-blur-sm",
+      "avatar": "w-11 h-11 rounded-full border border-[#1E3A57] object-cover shrink-0",
+      "input": "w-full bg-transparent border-0 text-[#F0F9FF] placeholder:text-[#577390] focus:ring-0 text-base resize-none min-h-[90px] outline-none",
+      "char_progress": "Circular SVG progress indicator glowing cyan when < 200, amber at 250, coral when > 270",
+      "photo_attachment": "Supported preview with ocean glass remove button",
+      "submit_btn": "rounded-full px-5 py-2 font-semibold text-sm bg-[#FF6B6B] hover:bg-[#FA5252] text-white disabled:opacity-40 transition-all shadow-md shadow-[#FF6B6B]/20"
+    },
+    "wave_card": {
+      "container": "p-4 border-b border-[#1E3A57]/50 hover:bg-[#102235]/40 transition duration-150 relative cursor-pointer group",
+      "header": "flex items-start justify-between gap-2 mb-1",
+      "author_info": "flex items-center gap-2 flex-wrap",
+      "content": "text-[15px] text-[#E0F2FE] mt-1 mb-3 whitespace-pre-wrap break-words leading-relaxed",
+      "image_preview": "rounded-2xl overflow-hidden max-h-[380px] w-full border border-[#1E3A57]/70 my-2.5 object-cover",
+      "actions_bar": "flex items-center justify-between text-[#8BA2B9] max-w-[420px] pt-1",
+      "action_item_echo": "flex items-center gap-1.5 hover:text-[#38BDF8] group/action transition text-xs",
+      "action_item_ripple": "flex items-center gap-1.5 hover:text-[#14B8A6] group/action transition text-xs",
+      "action_item_shell": "flex items-center gap-1.5 hover:text-[#FF6B6B] group/action transition text-xs",
+      "action_item_sink": "hover:text-red-400 p-1.5 rounded-full hover:bg-red-500/10 text-xs"
+    },
+    "feed_tabs": {
+      "container": "sticky top-0 z-30 flex border-b border-[#1E3A57] bg-[#070F18]/85 backdrop-blur-md",
+      "tab": "flex-1 py-3.5 text-center font-semibold text-sm transition relative text-[#8BA2B9] hover:text-[#F0F9FF] hover:bg-[#102235]/20",
+      "active_tab": "text-[#38BDF8] font-bold after:content-[''] after:absolute after:bottom-0 after:left-1/4 after:right-1/4 after:h-1 after:bg-[#38BDF8] after:rounded-full after:shadow-[0_0_10px_#38BDF8]"
+    },
+    "right_sidebar_modules": {
+      "search_bar": "bg-[#102235] border border-[#1E3A57] rounded-full px-4 py-2.5 flex items-center gap-3 text-sm focus-within:border-[#38BDF8] focus-within:ring-1 focus-within:ring-[#38BDF8] transition shadow-inner",
+      "tide_trends": "bg-[#0B1724] rounded-2xl p-4 border border-[#1E3A57]/60 shadow-sm",
+      "who_to_follow": "bg-[#0B1724] rounded-2xl p-4 border border-[#1E3A57]/60 shadow-sm space-y-3"
+    },
+    "profile_page": {
+      "banner": "h-44 sm:h-56 w-full object-cover rounded-none bg-gradient-to-r from-[#0E273F] via-[#103E5C] to-[#0A1A2E]",
+      "avatar_dock": "-mt-16 sm:-mt-20 ml-4 p-1 rounded-full bg-[#070F18] inline-block",
+      "avatar_image": "w-28 h-28 sm:w-32 sm:h-32 rounded-full object-cover border-4 border-[#070F18]",
+      "follow_stats": "flex items-center gap-5 text-sm mt-3 text-[#8BA2B9]",
+      "bio_text": "text-sm text-[#F0F9FF] mt-3 leading-relaxed",
+      "badges": "flex items-center gap-2 mt-2 text-xs font-mono text-[#38BDF8]"
+    }
+  },
+  "image_urls": {
+    "coastal_hero_banners": [
+      {
+        "url": "https://images.unsplash.com/photo-1507166763745-bfe008fbb831?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMzJ8MHwxfHNlYXJjaHwyfHxvY2VhbiUyMHNlYSUyMHdhdmVzJTIwYmx1ZSUyMHdhdGVyfGVufDB8fHx8MTc5NzUwOTY1NXww&ixlib=rb-4.1.0&q=85",
+        "description": "Deep moody ocean waves for default profile banner and hero atmosphere",
+        "category": "banners"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1508624217470-5ef0f947d8be?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMzJ8MHwxfHNlYXJjaHw0fHxvY2VhbiUyMHNlYSUyMHdhdmVzJTIwYmx1ZSUyMHdhdGVyfGVufDB8fHx8MTc5NzUwOTY1NXww&ixlib=rb-4.1.0&q=85",
+        "description": "Aerial sea waves crashing with seafoam for welcome landing background",
+        "category": "banners"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1518837695005-2083093ee35b?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMzJ8MHwxfHNlYXJjaHwxfHxvY2VhbiUyMHNlYSUyMHdhdmVzJTIwYmx1ZSUyMHdhdGVyfGVufDB8fHx8MTc5NzUwOTY1NXww&ixlib=rb-4.1.0&q=85",
+        "description": "Open sea horizon with deep blue sea and dawn sky",
+        "category": "banners"
+      }
+    ],
+    "shell_and_marine_visuals": [
+      {
+        "url": "https://images.unsplash.com/photo-1694344512509-ef6f2054aec0?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjd8MHwxfHNlYXJjaHwxfHxzZWElMjBzaGVsbCUyMG1hcmluZSUyMG9jZWFuJTIwYmVhY2h8ZW58MHx8fHwxNzk3NTA5NjU1fDA&ixlib=rb-4.1.0&q=85",
+        "description": "Pristine pink conch seashell on driftwood for Shell badge / feature art",
+        "category": "wave_media"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1768022388119-aad7e7fae418?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjd8MHwxfHNlYXJjaHw0fHxzZWElMjBzaGVsbCUyMG1hcmluZSUyMG9jZWFuJTIwYmVhY2h8ZW58MHx8fHwxNzk3NTA5NjU1fDA&ixlib=rb-4.1.0&q=85",
+        "description": "Seashells and marine starfish for demo wave photo post",
+        "category": "wave_media"
+      }
+    ],
+    "mariner_avatars": [
+      {
+        "url": "https://images.pexels.com/photos/27798819/pexels-photo-27798819.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "description": "Sailor / Mariner smiling on rocky seaside (Default avatar user)",
+        "category": "avatars"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1741802856120-3b915476f1ab?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA4Mzl8MHwxfHNlYXJjaHwzfHxvY2VhbiUyMGNvYXN0YWwlMjBhdmF0YXIlMjBwb3J0cmFpdHxlbnwwfHx8fDE3OTc1MDk2NTV8MA&ixlib=rb-4.1.0&q=85",
+        "description": "Mariner sunset portrait for Captain Marina profile",
+        "category": "avatars"
+      },
+      {
+        "url": "https://images.pexels.com/photos/17348075/pexels-photo-17348075.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "description": "Oceanographer in glasses standing by coastal shore for OceanLab profile",
+        "category": "avatars"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1652583912749-e2d1342e0bd0?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA4Mzl8MHwxfHNlYXJjaHwyfHxvY2VhbiUyMGNvYXN0YWwlMjBhdmF0YXIlMjBwb3J0cmFpdHxlbnwwfHx8fDE3OTc1MDk2NTV8MA&ixlib=rb-4.1.0&q=85",
+        "description": "Coastal explorer standing on cliff overlooking water for HarborWatch profile",
+        "category": "avatars"
+      }
+    ]
+  },
+  "interactive_states": {
+    "buttons": "Subtle ocean wave shimmer with hover:-translate-y-0.5 active:translate-y-0 transition-transform duration-150",
+    "shell_like_action": "Heart/Shell pop animation with scale [1, 1.35, 1] and coral particle glow",
+    "ripple_action": "Rotation [0deg, 180deg] and teal flash badge",
+    "toast_notifications": "Sonner toast styled with deep ocean background (#0B1724) and cyan accent border"
+  },
+  "test_id_conventions": {
+    "rules": "Every interactive button, input, tab, card, and count must have kebab-case role-based data-testid",
+    "examples": [
+      "data-testid='wave-card-101'",
+      "data-testid='wave-content'",
+      "data-testid='compose-wave-textarea'",
+      "data-testid='cast-wave-submit-btn'",
+      "data-testid='tab-open-sea'",
+      "data-testid='tab-my-harbor'",
+      "data-testid='shell-action-btn'",
+      "data-testid='shell-count'",
+      "data-testid='ripple-action-btn'",
+      "data-testid='ripple-count'",
+      "data-testid='echo-action-btn'",
+      "data-testid='echo-count'",
+      "data-testid='sink-wave-btn'",
+      "data-testid='profile-follow-btn'",
+      "data-testid='profile-edit-btn'",
+      "data-testid='search-input'",
+      "data-testid='who-to-follow-card'",
+      "data-testid='google-signin-btn'"
+    ]
+  },
+  "instructions_to_main_agent": [
+    "Follow the ocean palette strictly: Deep abyss navy (#070F18), coastal deep sea (#0B1724), card trench (#102235), foam-white text (#F0F9FF), coral accents (#FF6B6B), and cyan lagoon highlights (#38BDF8).",
+    "Terminology check: Posts are Waves (280 chars), Likes are Shells, Reposts are Ripples, Replies are Echoes, and tabs are 'Open Sea' (global) and 'My Harbor' (following). Deleting is 'Sink Wave'.",
+    "Desktop layout: 3 columns (Left Navigation with Tide logo & quick Cast button, Center Stream 600px width with compose box & wave cards, Right Sidebar with Search, Trending Currents, and Who to Follow mariners).",
+    "Mobile layout: Sticky top header, full-width stream, floating compose Wave action button, and a fixed bottom navigation dock with glassmorphism.",
+    "Authentication & Onboarding: Provide simulated Google Sign-in and custom handle/avatar/bio onboarding if not yet onboarded.",
+    "Thread Page: Clicking a wave opens thread view with parent wave, large text, timestamps, reply compose box, and threaded echoes list.",
+    "Profile Page: Ocean banner, overlapping circular avatar, sailor badges, following/follower counters, follow toggle button, edit profile dialog, and user waves tab.",
+    "Search Page: Instant search for both people (mariners) and waves with filter tabs.",
+    "All interactive and metric elements MUST include data-testid attributes.",
+    "The codebase uses JavaScript (.js / .jsx), ensure compatibility without JSX type compile errors."
+  ]
+}

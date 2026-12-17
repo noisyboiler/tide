@@ -1,116 +1,606 @@
 import asyncio
-from contextlib import suppress
-from fastapi import FastAPI, APIRouter, Query
-from dotenv import load_dotenv
-from starlette.middleware.cors import CORSMiddleware
-from motor.motor_asyncio import AsyncIOMotorClient
-from pymongo import ASCENDING, DESCENDING, IndexModel
-import os
 import logging
-from pathlib import Path
-from pydantic import BaseModel, Field, ConfigDict
-from typing import List
+import os
+import re
 import uuid
-from datetime import datetime, timezone
+from contextlib import suppress
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Optional
 
+import httpx
+import requests
+from dotenv import load_dotenv
+from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, Query, Request, Response, UploadFile
+from motor.motor_asyncio import AsyncIOMotorClient
+from pydantic import BaseModel, Field
+from pymongo import ASCENDING, DESCENDING, IndexModel
+from pymongo.errors import DuplicateKeyError
+from starlette.concurrency import run_in_threadpool
+from starlette.middleware.cors import CORSMiddleware
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
-# MongoDB connection
-mongo_url = os.environ['MONGO_URL']
-client = AsyncIOMotorClient(mongo_url)
-db = client[os.environ['DB_NAME']]
+from storage import APP_NAME, get_object, put_object  # noqa: E402
 
-# One entry per collection: every field a route filters, sorts or dedupes on. Add the index in the same edit as the query.
+client = AsyncIOMotorClient(os.environ['MONGO_URL'])
+db = client[os.environ['DB_NAME']]
+logger = logging.getLogger(__name__)
+
 INDEXES: dict[str, list[IndexModel]] = {
-    "status_checks": [
-        IndexModel([("id", ASCENDING)], name="id", unique=True),
-        IndexModel([("timestamp", DESCENDING)], name="timestamp_desc"),
+    "users": [
+        IndexModel([("user_id", ASCENDING)], name="user_id", unique=True),
+        IndexModel([("email", ASCENDING)], name="email_1", unique=True,
+                   partialFilterExpression={"email": {"$type": "string"}}),
+        IndexModel([("handle", ASCENDING)], name="handle", unique=True,
+                   partialFilterExpression={"handle": {"$type": "string"}}),
+        IndexModel([("created_at", DESCENDING)], name="created_desc"),
     ],
+    "user_sessions": [
+        IndexModel([("session_token", ASCENDING)], name="token", unique=True),
+        IndexModel([("user_id", ASCENDING)], name="user_id"),
+        IndexModel([("expires_at", ASCENDING)], name="ttl", expireAfterSeconds=0),
+    ],
+    "waves": [
+        IndexModel([("wave_id", ASCENDING)], name="wave_id", unique=True),
+        IndexModel([("created_at", DESCENDING)], name="created_desc"),
+        IndexModel([("author_id", ASCENDING), ("created_at", DESCENDING)], name="author_created"),
+        IndexModel([("parent_id", ASCENDING), ("created_at", ASCENDING)], name="parent_created"),
+    ],
+    "shells": [IndexModel([("user_id", ASCENDING), ("wave_id", ASCENDING)], name="user_wave", unique=True)],
+    "ripples": [
+        IndexModel([("user_id", ASCENDING), ("wave_id", ASCENDING)], name="user_wave", unique=True),
+        IndexModel([("user_id", ASCENDING), ("created_at", DESCENDING)], name="user_created"),
+    ],
+    "follows": [
+        IndexModel([("follower_id", ASCENDING), ("followee_id", ASCENDING)], name="pair", unique=True),
+        IndexModel([("followee_id", ASCENDING)], name="followee"),
+    ],
+    "files": [IndexModel([("storage_path", ASCENDING)], name="path", unique=True)],
 }
 
 
 async def ensure_indexes() -> None:
     for collection, models in INDEXES.items():
-        for model in models:  # one at a time so a bad spec skips only itself
+        for model in models:
             try:
                 await db[collection].create_indexes([model])
-            except Exception as exc:  # never block boot on an index; the log line names what to fix
-                logging.getLogger(__name__).error("ensure_indexes(%s.%s): %s", collection, model.document["name"], exc)
+            except Exception as exc:
+                logger.error("ensure_indexes(%s.%s): %s", collection, model.document["name"], exc)
 
-# Create the main app without a prefix
+
 app = FastAPI()
+api = APIRouter(prefix="/api")
 
-# Create a router with the /api prefix
-api_router = APIRouter(prefix="/api")
+HANDLE_RE = re.compile(r"^[a-zA-Z0-9_]{3,15}$")
+MAX_TEXT = 280
+MAX_UPLOAD = 8 * 1024 * 1024
+MIME_TYPES = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "gif": "image/gif", "webp": "image/webp"}
+PAGE = 30
 
 
-# Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
-    
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
 
-# Add your routes to the router instead of directly to app
-@api_router.get("/")
-async def root():
-    return {"message": "Hello World"}
+# ---------- serialization ----------
+def file_url(path: Optional[str]) -> Optional[str]:
+    return f"/api/files/{path}" if path else None
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
-    
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
-    
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks(limit: int = Query(20, ge=1, le=100)):
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).sort("timestamp", -1).limit(limit).to_list(limit)
-    
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
-    
-    return status_checks
+def public_user(u: dict) -> dict:
+    return {
+        "user_id": u["user_id"],
+        "name": u.get("name") or "",
+        "handle": u.get("handle"),
+        "bio": u.get("bio") or "",
+        "avatar": file_url(u.get("avatar_path")) or u.get("picture") or "",
+        "banner": file_url(u.get("banner_path")) or u.get("banner_url") or "",
+        "created_at": u.get("created_at", ""),
+    }
 
-# Include the router in the main app
-app.include_router(api_router)
 
+def me_user(u: dict) -> dict:
+    return {**public_user(u), "email": u.get("email", "")}
+
+
+async def serialize_waves(waves: list[dict], viewer_id: str) -> list[dict]:
+    if not waves:
+        return []
+    ids = [w["wave_id"] for w in waves]
+    parent_ids = list({w["parent_id"] for w in waves if w.get("parent_id")})
+    parents = {p["wave_id"]: p["author_id"] async for p in db.waves.find({"wave_id": {"$in": parent_ids}}, {"_id": 0, "wave_id": 1, "author_id": 1})}
+    author_ids = list({w["author_id"] for w in waves} | set(parents.values()))
+    authors = {u["user_id"]: public_user(u) async for u in db.users.find({"user_id": {"$in": author_ids}}, {"_id": 0})}
+    shelled = {d["wave_id"] async for d in db.shells.find({"user_id": viewer_id, "wave_id": {"$in": ids}}, {"_id": 0, "wave_id": 1})}
+    rippled = {d["wave_id"] async for d in db.ripples.find({"user_id": viewer_id, "wave_id": {"$in": ids}}, {"_id": 0, "wave_id": 1})}
+    out = []
+    for w in waves:
+        author = authors.get(w["author_id"])
+        if not author:
+            continue
+        parent_author = authors.get(parents.get(w.get("parent_id") or "", ""))
+        out.append({
+            "wave_id": w["wave_id"],
+            "text": w.get("text", ""),
+            "image": file_url(w.get("image_path")) or w.get("image_url"),
+            "created_at": w["created_at"],
+            "shell_count": w.get("shell_count", 0),
+            "ripple_count": w.get("ripple_count", 0),
+            "echo_count": w.get("echo_count", 0),
+            "parent_id": w.get("parent_id"),
+            "reply_to_handle": parent_author["handle"] if parent_author else None,
+            "author": author,
+            "shelled": w["wave_id"] in shelled,
+            "rippled": w["wave_id"] in rippled,
+        })
+    return out
+
+
+# ---------- auth ----------
+async def get_current_user(request: Request) -> dict:
+    token = request.cookies.get("session_token")
+    if not token:
+        header = request.headers.get("Authorization", "")
+        if header.startswith("Bearer "):
+            token = header[7:]
+    if not token:
+        raise HTTPException(401, "Not authenticated")
+    session = await db.user_sessions.find_one({"session_token": token}, {"_id": 0})
+    if not session:
+        raise HTTPException(401, "Invalid session")
+    expires_at = session["expires_at"]
+    if isinstance(expires_at, str):
+        expires_at = datetime.fromisoformat(expires_at)
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if expires_at < datetime.now(timezone.utc):
+        raise HTTPException(401, "Session expired")
+    user = await db.users.find_one({"user_id": session["user_id"]}, {"_id": 0})
+    if not user:
+        raise HTTPException(401, "User not found")
+    return user
+
+
+async def member(user: dict = Depends(get_current_user)) -> dict:
+    if not user.get("handle"):
+        raise HTTPException(403, "Pick a handle first")
+    return user
+
+
+class SessionIn(BaseModel):
+    session_id: str
+
+
+@api.post("/auth/session")
+async def create_session(body: SessionIn, response: Response):
+    async with httpx.AsyncClient(timeout=15) as http:
+        r = await http.get("https://api.emergent.sh/auth/v1/env/oauth/session-data",
+                           headers={"X-Session-ID": body.session_id})
+    if r.status_code != 200:
+        raise HTTPException(401, "Invalid session")
+    data = r.json()
+    email = data["email"]
+    existing = await db.users.find_one({"email": email}, {"_id": 0})
+    if existing:
+        user_id = existing["user_id"]
+        await db.users.update_one({"user_id": user_id}, {"$set": {"picture": data.get("picture")}})
+    else:
+        user_id = f"user_{uuid.uuid4().hex[:12]}"
+        await db.users.insert_one({
+            "user_id": user_id, "email": email, "name": data.get("name") or email.split("@")[0],
+            "picture": data.get("picture"), "handle": None, "bio": "", "created_at": now_iso(),
+        })
+    token = data["session_token"]
+    await db.user_sessions.insert_one({
+        "session_token": token, "user_id": user_id,
+        "expires_at": datetime.now(timezone.utc) + timedelta(days=7),
+        "created_at": datetime.now(timezone.utc),
+    })
+    response.set_cookie("session_token", token, httponly=True, secure=True, samesite="none",
+                        path="/", max_age=7 * 24 * 3600)
+    user = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    return {"session_token": token, "user": me_user(user)}
+
+
+@api.get("/auth/me")
+async def auth_me(user: dict = Depends(get_current_user)):
+    return me_user(user)
+
+
+@api.post("/auth/logout")
+async def logout(request: Request, response: Response):
+    token = request.cookies.get("session_token")
+    header = request.headers.get("Authorization", "")
+    if not token and header.startswith("Bearer "):
+        token = header[7:]
+    if token:
+        await db.user_sessions.delete_one({"session_token": token})
+    response.delete_cookie("session_token", path="/", secure=True, samesite="none")
+    return {"ok": True}
+
+
+# ---------- profile ----------
+async def owned_file(path: Optional[str], user_id: str) -> Optional[str]:
+    if not path:
+        return None
+    rec = await db.files.find_one({"storage_path": path, "owner_id": user_id, "is_deleted": False}, {"_id": 0})
+    if not rec:
+        raise HTTPException(400, "Unknown image")
+    return path
+
+
+@api.get("/handles/check")
+async def check_handle(handle: str, user: dict = Depends(get_current_user)):
+    if not HANDLE_RE.match(handle):
+        return {"available": False, "reason": "3–15 letters, numbers or _"}
+    taken = await db.users.find_one({"handle": handle.lower(), "user_id": {"$ne": user["user_id"]}}, {"_id": 0, "user_id": 1})
+    return {"available": not taken, "reason": "Already taken" if taken else ""}
+
+
+class OnboardIn(BaseModel):
+    handle: str
+    name: str = Field(min_length=1, max_length=50)
+    bio: str = Field(default="", max_length=160)
+    avatar_path: Optional[str] = None
+
+
+@api.post("/me/onboard")
+async def onboard(body: OnboardIn, user: dict = Depends(get_current_user)):
+    if user.get("handle"):
+        raise HTTPException(400, "Handle already set")
+    if not HANDLE_RE.match(body.handle):
+        raise HTTPException(400, "Handle must be 3–15 letters, numbers or _")
+    update = {"handle": body.handle.lower(), "name": body.name.strip(), "bio": body.bio.strip()}
+    if body.avatar_path:
+        update["avatar_path"] = await owned_file(body.avatar_path, user["user_id"])
+    try:
+        await db.users.update_one({"user_id": user["user_id"]}, {"$set": update})
+    except DuplicateKeyError:
+        raise HTTPException(409, "That handle is taken")
+    return me_user(await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0}))
+
+
+class ProfileIn(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=1, max_length=50)
+    bio: Optional[str] = Field(default=None, max_length=160)
+    avatar_path: Optional[str] = None
+    banner_path: Optional[str] = None
+
+
+@api.patch("/me")
+async def update_me(body: ProfileIn, user: dict = Depends(member)):
+    update: dict = {}
+    if body.name is not None:
+        update["name"] = body.name.strip()
+    if body.bio is not None:
+        update["bio"] = body.bio.strip()
+    if body.avatar_path:
+        update["avatar_path"] = await owned_file(body.avatar_path, user["user_id"])
+    if body.banner_path:
+        update["banner_path"] = await owned_file(body.banner_path, user["user_id"])
+    if update:
+        await db.users.update_one({"user_id": user["user_id"]}, {"$set": update})
+    return me_user(await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0}))
+
+
+async def user_by_handle(handle: str) -> dict:
+    u = await db.users.find_one({"handle": handle.lower().lstrip("@")}, {"_id": 0})
+    if not u:
+        raise HTTPException(404, "Sailor not found")
+    return u
+
+
+@api.get("/users/suggestions")
+async def suggestions(user: dict = Depends(member)):
+    following = [f["followee_id"] async for f in db.follows.find({"follower_id": user["user_id"]}, {"_id": 0, "followee_id": 1})]
+    exclude = following + [user["user_id"]]
+    docs = await db.users.find({"user_id": {"$nin": exclude}, "handle": {"$type": "string"}}, {"_id": 0}).sort("created_at", -1).limit(5).to_list(5)
+    return [public_user(u) for u in docs]
+
+
+@api.get("/users/{handle}")
+async def get_profile(handle: str, user: dict = Depends(member)):
+    u = await user_by_handle(handle)
+    uid = u["user_id"]
+    waves_count, followers, following, is_following = await asyncio.gather(
+        db.waves.count_documents({"author_id": uid, "is_deleted": False, "parent_id": None}),
+        db.follows.count_documents({"followee_id": uid}),
+        db.follows.count_documents({"follower_id": uid}),
+        db.follows.find_one({"follower_id": user["user_id"], "followee_id": uid}, {"_id": 0}),
+    )
+    return {**public_user(u), "waves_count": waves_count, "followers_count": followers,
+            "following_count": following, "is_following": bool(is_following), "is_me": uid == user["user_id"]}
+
+
+@api.post("/users/{handle}/follow")
+async def follow(handle: str, user: dict = Depends(member)):
+    u = await user_by_handle(handle)
+    if u["user_id"] == user["user_id"]:
+        raise HTTPException(400, "You can't follow yourself")
+    with suppress(DuplicateKeyError):
+        await db.follows.insert_one({"follower_id": user["user_id"], "followee_id": u["user_id"], "created_at": now_iso()})
+    return {"is_following": True, "followers_count": await db.follows.count_documents({"followee_id": u["user_id"]})}
+
+
+@api.delete("/users/{handle}/follow")
+async def unfollow(handle: str, user: dict = Depends(member)):
+    u = await user_by_handle(handle)
+    await db.follows.delete_one({"follower_id": user["user_id"], "followee_id": u["user_id"]})
+    return {"is_following": False, "followers_count": await db.follows.count_documents({"followee_id": u["user_id"]})}
+
+
+# ---------- feed ----------
+async def build_items(viewer_id: str, author_ids: Optional[list[str]], rippler_ids: list[str], before: Optional[str]) -> dict:
+    ts_filter = {"$lt": before} if before else {"$exists": True}
+    wq: dict = {"is_deleted": False, "parent_id": None, "created_at": ts_filter}
+    if author_ids is not None:
+        wq["author_id"] = {"$in": author_ids}
+    waves = await db.waves.find(wq, {"_id": 0}).sort("created_at", -1).limit(PAGE).to_list(PAGE)
+    ripples = []
+    if rippler_ids:
+        ripples = await db.ripples.find({"user_id": {"$in": rippler_ids}, "created_at": ts_filter}, {"_id": 0}).sort("created_at", -1).limit(PAGE).to_list(PAGE)
+    rippled_waves = {w["wave_id"]: w async for w in db.waves.find({"wave_id": {"$in": [r["wave_id"] for r in ripples]}, "is_deleted": False}, {"_id": 0})}
+    entries = [("wave", w["created_at"], w, None, w["wave_id"]) for w in waves]
+    entries += [("ripple", r["created_at"], rippled_waves[r["wave_id"]], r["user_id"], r["ripple_id"]) for r in ripples if r["wave_id"] in rippled_waves]
+    entries.sort(key=lambda e: e[1], reverse=True)
+    entries = entries[:PAGE]
+    serialized = {w["wave_id"]: w for w in await serialize_waves(list({e[2]["wave_id"]: e[2] for e in entries}.values()), viewer_id)}
+    ripplers = {u["user_id"]: public_user(u) async for u in db.users.find({"user_id": {"$in": list({e[3] for e in entries if e[3]})}}, {"_id": 0})}
+    items = []
+    for kind, ts, w, rid, iid in entries:
+        sw = serialized.get(w["wave_id"])
+        if sw:
+            items.append({"id": f"{kind}_{iid}", "type": kind, "ts": ts, "wave": sw, "rippled_by": ripplers.get(rid) if rid else None})
+    next_cursor = entries[-1][1] if len(entries) == PAGE else None
+    return {"items": items, "next_cursor": next_cursor}
+
+
+@api.get("/feed")
+async def feed(tab: str = Query("open", pattern="^(open|harbor)$"), before: Optional[str] = None, user: dict = Depends(member)):
+    if tab == "open":
+        return await build_items(user["user_id"], None, [], before)
+    following = [f["followee_id"] async for f in db.follows.find({"follower_id": user["user_id"]}, {"_id": 0, "followee_id": 1})]
+    ids = following + [user["user_id"]]
+    return await build_items(user["user_id"], ids, ids, before)
+
+
+@api.get("/users/{handle}/waves")
+async def user_waves(handle: str, tab: str = Query("waves", pattern="^(waves|echoes)$"), before: Optional[str] = None, user: dict = Depends(member)):
+    u = await user_by_handle(handle)
+    if tab == "waves":
+        return await build_items(user["user_id"], [u["user_id"]], [u["user_id"]], before)
+    q: dict = {"author_id": u["user_id"], "is_deleted": False, "parent_id": {"$ne": None}}
+    if before:
+        q["created_at"] = {"$lt": before}
+    docs = await db.waves.find(q, {"_id": 0}).sort("created_at", -1).limit(PAGE).to_list(PAGE)
+    waves = await serialize_waves(docs, user["user_id"])
+    return {"items": [{"id": f"wave_{w['wave_id']}", "type": "wave", "ts": w["created_at"], "wave": w, "rippled_by": None} for w in waves],
+            "next_cursor": docs[-1]["created_at"] if len(docs) == PAGE else None}
+
+
+# ---------- waves ----------
+class WaveIn(BaseModel):
+    text: str = Field(default="", max_length=MAX_TEXT + 20)
+    image_path: Optional[str] = None
+    parent_id: Optional[str] = None
+
+
+async def live_wave(wave_id: str) -> dict:
+    w = await db.waves.find_one({"wave_id": wave_id, "is_deleted": False}, {"_id": 0})
+    if not w:
+        raise HTTPException(404, "This wave has washed away")
+    return w
+
+
+@api.post("/waves")
+async def create_wave(body: WaveIn, user: dict = Depends(member)):
+    text = body.text.strip()
+    if len(text) > MAX_TEXT:
+        raise HTTPException(400, f"Waves are limited to {MAX_TEXT} characters")
+    if not text and not body.image_path:
+        raise HTTPException(400, "A wave needs words or a photo")
+    image_path = await owned_file(body.image_path, user["user_id"])
+    if body.parent_id:
+        await live_wave(body.parent_id)
+    doc = {"wave_id": f"wave_{uuid.uuid4().hex[:12]}", "author_id": user["user_id"], "text": text,
+           "image_path": image_path, "parent_id": body.parent_id, "created_at": now_iso(),
+           "shell_count": 0, "ripple_count": 0, "echo_count": 0, "is_deleted": False}
+    await db.waves.insert_one(doc.copy())
+    if body.parent_id:
+        await db.waves.update_one({"wave_id": body.parent_id}, {"$inc": {"echo_count": 1}})
+    return (await serialize_waves([doc], user["user_id"]))[0]
+
+
+@api.get("/waves/{wave_id}")
+async def get_thread(wave_id: str, user: dict = Depends(member)):
+    w = await live_wave(wave_id)
+    ancestors = []
+    pid = w.get("parent_id")
+    while pid and len(ancestors) < 10:
+        p = await db.waves.find_one({"wave_id": pid, "is_deleted": False}, {"_id": 0})
+        if not p:
+            break
+        ancestors.insert(0, p)
+        pid = p.get("parent_id")
+    replies = await db.waves.find({"parent_id": wave_id, "is_deleted": False}, {"_id": 0}).sort("created_at", 1).limit(200).to_list(200)
+    return {
+        "wave": (await serialize_waves([w], user["user_id"]))[0],
+        "ancestors": await serialize_waves(ancestors, user["user_id"]),
+        "replies": await serialize_waves(replies, user["user_id"]),
+    }
+
+
+@api.delete("/waves/{wave_id}")
+async def delete_wave(wave_id: str, user: dict = Depends(member)):
+    w = await live_wave(wave_id)
+    if w["author_id"] != user["user_id"]:
+        raise HTTPException(403, "You can only sink your own waves")
+    await db.waves.update_one({"wave_id": wave_id}, {"$set": {"is_deleted": True}})
+    if w.get("parent_id"):
+        await db.waves.update_one({"wave_id": w["parent_id"]}, {"$inc": {"echo_count": -1}})
+    return {"ok": True}
+
+
+async def toggle(collection: str, counter: str, wave_id: str, user_id: str, on: bool) -> dict:
+    await live_wave(wave_id)
+    coll = db[collection]
+    if on:
+        doc = {"user_id": user_id, "wave_id": wave_id, "created_at": now_iso()}
+        if collection == "ripples":
+            doc["ripple_id"] = uuid.uuid4().hex[:12]
+        try:
+            await coll.insert_one(doc)
+            await db.waves.update_one({"wave_id": wave_id}, {"$inc": {counter: 1}})
+        except DuplicateKeyError:
+            pass
+    else:
+        res = await coll.delete_one({"user_id": user_id, "wave_id": wave_id})
+        if res.deleted_count:
+            await db.waves.update_one({"wave_id": wave_id}, {"$inc": {counter: -1}})
+    w = await db.waves.find_one({"wave_id": wave_id}, {"_id": 0, counter: 1})
+    return {"active": on, "count": max(0, w.get(counter, 0))}
+
+
+@api.post("/waves/{wave_id}/shell")
+async def shell(wave_id: str, user: dict = Depends(member)):
+    return await toggle("shells", "shell_count", wave_id, user["user_id"], True)
+
+
+@api.delete("/waves/{wave_id}/shell")
+async def unshell(wave_id: str, user: dict = Depends(member)):
+    return await toggle("shells", "shell_count", wave_id, user["user_id"], False)
+
+
+@api.post("/waves/{wave_id}/ripple")
+async def ripple(wave_id: str, user: dict = Depends(member)):
+    return await toggle("ripples", "ripple_count", wave_id, user["user_id"], True)
+
+
+@api.delete("/waves/{wave_id}/ripple")
+async def unripple(wave_id: str, user: dict = Depends(member)):
+    return await toggle("ripples", "ripple_count", wave_id, user["user_id"], False)
+
+
+# ---------- search ----------
+@api.get("/search")
+async def search(q: str = Query(..., min_length=1, max_length=80), user: dict = Depends(member)):
+    term = q.strip()
+    people_rx = re.escape(term.lstrip("@"))
+    people = await db.users.find(
+        {"handle": {"$type": "string"}, "$or": [{"name": {"$regex": people_rx, "$options": "i"}}, {"handle": {"$regex": people_rx, "$options": "i"}}]},
+        {"_id": 0}).limit(20).to_list(20)
+    wave_rx = re.escape(term) + (r"\b" if term.startswith("#") else "")
+    waves = await db.waves.find({"is_deleted": False, "text": {"$regex": wave_rx, "$options": "i"}}, {"_id": 0}).sort("created_at", -1).limit(PAGE).to_list(PAGE)
+    return {"people": [public_user(u) for u in people], "waves": await serialize_waves(waves, user["user_id"])}
+
+
+# ---------- files ----------
+@api.post("/upload")
+async def upload(file: UploadFile = File(...), user: dict = Depends(get_current_user)):
+    data = await file.read()
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, "Photo is too large (max 8 MB)")
+    ext = file.filename.rsplit(".", 1)[-1].lower() if "." in (file.filename or "") else ""
+    if ext not in MIME_TYPES:
+        raise HTTPException(400, "Only JPG, PNG, GIF or WebP photos")
+    path = f"{APP_NAME}/uploads/{user['user_id']}/{uuid.uuid4()}.{ext}"
+    try:
+        result = await run_in_threadpool(put_object, path, data, MIME_TYPES[ext])
+    except requests.HTTPError as exc:
+        code = exc.response.status_code if exc.response is not None else 0
+        logger.error("upload failed: %s", code)
+        if code == 402:
+            raise HTTPException(402, "Photo storage is out of credits right now")
+        raise HTTPException(502, "Could not store the photo, please try again")
+    except RuntimeError:
+        raise HTTPException(503, "Photo storage is not ready yet")
+    record = {"id": str(uuid.uuid4()), "owner_id": user["user_id"], "storage_path": result["path"],
+              "original_filename": file.filename, "content_type": MIME_TYPES[ext], "size": result.get("size", len(data)),
+              "is_deleted": False, "created_at": now_iso()}
+    await db.files.insert_one(record.copy())
+    return {"storage_path": record["storage_path"], "url": file_url(record["storage_path"])}
+
+
+@api.get("/files/{path:path}")
+async def download(path: str, user: dict = Depends(get_current_user)):
+    record = await db.files.find_one({"storage_path": path, "is_deleted": False}, {"_id": 0})
+    if not record:
+        raise HTTPException(404, "File not found")
+    try:
+        data, content_type = await run_in_threadpool(get_object, path)
+    except requests.HTTPError:
+        raise HTTPException(502, "Could not load the photo")
+    return Response(content=data, media_type=record.get("content_type", content_type),
+                    headers={"Cache-Control": "private, max-age=86400"})
+
+
+# ---------- sample content ----------
+SAMPLE_USERS = [
+    ("demo_marina", "Captain Marina", "captain_marina", "Sample account · Skipper of the Albatross. Sunrise watches and salt in the hair.",
+     "https://images.unsplash.com/photo-1741802856120-3b915476f1ab?w=400&q=80"),
+    ("demo_oceanlab", "OceanLab", "oceanlab", "Sample account · Marine science, plankton facts and reef reports.",
+     "https://images.pexels.com/photos/17348075/pexels-photo-17348075.jpeg?auto=compress&w=400"),
+    ("demo_harbor", "Harbor Watch", "harborwatch", "Sample account · Tides, swells and weather from the breakwater.",
+     "https://images.unsplash.com/photo-1652583912749-e2d1342e0bd0?w=400&q=80"),
+    ("demo_reef", "Reef Rider", "reefrider", "Sample account · Surfer, diver, shell collector.",
+     "https://images.pexels.com/photos/27798819/pexels-photo-27798819.jpeg?auto=compress&w=400"),
+]
+SAMPLE_WAVES = [
+    ("demo_harbor", "Morning tide report: high water 06:42, gentle 1m swell from the west. Perfect for paddling out. #tidereport", None),
+    ("demo_oceanlab", "Fun fact: over half the oxygen you breathe today was made by ocean plankton. Thank a phytoplankton. #marinelife", None),
+    ("demo_reef", "Found this beauty on the morning walk. Left it where it was, of course. #shells", "https://images.unsplash.com/photo-1694344512509-ef6f2054aec0?w=1200&q=80"),
+    ("demo_marina", "Fifteen knots, full sails, and dolphins off the bow for an hour. Some days the sea just says yes. #sailing", "https://images.unsplash.com/photo-1507166763745-bfe008fbb831?w=1200&q=80"),
+    ("demo_oceanlab", "Reef survey done: coral cover up 4% since last spring. Small wins, big ocean. #reefs", None),
+    ("demo_harbor", "Storm front rolling in this evening. Secure your moorings, friends. #tidereport", None),
+]
+
+
+async def seed_samples() -> None:
+    if await db.users.find_one({"user_id": "demo_marina"}, {"_id": 0, "user_id": 1}):
+        return
+    base = datetime.now(timezone.utc) - timedelta(hours=len(SAMPLE_WAVES) * 3)
+    for uid, name, handle, bio, pic in SAMPLE_USERS:
+        await db.users.update_one({"user_id": uid}, {"$setOnInsert": {
+            "user_id": uid, "name": name, "handle": handle, "bio": bio, "picture": pic,
+            "banner_url": "https://images.unsplash.com/photo-1518837695005-2083093ee35b?w=1500&q=80",
+            "is_sample": True, "created_at": base.isoformat()}}, upsert=True)
+    for i, (uid, text, img) in enumerate(SAMPLE_WAVES):
+        wid = f"wave_sample{i}"
+        await db.waves.update_one({"wave_id": wid}, {"$setOnInsert": {
+            "wave_id": wid, "author_id": uid, "text": text, "image_path": None, "image_url": img, "parent_id": None,
+            "created_at": (base + timedelta(hours=i * 3)).isoformat(), "shell_count": 0, "ripple_count": 0,
+            "echo_count": 0, "is_deleted": False, "is_sample": True}}, upsert=True)
+
+
+app.include_router(api)
+
+origins = os.environ.get('CORS_ORIGINS', '*').split(',')
 app.add_middleware(
     CORSMiddleware,
     allow_credentials=True,
-    allow_origins=os.environ.get('CORS_ORIGINS', '*').split(','),
+    allow_origins=[] if origins == ['*'] else origins,
+    allow_origin_regex=".*" if origins == ['*'] else None,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+
 
 @app.on_event("startup")
-async def start_index_build():
-    app.state.index_task = asyncio.create_task(ensure_indexes())  # background: a big index build must not block boot
+async def startup():
+    app.state.index_task = asyncio.create_task(ensure_indexes())
+    try:
+        await seed_samples()
+    except Exception as exc:
+        logger.error("seed failed: %s", exc)
+
 
 @app.on_event("shutdown")
 async def shutdown_db_client():
-    app.state.index_task.cancel()  # stop a build still running before its client closes
+    app.state.index_task.cancel()
     with suppress(asyncio.CancelledError):
         await app.state.index_task
     client.close()
