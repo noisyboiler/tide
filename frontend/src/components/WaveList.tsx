@@ -41,12 +41,13 @@ export function WaveList({ path, empty, prepend = [] }: Props) {
     }
   };
 
-  const remove = (id: string) => setItems((cur) => (cur || []).filter((i) => i.wave.wave_id !== id));
+  const [sunk, setSunk] = useState<Set<string>>(new Set());
+  const remove = (id: string) => setSunk((cur) => new Set(cur).add(id));
 
   if (error && !items) return <p className="p-8 text-center text-sm text-[#FF6B6B]" data-testid="feed-error">{error}</p>;
   if (!items) return <TideLoader label="Reading the currents" />;
   const seen = new Set(items.map((i) => i.wave.wave_id));
-  const all = [...prepend.filter((p) => !seen.has(p.wave.wave_id)), ...items];
+  const all = [...prepend.filter((p) => !seen.has(p.wave.wave_id)), ...items].filter((i) => !sunk.has(i.wave.wave_id));
   if (all.length === 0) return <div data-testid="feed-empty">{empty}</div>;
   return (
     <div data-testid="wave-list">

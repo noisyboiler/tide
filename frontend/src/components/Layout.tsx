@@ -74,6 +74,9 @@ function LeftNav({ onCompose }: { onCompose: () => void }) {
           <button data-testid="logout-btn" onClick={logout} aria-label="Sign out" title="Sign out" className="hidden rounded-full p-2 text-[#8BA2B9] hover:bg-[#102235] hover:text-[#FF6B6B] xl:block"><LogOut size={18} /></button>
         </div>
       )}
+      {user && (
+        <button data-testid="logout-btn-compact" onClick={logout} aria-label="Sign out" title="Sign out" className="mx-auto mt-2 rounded-full p-3 text-[#8BA2B9] hover:bg-[#102235] hover:text-[#FF6B6B] xl:hidden"><LogOut size={20} /></button>
+      )}
     </header>
   );
 }

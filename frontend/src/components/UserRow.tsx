@@ -4,7 +4,7 @@ import { useAuth } from "../lib/auth";
 import { Avatar } from "./Avatar";
 import { FollowButton } from "./FollowButton";
 
-export function UserRow({ person, following = false, showBio }: { person: User; following?: boolean; showBio?: boolean }) {
+export function UserRow({ person, following = !!person.is_following, showBio }: { person: User; following?: boolean; showBio?: boolean }) {
   const navigate = useNavigate();
   const { user } = useAuth();
   return (

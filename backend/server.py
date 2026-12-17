@@ -491,9 +491,10 @@ async def search(q: str = Query(..., min_length=1, max_length=80), user: dict = 
     people = await db.users.find(
         {"handle": {"$type": "string"}, "$or": [{"name": {"$regex": people_rx, "$options": "i"}}, {"handle": {"$regex": people_rx, "$options": "i"}}]},
         {"_id": 0}).limit(20).to_list(20)
+    followed = {f["followee_id"] async for f in db.follows.find({"follower_id": user["user_id"], "followee_id": {"$in": [u["user_id"] for u in people]}}, {"_id": 0, "followee_id": 1})}
     wave_rx = re.escape(term) + (r"\b" if term.startswith("#") else "")
     waves = await db.waves.find({"is_deleted": False, "text": {"$regex": wave_rx, "$options": "i"}}, {"_id": 0}).sort("created_at", -1).limit(PAGE).to_list(PAGE)
-    return {"people": [public_user(u) for u in people], "waves": await serialize_waves(waves, user["user_id"])}
+    return {"people": [{**public_user(u), "is_following": u["user_id"] in followed} for u in people], "waves": await serialize_waves(waves, user["user_id"])}
 
 
 # ---------- files ----------
@@ -579,9 +580,8 @@ app.include_router(api)
 origins = os.environ.get('CORS_ORIGINS', '*').split(',')
 app.add_middleware(
     CORSMiddleware,
-    allow_credentials=True,
-    allow_origins=[] if origins == ['*'] else origins,
-    allow_origin_regex=".*" if origins == ['*'] else None,
+    allow_credentials=origins != ['*'],
+    allow_origins=origins,
     allow_methods=["*"],
     allow_headers=["*"],
 )

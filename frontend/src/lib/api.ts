@@ -9,6 +9,7 @@ export interface User {
   avatar: string;
   banner: string;
   created_at: string;
+  is_following?: boolean;
 }
 export interface Me extends User {
   email: string;
