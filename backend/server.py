@@ -1223,7 +1223,7 @@ async def photon_beaches(q: str, bias: Optional[tuple]) -> list[dict]:
     return out
 
 
-async def nominatim_beaches(q: str, near: Optional[tuple] = None, span: tuple = (0.3, 0.4), limit: int = 20) -> list[dict]:
+async def nominatim_beaches(q: str, near: Optional[tuple] = None, span: tuple = (0.3, 0.4), limit: int = 20, types: tuple = ("beach",)) -> list[dict]:
     params: dict = {"q": q, "format": "jsonv2", "limit": limit, "addressdetails": 1, "accept-language": "en"}
     if near:
         params.update(viewbox=f"{near[1] - span[1]},{near[0] + span[0]},{near[1] + span[1]},{near[0] - span[0]}", bounded=1)
@@ -1239,7 +1239,7 @@ async def nominatim_beaches(q: str, near: Optional[tuple] = None, span: tuple = 
     r.raise_for_status()
     out = []
     for p in r.json():
-        if p.get("type") != "beach" or not p.get("name"):
+        if p.get("type") not in types or not p.get("name"):
             continue
         a = p.get("address") or {}
         out.append({"name": p["name"], "area": osm_area(a.get("town") or a.get("city") or a.get("village"), a.get("county") or a.get("state"), a.get("country")),
@@ -1349,6 +1349,62 @@ COAST_SEEDS = {
 }
 
 
+def tiles(south: float, north: float, west: float, east: float, step: float = 0.15) -> list:
+    out, lat = [], south
+    while lat < north:
+        lon = west
+        while lon < east:
+            out.append((lat, min(lat + step, north), lon, min(lon + step, east)))
+            lon += step
+        lat += step
+    return out
+
+
+BOX_SEEDS = {
+    "channel-islands-2026-12": ([(49.40, 49.52, -2.69, -2.49), (49.40, 49.45, -2.40, -2.33, "Sark"), (49.45, 49.48, -2.47, -2.43, "Herm"), (49.69, 49.74, -2.25, -2.15, "Alderney")],
+                                ("guernsey", "sark", "herm", "alderney")),
+    "cornwall-2026-12": (tiles(49.94, 50.95, -5.76, -4.15), ("cornwall",)),
+    "cornwall-coves-2026-12b": (tiles(49.94, 50.95, -5.76, -4.15), ("cornwall",), "cove"),
+}
+
+
+async def nominatim_box(box: tuple, q: str = "beach") -> list[dict]:
+    s_, n_, w_, e_ = box[:4]
+    if q == "beach":
+        return await nominatim_beaches("beach", near=((s_ + n_) / 2, (w_ + e_) / 2), span=((n_ - s_) / 2, (e_ - w_) / 2), limit=50)
+    rows = await nominatim_beaches("bay", near=((s_ + n_) / 2, (w_ + e_) / 2), span=((n_ - s_) / 2, (e_ - w_) / 2), limit=50, types=("bay",))
+    out = []
+    for r in rows:
+        if q not in r["name"].lower():
+            continue
+        if "cornwall" not in r["area"].lower() and r["lon"] < -4.5:
+            r["area"] = ", ".join([x.strip() for x in r["area"].split(",")[:1] if x.strip() not in ("England", "United Kingdom")] + ["Cornwall", "United Kingdom"])
+        out.append(r)
+    return out
+
+
+async def seed_boxes() -> None:
+    for run, (boxes, must, *q) in BOX_SEEDS.items():
+        if await db.seed_runs.find_one({"run": run}):
+            continue
+        found: dict = {}
+        for box in boxes:
+            try:
+                for r in await nominatim_box(box, *q):
+                    name = r["name"].strip()
+                    if len(box) > 4 and box[4].lower() not in r["area"].lower():
+                        town = [x.strip() for x in r["area"].split(",") if x.strip() and x.strip().lower() != "guernsey"][:1]
+                        r["area"] = ", ".join(town + [box[4], "Guernsey"])
+                    if name.lower() in GENERIC_BEACH or "naturist" in name.lower() or not any(m in r["area"].lower() for m in must):
+                        continue
+                    found.setdefault((name.lower(), round(r["lat"], 2)), r)
+            except (httpx.HTTPError, ValueError) as exc:
+                logger.info("box seed %s %s: %s", run, box, exc)
+        await remember_beaches(list(found.values()))
+        await db.seed_runs.insert_one({"run": run, "count": len(found), "created_at": now_iso()})
+        logger.info("box seed %s: %d beaches", run, len(found))
+
+
 async def seed_coasts() -> None:
     for run, rows in COAST_SEEDS.items():
         if await db.seed_runs.find_one({"run": run}):
@@ -1360,6 +1416,7 @@ async def seed_coasts() -> None:
 
 async def seed_famous_beaches() -> None:
     await seed_coasts()
+    await seed_boxes()
     if await db.beaches.count_documents({}) >= len(FAMOUS_BEACHES) // 2:
         return
     for q, must, *area in FAMOUS_BEACHES:

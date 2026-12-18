@@ -14,6 +14,7 @@ import { TideLoader } from "../components/TideLoader";
 import { Lightbox } from "../components/Lightbox";
 import { NearbyBeaches } from "../components/NearbyBeaches";
 import { BeachSwimScore } from "../components/SwimScore";
+import { TideRange } from "../components/TideRange";
 import { countryOf, countrySlug, regionOf } from "./CountryBeaches";
 import { ShareBeachButton } from "../components/ShareBeachButton";
 import { track } from "../lib/track";
@@ -65,6 +66,7 @@ function DayTides({ b }: { b: BeachData }) {
       </div>
       <TideCurve lat={b.lat} lon={b.lon} day={day} moon={day === 0} testId="beach-page-curve" className="mt-4 text-[#C9DCEC]" />
       {!dates.length && <p className="mt-3 text-sm text-[#8BA2B9]">tide times are out of reach right now</p>}
+      {dates.length > 0 && <TideRange lat={b.lat} lon={b.lon} day={day} onPick={setDay} />}
     </section>
   );
 }
