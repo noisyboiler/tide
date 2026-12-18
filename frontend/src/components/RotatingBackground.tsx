@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { API } from "../lib/api";
-import { formatCoords, PhotoMap } from "./PhotoMap";
+import { formatCoords } from "./PhotoMap";
+import { PhotoInfoCard } from "./PhotoInfoCard";
 
 export interface Bg {
   url: string;
@@ -112,8 +113,8 @@ export function NextViewButton({ onNext, bg, total }: Controls) {
     <div className="fixed bottom-6 right-6 z-20 flex flex-col items-end gap-2 sm:bottom-8 sm:right-10">
       <div className="flex items-end gap-3">
         {bg.page && (
-          <div className="hidden w-36 sm:block" title={bg.title}>
-            <PhotoMap lat={bg.lat} lon={bg.lon} testId="landing-photo-map" />
+          <div className="hidden sm:block">
+            <PhotoInfoCard key={bg.url} bg={bg} />
           </div>
         )}
       <button data-testid="next-background-btn" onClick={onNext} disabled={!total} aria-label="Show the next coastal view" title="next view"
