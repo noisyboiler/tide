@@ -11,6 +11,8 @@ import { TideCurve } from "./TideCurve";
 import { LocationPrompt } from "./LocationPrompt";
 import { NearestBeachButton } from "./NearestBeachButton";
 import { TideSearch } from "./TideSearch";
+import { FocusMap } from "./FocusMap";
+import { BeachSearch } from "./BeachSearch";
 import { Dismissible } from "./Dismissible";
 import { FavouritesStrip, SceneGreeting, ShareSceneButton } from "./SceneExtras";
 
@@ -54,12 +56,14 @@ function SceneControls({ current, bg, busy, setCover, onCalm, sound, toggleSound
       <Dismissible id="favourites" label="favourite scenes"><FavouritesStrip favs={favs} current={current} onPick={setCover} /></Dismissible>
       <Dismissible id="location" label="your location"><LocationPrompt /></Dismissible>
       <div className="flex items-end gap-3">
+        <FocusMap row>
         {bg && (
           <Dismissible id="scene-map" label="the map and tides" className="flex items-end gap-2">
             <PhotoInfoCard key={bg.url} bg={bg} align="start" />
             <TideCurve lat={bg.lat} lon={bg.lon} testId="scene-tides" moon className="w-40 rounded-lg bg-[#070F18]/55 px-2 py-1.5 text-[#C9DCEC] backdrop-blur-md" />
           </Dismissible>
         )}
+        </FocusMap>
         <TideSearch align="start" />
         <NearestBeachButton align="start" />
         <button data-testid="change-scene-btn" onClick={swap} disabled={busy} aria-label={cycleFavs ? "Next favourite scene" : "Change scene"} title={cycleFavs ? `next favourite (${favs.length})` : "next view"}
@@ -180,6 +184,11 @@ export function SceneryBackdrop({ calm, onCalm }: { calm: boolean; onCalm: () =>
         className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-1000 ${loadedUrl === src ? "opacity-100" : "opacity-0"}`} />
       <div className="calm-hide absolute inset-0 bg-gradient-to-r from-transparent via-[#070F18]/10 to-[#070F18]/60" />
       {user && <CalmClock calm={calm} scene={scene} />}
+      {user && (
+        <div className="calm-hide absolute left-[45vw] top-[14%] z-10 hidden -translate-x-1/2 sm:block">
+          <Dismissible id="beach-search" label="beach search"><BeachSearch /></Dismissible>
+        </div>
+      )}
       {user && sotd && <div className="calm-hide"><SceneGreeting scene={sotd} name={user.name} onKeep={() => setCover(sotd.url)} onDismiss={dismiss} /></div>}
       {user && <SceneControls current={catalogued ? scene.url : ""} bg={catalogued ? scene : null} busy={busy} setCover={setCover} onCalm={onCalm} sound={sound} toggleSound={toggleSound} />}
       {scene.artist && (

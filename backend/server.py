@@ -6,6 +6,7 @@ import logging
 import math
 import os
 import re
+import time
 import uuid
 from collections import Counter
 from contextlib import suppress
@@ -1073,7 +1074,7 @@ async def fetch_week_tides(lat: float, lon: float) -> dict:
         r.raise_for_status()
         d = r.json()
     except (httpx.HTTPError, ValueError):
-        raise HTTPException(502, "Tide times are out of reach right now")
+        raise HTTPException(503, "Tide times are out of reach right now")
     try:
         daily = sun.json()["daily"]
         suns = {t: (rise[11:16], set_[11:16]) for t, rise, set_ in zip(daily["time"], daily["sunrise"], daily["sunset"])}
@@ -1111,23 +1112,13 @@ async def nearest_beach(lat: float = Query(ge=-90, le=90), lon: float = Query(ge
     key = (*here, datetime.now(timezone.utc).strftime("%Y-%m-%dT%H"))
     if key in BEACH_CACHE:
         return BEACH_CACHE[key]
-    try:
-        async with httpx.AsyncClient(timeout=10, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool)"}) as client:
-            r = await client.get("https://photon.komoot.io/api/", params={
-                "q": "beach", "lat": here[0], "lon": here[1], "osm_tag": "natural:beach", "limit": 20, "lang": "en"})
-        r.raise_for_status()
-        feats = r.json().get("features") or []
-    except (httpx.HTTPError, ValueError):
-        raise HTTPException(502, "Couldn't reach the beach finder right now")
     best = None
-    for f in feats:
-        p, (blon, blat) = f.get("properties") or {}, (f.get("geometry") or {}).get("coordinates") or (None, None)
-        if not p.get("name") or p["name"].strip().lower() in ("beach", "strand", "plage", "playa", "spiaggia") or blat is None:
+    for row in await find_beaches("beach", near=here):
+        if row["name"].strip().lower() in ("beach", "strand", "plage", "playa", "spiaggia"):
             continue
-        d = km_between(here, (blat, blon))
+        d = km_between(here, (row["lat"], row["lon"]))
         if not best or d < best["km"]:
-            area = ", ".join(x for x in dict.fromkeys([p.get("city") or p.get("district"), p.get("county") or p.get("state"), p.get("country")]) if x)
-            best = {"name": p["name"], "area": area, "lat": blat, "lon": blon, "km": round(d, 1)}
+            best = {**row, "km": round(d, 1)}
     if best:
         async with httpx.AsyncClient(timeout=8) as client:
             best["conditions"] = await sea_conditions(client, round(best["lat"], 3), round(best["lon"], 3))
@@ -1136,6 +1127,89 @@ async def nearest_beach(lat: float = Query(ge=-90, le=90), lon: float = Query(ge
         BEACH_CACHE.clear()
     BEACH_CACHE[key] = result
     return result
+
+
+OSM_HEADERS = {"User-Agent": "tide.cool/1.0 (https://tide.cool)"}
+NOMINATIM_LOCK = asyncio.Lock()
+NOMINATIM_LAST = [0.0]
+
+
+def osm_area(*parts) -> str:
+    return ", ".join(x for x in dict.fromkeys(parts) if x)
+
+
+async def photon_beaches(q: str, bias: Optional[tuple]) -> list[dict]:
+    params: dict = {"q": q, "osm_tag": "natural:beach", "limit": 20, "lang": "en"}
+    if bias:
+        params.update(lat=bias[0], lon=bias[1])
+    async with httpx.AsyncClient(timeout=6, headers=OSM_HEADERS) as client:
+        r = await client.get("https://photon.komoot.io/api/", params=params)
+    r.raise_for_status()
+    out = []
+    for f in r.json().get("features") or []:
+        p, c = f.get("properties") or {}, (f.get("geometry") or {}).get("coordinates")
+        if p.get("name") and c:
+            out.append({"name": p["name"], "area": osm_area(p.get("city") or p.get("district"), p.get("county") or p.get("state"), p.get("country")), "lat": c[1], "lon": c[0]})
+    return out
+
+
+async def nominatim_beaches(q: str, near: Optional[tuple] = None) -> list[dict]:
+    params: dict = {"q": q, "format": "jsonv2", "limit": 20, "addressdetails": 1, "accept-language": "en"}
+    if near:
+        params.update(viewbox=f"{near[1] - 0.4},{near[0] + 0.3},{near[1] + 0.4},{near[0] - 0.3}", bounded=1)
+    async with NOMINATIM_LOCK:
+        wait = 1.05 - (time.monotonic() - NOMINATIM_LAST[0])
+        if wait > 0:
+            await asyncio.sleep(wait)
+        try:
+            async with httpx.AsyncClient(timeout=8, headers=OSM_HEADERS) as client:
+                r = await client.get("https://nominatim.openstreetmap.org/search", params=params)
+        finally:
+            NOMINATIM_LAST[0] = time.monotonic()
+    r.raise_for_status()
+    out = []
+    for p in r.json():
+        if p.get("type") != "beach" or not p.get("name"):
+            continue
+        a = p.get("address") or {}
+        out.append({"name": p["name"], "area": osm_area(a.get("town") or a.get("city") or a.get("village"), a.get("county") or a.get("state"), a.get("country")),
+                    "lat": float(p["lat"]), "lon": float(p["lon"])})
+    return out
+
+
+async def find_beaches(q: str, bias: Optional[tuple] = None, near: Optional[tuple] = None) -> list[dict]:
+    try:
+        return await photon_beaches(q, bias or near)
+    except (httpx.HTTPError, ValueError):
+        pass
+    try:
+        rows = await nominatim_beaches(q if "beach" in q.lower() or near else f"{q} beach", near)
+        if not rows and not near:
+            rows = await nominatim_beaches(q)
+        return rows
+    except (httpx.HTTPError, ValueError):
+        raise HTTPException(503, "Beach search is out of reach right now")
+
+
+BEACH_SEARCH_CACHE: dict = {}
+
+
+@api.get("/beaches")
+async def search_beaches(q: str = Query(min_length=2, max_length=80), lat: Optional[float] = Query(default=None, ge=-90, le=90), lon: Optional[float] = Query(default=None, ge=-180, le=180)):
+    bias = (round(lat, 1), round(lon, 1)) if lat is not None and lon is not None else None
+    key = (q.strip().lower(), bias)
+    if key in BEACH_SEARCH_CACHE:
+        return BEACH_SEARCH_CACHE[key]
+    out, seen = [], set()
+    for row in await find_beaches(q.strip(), bias=bias):
+        if (row["name"], row["area"]) not in seen:
+            seen.add((row["name"], row["area"]))
+            out.append(row)
+    out = out[:10]
+    if len(BEACH_SEARCH_CACHE) > 2000:
+        BEACH_SEARCH_CACHE.clear()
+    BEACH_SEARCH_CACHE[key] = out
+    return out
 
 
 PLACE_CACHE: dict = {}
@@ -1152,7 +1226,7 @@ async def search_places(q: str = Query(min_length=2, max_length=80)):
         r.raise_for_status()
         rows = r.json().get("results") or []
     except (httpx.HTTPError, ValueError):
-        raise HTTPException(502, "Place search is out of reach right now")
+        raise HTTPException(503, "Place search is out of reach right now")
     out = [{"name": p["name"], "area": ", ".join(x for x in dict.fromkeys([p.get("admin1"), p.get("country")]) if x),
             "lat": p["latitude"], "lon": p["longitude"]} for p in rows if "latitude" in p]
     if len(PLACE_CACHE) > 2000:

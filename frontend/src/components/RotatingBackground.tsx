@@ -7,6 +7,7 @@ import { TideCurve } from "./TideCurve";
 import { LocationPrompt } from "./LocationPrompt";
 import { NearestBeachButton } from "./NearestBeachButton";
 import { TideSearch } from "./TideSearch";
+import { FocusMap } from "./FocusMap";
 import { Dismissible } from "./Dismissible";
 
 export interface Bg {
@@ -122,6 +123,7 @@ export function NextViewButton({ onNext, bg, total }: Controls) {
     <div className="fixed bottom-6 right-6 z-20 flex flex-col items-end gap-2 sm:bottom-8 sm:right-10">
       <Dismissible id="landing-location" label="your location" className="hidden sm:block"><LocationPrompt className="max-w-[300px]" /></Dismissible>
       <div className="flex items-end gap-3">
+        <FocusMap className="hidden sm:block" tideClassName="w-36">
         {bg.page && (
           <Dismissible id="landing-scene-map" label="the map and tides" className="hidden w-36 sm:block">
             <PhotoInfoCard key={bg.url} bg={bg} />
@@ -129,6 +131,7 @@ export function NextViewButton({ onNext, bg, total }: Controls) {
               className="mt-1.5 rounded-lg bg-[#070F18]/55 px-2 py-1.5 text-[#C9DCEC] backdrop-blur-md" />
           </Dismissible>
         )}
+        </FocusMap>
       <TideSearch />
       <NearestBeachButton />
       <button data-testid="next-background-btn" onClick={onNext} disabled={!total} aria-label="Show the next coastal view" title="next view"

@@ -88,3 +88,6 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Week-ahead tides: /api/tides?day=0..6 (7-day Open-Meteo fetch cached per day, per-day events + sunrise/sunset + dates); TideSearch day chips, arrows, swipe; now-dot only today; moon per day with narrower phase names
 - Saved tide spots: users.tide_spots (max 12) POST /api/me/tide-spots and /remove; guests in localStorage tide:spots; pin in TideSearch result, pinned chips when search empty
 - Swim rating on beach card: <0.5m calm, <1.25m choppy, else rough
+- Centre beach search (BeachSearch.tsx) on landing (top centre) + signed-in scenery; GET /api/beaches?q[&lat&lon] via find_beaches(): Photon first, Nominatim fallback (1 req/s lock, UA); nearest-beach uses same fallback. Selecting sets focus place (lib/focusPlace.ts) -> FocusMap swaps map pin + tide curve to that beach, x to clear
+- Upstream errors now 503 (Cloudflare masks 502 with HTML)
+- Landing feature grid lg:mr-[360px] to clear bottom-right controls

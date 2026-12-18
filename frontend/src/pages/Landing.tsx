@@ -6,6 +6,7 @@ import { Logo } from "../components/Logo";
 import { api } from "../lib/api";
 import { signInWithFacebook, signInWithGoogle, useAuth } from "../lib/auth";
 import { Dismissible, ShowHiddenLink } from "../components/Dismissible";
+import { BeachSearch } from "../components/BeachSearch";
 import { NextViewButton, RotatingBackground, useBackgrounds } from "../components/RotatingBackground";
 
 const FEATURES = [
@@ -84,7 +85,7 @@ export default function Landing() {
           </div>
         </div>
         <Dismissible id="landing-features" label="the feature boxes">
-        <div className="grid gap-px overflow-hidden rounded-2xl border border-[#1E3A57]/70 bg-[#1E3A57]/50 sm:mr-44 sm:grid-cols-4 2xl:mr-0">
+        <div className="grid gap-px overflow-hidden rounded-2xl border border-[#1E3A57]/70 bg-[#1E3A57]/50 sm:mr-44 sm:grid-cols-4 lg:mr-[360px] 2xl:mr-0">
           {FEATURES.map(({ icon: Icon, title, text }, i) => (
             <div key={title} data-testid={`landing-feature-${title.replace(" ", "-")}`}
               role="button" tabIndex={0} aria-label={`${title}: sign in with google`} onClick={signInWithGoogle}
@@ -101,6 +102,9 @@ export default function Landing() {
         </Dismissible>
       </div>
       <NextViewButton onNext={next} bg={current} total={total} />
+      <div className="fixed left-1/2 top-20 z-30 -translate-x-1/2 sm:top-6">
+        <Dismissible id="landing-beach-search" label="beach search"><BeachSearch /></Dismissible>
+      </div>
       <nav className="fixed bottom-1.5 left-6 z-20 flex gap-4 font-mono text-[10px] text-[#8BA2B9] opacity-30 transition-opacity duration-300 hover:opacity-100 focus-within:opacity-100 sm:bottom-8 sm:left-10" data-testid="landing-footer-links">
         <Link to="/map" data-testid="landing-map-link" className="hover:text-[#F0F9FF]">coast map</Link>
         <Link to="/privacy" data-testid="landing-privacy-link" className="hover:text-[#F0F9FF]">privacy</Link>
