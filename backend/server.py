@@ -13,6 +13,7 @@ import httpx
 import requests
 from dotenv import load_dotenv
 from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, Query, Request, Response, UploadFile
+from fastapi.responses import JSONResponse
 from motor.motor_asyncio import AsyncIOMotorClient
 from pydantic import BaseModel, Field
 from pymongo import ASCENDING, DESCENDING, IndexModel
@@ -672,6 +673,14 @@ from instagram import build_router as instagram_router  # noqa: E402
 
 api.include_router(instagram_router(db, member, publish_image_wave))
 app.include_router(api)
+
+@app.middleware("http")
+async def require_app_header(request: Request, call_next):
+    # Custom header forces a CORS preflight, blocking cross-site form posts that would ride the session cookie.
+    if request.method in ("POST", "PUT", "PATCH", "DELETE") and request.url.path.startswith("/api/") and request.headers.get("x-tide-client") != "web":
+        return JSONResponse({"detail": "Missing app header"}, status_code=403)
+    return await call_next(request)
+
 
 origins = os.environ.get('CORS_ORIGINS', '*').split(',')
 app.add_middleware(

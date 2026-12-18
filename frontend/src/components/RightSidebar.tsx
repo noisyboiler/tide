@@ -24,7 +24,7 @@ export function SearchBar({ initial = "", testId = "sidebar-search-input" }: { i
 
 const CURRENTS = ["#tidereport", "#sailing", "#shells", "#reefs", "#marinelife"];
 
-function Currents() {
+export function Currents() {
   const navigate = useNavigate();
   const [trending, setTrending] = useState<{ tag: string; count: number }[] | null>(null);
   useEffect(() => {

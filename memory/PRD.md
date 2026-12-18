@@ -23,6 +23,8 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Fixes after first test run: CORS credentials, sign-out at all widths, sunk new waves hidden, follow state in search
 - Instagram window (Dec 18 2026): each signed-in user connects their own Instagram Business/Creator account (Instagram API with Instagram Login, owner's Meta app keys INSTAGRAM_APP_ID / INSTAGRAM_APP_SECRET), sees a grid of their own posts, can load more and disconnect. Tokens stored encrypted per user (`instagram_accounts`), one-time state (`instagram_states`). Code: backend/instagram.py, frontend/src/components/InstagramDialog.tsx
 - Landing copy: "the social sea for everyone", lowercase "join the tide." (landing shows only when signed out)
+- Dec 18 2026: Share to Tide (Instagram post → Wave with photo + caption), Instagram badge on profiles, Notifications page (follow/shell/echo, unread badge, polled every 30s), Trending Currents (top hashtags last 24h; sidebar + Search page on mobile), "for juliette" top-right text
+- Security: all POST/PATCH/DELETE /api calls need header X-Tide-Client: web (blocks cross-site form posts); Instagram callback must match the signed-in user; Instagram expiry returns 409 (not 401)
 
 ## Backlog
 - P1: Notifications, bookmarks, trending hashtags, quote-ripples, edit handle

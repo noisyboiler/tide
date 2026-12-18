@@ -78,11 +78,13 @@ def build_router(db, member, publish) -> APIRouter:
         return {"url": f"{AUTH_URL}?{query}"}
 
     @r.get("/callback")
-    async def callback(state: str = "", code: Optional[str] = None, error: Optional[str] = None):
+    async def callback(state: str = "", code: Optional[str] = None, error: Optional[str] = None, user: dict = Depends(member)):
         st = await db.instagram_states.find_one_and_delete({"state_hash": digest(state)}) if state else None
         if not st or aware(st["expires_at"]) < now():
             raise HTTPException(400, "This Instagram link has expired. Please try connecting again.")
         home = st["redirect_uri"].removesuffix("/api/instagram/callback") + "/home"
+        if st["user_id"] != user["user_id"]:
+            return RedirectResponse(f"{home}?instagram=error")
         if error or not code:
             return RedirectResponse(f"{home}?instagram=denied")
         app_id, secret = require_creds()
@@ -118,10 +120,10 @@ def build_router(db, member, publish) -> APIRouter:
             token = fernet(secret).decrypt(acct["token"].encode()).decode()
         except InvalidToken:
             await db.instagram_accounts.delete_one({"user_id": user_id})
-            raise HTTPException(401, "Please reconnect Instagram")
+            raise HTTPException(409, "Please reconnect Instagram")
         exp, issued = aware(acct["expires_at"]), aware(acct["issued_at"])
         if exp <= now():
-            raise HTTPException(401, "Your Instagram connection expired. Please reconnect.")
+            raise HTTPException(409, "Your Instagram connection expired. Please reconnect.")
         if exp - now() < timedelta(days=7) and now() - issued > timedelta(days=1):
             async with httpx.AsyncClient(timeout=20) as http:
                 res = await http.get(f"{GRAPH}/refresh_access_token", params={"grant_type": "ig_refresh_token", "access_token": token})
@@ -146,7 +148,7 @@ def build_router(db, member, publish) -> APIRouter:
         except httpx.HTTPError:
             raise HTTPException(502, "Instagram didn't respond. Please try again.")
         if res.status_code in (400, 401, 403):
-            raise HTTPException(401, "Your Instagram connection expired. Please reconnect.")
+            raise HTTPException(409, "Your Instagram connection expired. Please reconnect.")
         if res.status_code == 429:
             raise HTTPException(429, "Instagram is busy. Try again in a minute.")
         if res.status_code >= 400:

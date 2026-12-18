@@ -71,9 +71,9 @@ interface Opts {
 }
 
 export async function api<T>(path: string, opts: Opts = {}): Promise<T> {
-  const init: RequestInit = { method: opts.method || "GET", credentials: "include" };
+  const init: RequestInit = { method: opts.method || "GET", credentials: "include", headers: { "X-Tide-Client": "web" } };
   if (opts.json !== undefined) {
-    init.headers = { "Content-Type": "application/json" };
+    init.headers = { "X-Tide-Client": "web", "Content-Type": "application/json" };
     init.body = JSON.stringify(opts.json);
   } else if (opts.body) {
     init.body = opts.body;
