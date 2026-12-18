@@ -6,12 +6,15 @@ import { api } from "../lib/api";
 interface Calmer { slug: string; name: string; area: string; km: number; wave_height: number; water_temp?: number | null; rating: string }
 
 export function CalmerNearby({ slug, onPick }: { slug: string; onPick?: () => void }) {
-  const [c, setC] = useState<Calmer | null | undefined>(undefined);
+  const [c, setC] = useState<Calmer | null | undefined | "error">(undefined);
   useEffect(() => {
+    let live = true;
     setC(undefined);
-    api<{ beach: Calmer | null }>(`/beach-pages/${slug}/calmer`).then((r) => setC(r.beach)).catch(() => setC(null));
+    api<{ beach: Calmer | null }>(`/beach-pages/${slug}/calmer`).then((r) => live && setC(r.beach)).catch(() => live && setC("error"));
+    return () => { live = false; };
   }, [slug]);
   if (c === undefined) return <p data-testid="calmer-nearby-loading" className="mt-3 font-mono text-[11px] text-[#8BA2B9]">looking for a calmer beach nearby…</p>;
+  if (c === "error") return <p data-testid="calmer-nearby-error" className="mt-3 font-mono text-[11px] text-[#8BA2B9]">couldn't check nearby beaches right now · stay out of the water and check local signs</p>;
   if (!c) return <p data-testid="calmer-nearby-none" className="mt-3 font-mono text-[11px] text-[#8BA2B9]">no calmer beach within 40 km right now · best to stay out of the water</p>;
   return (
     <Link to={`/beach/${c.slug}`} onClick={onPick} data-testid="calmer-nearby"

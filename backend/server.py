@@ -1581,6 +1581,13 @@ WIKIDATA_Q = """SELECT ?b ?bLabel ?coord (SAMPLE(?townLabel) AS ?town) (SAMPLE(?
 POINT_RE = re.compile(r"Point\(([-\d.eE]+) ([-\d.eE]+)\)")
 
 
+def european_turkey(lat: float, lon: float) -> bool:
+    # East Thrace: west of the Bosphorus, and north-west of the Dardanelles line.
+    if lat >= 40.75:
+        return lon <= 29.0
+    return (lat - 40.03) * 0.52 - (lon - 26.18) * 0.39 > 0
+
+
 async def wikidata_beaches(qid: str, country: str, box: tuple = (27, 72, -32, 45)) -> list[dict]:
     async with httpx.AsyncClient(timeout=120, headers={**OSM_HEADERS, "Accept": "application/sparql-results+json"}) as client:
         r = await client.get("https://query.wikidata.org/sparql", params={"query": WIKIDATA_Q % qid, "format": "json"})
@@ -1592,7 +1599,7 @@ async def wikidata_beaches(qid: str, country: str, box: tuple = (27, 72, -32, 45
         if not m or re.fullmatch(r"Q\d+", name) or name.lower() in GENERIC_BEACH or "naturist" in name.lower():
             continue
         lon, lat = float(m.group(1)), float(m.group(2))
-        if not (box[0] <= lat <= box[1] and box[2] <= lon <= box[3]):
+        if not (box[0] <= lat <= box[1] and box[2] <= lon <= box[3]) or (qid == "Q43" and not european_turkey(lat, lon)):
             continue
         out.append({"name": name, "area": osm_area(x.get("town", {}).get("value"), x.get("region", {}).get("value"), country), "lat": lat, "lon": lon})
     return out
@@ -2136,18 +2143,22 @@ async def calmer_nearby(slug: str):
         km = km_between(here, (d["lat"], d["lon"]))
         if km <= 40 and d["name"].strip().lower() not in GENERIC_BEACH:
             by_cell.setdefault(sea_cell(d["lat"], d["lon"]), {**d, "km": round(km, 1)})
-    cands = list(by_cell.values())[:12]
+    cands = list(by_cell.values())[:30]
     async with httpx.AsyncClient(timeout=8) as client:
         mine = await cached_conditions(client, here[0], here[1])
         conds = await asyncio.gather(*(cached_conditions(client, d["lat"], d["lon"]) for d in cands), return_exceptions=True)
     limit = min(1.25, (mine or {}).get("wave_height") or 1.25)
     ok = [(d, c) for d, c in zip(cands, conds) if isinstance(c, dict) and c.get("wave_height") is not None and c["wave_height"] < limit]
     best = min(ok, key=lambda x: (x[1]["wave_height"], x[0]["km"]), default=None)
+    failed = sum(1 for c in conds if not isinstance(c, dict))
+    if not best and cands and failed == len(cands):
+        raise HTTPException(503, "Sea conditions are out of reach right now")
     result = {"beach": {**best[0], "wave_height": best[1]["wave_height"], "water_temp": best[1].get("water_temp"), "rating": swim_rating(best[1]["wave_height"]),
                         "safety": swim_safety(best[1])} if best else None, "checked": len(cands)}
     if len(CALMER_CACHE) > 2000:
         CALMER_CACHE.clear()
-    CALMER_CACHE[key] = result
+    if not failed:
+        CALMER_CACHE[key] = result
     return result
 
 
