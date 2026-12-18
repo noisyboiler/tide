@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 
-const SITE = "https://tidetimes.world";
+const SITE = "https://tide.cool";
 
 const setMeta = (selector: string, attr: string, value: string) => document.querySelector(selector)?.setAttribute(attr, value);
 

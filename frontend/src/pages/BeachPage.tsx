@@ -33,7 +33,7 @@ function useBeachLd(b: BeachData | null) {
     const el = document.createElement("script");
     el.type = "application/ld+json";
     el.dataset.beach = "1";
-    el.text = JSON.stringify({ "@context": "https://schema.org", "@type": "Beach", name: b.name, address: b.area, url: `https://tidetimes.world/beach/${b.slug}`,
+    el.text = JSON.stringify({ "@context": "https://schema.org", "@type": "Beach", name: b.name, address: b.area, url: `https://tide.cool/beach/${b.slug}`,
       geo: { "@type": "GeoCoordinates", latitude: b.lat, longitude: b.lon }, ...(b.photos[0] ? { image: mediaUrl(b.photos[0].url) } : {}) });
     document.head.appendChild(el);
     return () => el.remove();

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Search, TreePalm } from "lucide-react";
+import { ArrowLeft, ArrowRight, Search, TreePalm, Waves } from "lucide-react";
 import { api } from "../lib/api";
 import { usePageMeta } from "../lib/seo";
 import { Tides, tidesFor } from "../lib/tides";
@@ -10,6 +10,7 @@ import { TideLoader } from "../components/TideLoader";
 interface Item { slug: string; name: string; area: string; lat: number; lon: number }
 
 export const countryOf = (area: string) => area.split(",").pop()?.trim() || "elsewhere";
+export const regionOf = (area: string) => { const p = area.split(",").map((x) => x.trim()); return p.length >= 2 ? p[p.length - 2] : ""; };
 export const countrySlug = (c: string) => c.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 function TodayTides({ lat, lon, slug }: { lat: number; lon: number; slug: string }) {
@@ -38,15 +39,45 @@ function TodayTides({ lat, lon, slug }: { lat: number; lon: number; slug: string
   );
 }
 
+interface Calm { slug: string; name: string; area: string; wave_height: number; water_temp?: number | null; rating: string }
+
+function CalmestBeach({ slugs, place }: { slugs: string[]; place: string }) {
+  const [c, setC] = useState<Calm | null>(null);
+  const key = slugs.join(",");
+  useEffect(() => {
+    setC(null);
+    if (key) api<{ beach: Calm | null }>(`/calmest?slugs=${encodeURIComponent(key)}`).then((r) => setC(r.beach)).catch(() => {});
+  }, [key]);
+  if (!c) return null;
+  return (
+    <Link to={`/beach/${c.slug}`} data-testid="calmest-beach" className="tide-rise group mt-8 flex items-center gap-4 rounded-2xl border border-[#34D399]/40 bg-gradient-to-r from-[#34D399]/10 to-transparent px-5 py-4 transition-colors hover:border-[#34D399]">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#34D399]/15"><Waves size={18} className="text-[#6EE7B7]" /></span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-mono text-[10px] uppercase tracking-[0.25em] text-[#6EE7B7]">calmest in {place} right now</span>
+        <span data-testid="calmest-beach-name" className="block truncate font-display text-lg font-semibold group-hover:text-[#A7F3D0]">{c.name}</span>
+        <span className="block font-mono text-[11px] text-[#C9DCEC]">{c.rating} · waves {c.wave_height.toFixed(1)} m{c.water_temp != null ? ` · sea ${Math.round(c.water_temp)}°C` : ""}</span>
+      </span>
+      <ArrowRight size={16} className="shrink-0 text-[#6EE7B7] transition-transform group-hover:translate-x-0.5" />
+    </Link>
+  );
+}
+
 export default function CountryBeaches() {
-  const { country = "" } = useParams();
+  const { country = "", region } = useParams();
   const [items, setItems] = useState<Item[] | null>(null);
   const [q, setQ] = useState("");
   useEffect(() => {
-    api<{ items: Item[] }>("/beach-pages").then((r) => setItems(r.items.filter((b) => countrySlug(countryOf(b.area)) === country))).catch(() => setItems([]));
-  }, [country]);
-  const name = items?.length ? countryOf(items[0].area) : country.replace(/-/g, " ");
-  usePageMeta(`Beach tide times in ${name} today · Tide`, `Today's high and low tides for beaches in ${name}, with sea temperature, waves and the best time to swim.`, `/beaches/${country}`);
+    setItems(null);
+    api<{ items: Item[] }>("/beach-pages")
+      .then((r) => setItems(r.items.filter((b) => countrySlug(countryOf(b.area)) === country && (!region || countrySlug(regionOf(b.area)) === region))))
+      .catch(() => setItems([]));
+  }, [country, region]);
+  const countryName = items?.length ? countryOf(items[0].area) : country.replace(/-/g, " ");
+  const name = region ? (items?.length ? regionOf(items[0].area) : region.replace(/-/g, " ")) : countryName;
+  const regions = region || !items ? [] : Object.entries(items.reduce<Record<string, number>>((a, b) => { const r = regionOf(b.area); if (r) a[r] = (a[r] || 0) + 1; return a; }, {})).sort();
+  usePageMeta(`Beach tide times in ${region ? `${name}, ${countryName}` : name} today · Tide`,
+    `Today's high and low tides for beaches in ${region ? `${name}, ${countryName}` : name}, with sea temperature, waves and the best time to swim.`,
+    `/beaches/${country}${region ? `/${region}` : ""}`);
   if (items === null) return <TideLoader full label="Looking along the coast" />;
   const shown = items.filter((b) => `${b.name} ${b.area}`.toLowerCase().includes(q.trim().toLowerCase()));
   return (
@@ -54,13 +85,26 @@ export default function CountryBeaches() {
       <div className="mx-auto max-w-4xl">
         <div className="flex items-center justify-between">
           <Link to="/" aria-label="Back to Tide"><Logo /></Link>
-          <Link to="/beaches" data-testid="country-back-link" className="flex items-center gap-1.5 font-mono text-xs text-[#8BA2B9] hover:text-[#F0F9FF]"><ArrowLeft size={13} /> all countries</Link>
+          <Link to={region ? `/beaches/${country}` : "/beaches"} data-testid="country-back-link" className="flex items-center gap-1.5 font-mono text-xs text-[#8BA2B9] hover:text-[#F0F9FF]">
+            <ArrowLeft size={13} /> {region ? `all of ${countryName}` : "all countries"}
+          </Link>
         </div>
         <p className="mt-12 font-mono text-xs tracking-[0.3em] text-[#38BDF8]">tide times today</p>
         <h1 data-testid="country-name" className="mt-2 font-display text-4xl font-bold tracking-tight sm:text-5xl">beaches in {name}</h1>
-        <p className="mt-3 text-sm text-[#8BA2B9]">{items.length} beaches · times are local to each beach</p>
+        <p className="mt-3 text-sm text-[#8BA2B9]">{region && `${countryName} · `}{items.length} beaches · times are local to each beach</p>
+        {regions.length > 1 && (
+          <nav data-testid="region-links" aria-label="Regions" className="mt-6 flex flex-wrap gap-2">
+            {regions.map(([r, n]) => (
+              <Link key={r} to={`/beaches/${country}/${countrySlug(r)}`} data-testid={`region-link-${countrySlug(r)}`}
+                className="rounded-full border border-[#1E3A57] bg-[#0B1724] px-3 py-1.5 text-xs text-[#C9DCEC] transition-colors hover:border-[#38BDF8] hover:text-[#F0F9FF]">
+                {r} <span className="font-mono text-[10px] text-[#577390]">{n}</span>
+              </Link>
+            ))}
+          </nav>
+        )}
         {items.length > 0 ? (
           <>
+            <CalmestBeach slugs={items.map((b) => b.slug)} place={name} />
             <label className="mt-8 flex max-w-md items-center gap-3 rounded-full border border-[#1E3A57] bg-[#0B1724] px-5 py-3 focus-within:border-[#38BDF8]">
               <Search size={16} className="text-[#7DD3FC]" />
               <input data-testid="country-search-input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`search beaches in ${name}`}

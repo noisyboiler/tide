@@ -1446,13 +1446,43 @@ async def beach_of_the_day(day: str = Query(pattern=r"^\d{4}-\d{2}-\d{2}$")):
 
 @api.get("/sitemap-beaches.xml")
 async def beach_sitemap():
-    site = "https://tidetimes.world"
+    site = "https://tide.cool"
     docs = await db.beaches.find({}, {"_id": 0, "slug": 1, "area": 1}).limit(45000).to_list(45000)
     countries = sorted({slugify(d["area"].split(",")[-1].strip()) for d in docs if d.get("area")})
-    urls = [f"<url><loc>{site}/beaches/{c}</loc><changefreq>daily</changefreq><priority>0.6</priority></url>" for c in countries]
+    regions = sorted({f'{slugify(parts[-1])}/{slugify(parts[-2])}' for d in docs if len(parts := [x.strip() for x in d.get("area", "").split(",")]) >= 2})
+    urls = [f"<url><loc>{site}/beaches/{c}</loc><changefreq>daily</changefreq><priority>0.6</priority></url>" for c in countries + regions]
     urls += [f"<url><loc>{site}/beach/{d['slug']}</loc><changefreq>daily</changefreq><priority>0.7</priority></url>" for d in docs]
     body = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + "".join(urls) + "</urlset>"
     return Response(content=body, media_type="application/xml")
+
+
+CONDITIONS_CACHE: dict = {}
+
+
+async def cached_conditions(client: httpx.AsyncClient, lat: float, lon: float) -> Optional[dict]:
+    key = (round(lat, 2), round(lon, 2), datetime.now(timezone.utc).strftime("%Y-%m-%dT%H"))
+    if key not in CONDITIONS_CACHE:
+        if len(CONDITIONS_CACHE) > 5000:
+            CONDITIONS_CACHE.clear()
+        CONDITIONS_CACHE[key] = await sea_conditions(client, key[0], key[1])
+    return CONDITIONS_CACHE[key]
+
+
+@api.get("/calmest")
+async def calmest_beach(slugs: str = Query(min_length=1, max_length=6000)):
+    wanted = [x for x in dict.fromkeys(slugs.split(",")) if x][:60]
+    docs = await db.beaches.find({"slug": {"$in": wanted}}, {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1}).to_list(60)
+    sem = asyncio.Semaphore(8)
+    async with httpx.AsyncClient(timeout=8) as client:
+        async def one(d):
+            async with sem:
+                return d, await cached_conditions(client, d["lat"], d["lon"])
+        rows = await asyncio.gather(*(one(d) for d in docs))
+    rated = [(d, c) for d, c in rows if c and c.get("wave_height") is not None]
+    if not rated:
+        return {"beach": None, "checked": len(docs)}
+    d, c = min(rated, key=lambda r: r[1]["wave_height"])
+    return {"beach": {**d, "wave_height": c["wave_height"], "water_temp": c.get("water_temp"), "rating": swim_rating(c["wave_height"])}, "checked": len(docs)}
 
 
 NEARBY_CACHE: dict = {}

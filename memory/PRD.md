@@ -123,3 +123,6 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Coast map filter all/beaches/photos (map-filter-*)
 - Country pages /beaches/:country (CountryBeaches.tsx, countryOf/countrySlug; filter of /api/beach-pages; search box; lazy today's tides per row via IntersectionObserver + tidesFor); BeachesIndex country headings link there; sitemap-beaches.xml includes /beaches/{country}
 - OPEN ISSUE: canonical/sitemap/OG URLs use https://tidetimes.world which currently fails SSL; live domain is tide.cool
+- Main address switched tidetimes.world -> tide.cool everywhere (canonical, OG, JSON-LD, robots, sitemaps, seo.ts, BeachPage); alternateName removed
+- GET /api/calmest?slugs=a,b (max 60, hourly cached_conditions, min wave height); CalmestBeach card on country + region pages
+- Region pages /beaches/:country/:region (region = 2nd-to-last area part); country pages list region chips; sitemap includes country/region URLs
