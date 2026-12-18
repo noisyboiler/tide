@@ -1001,6 +1001,26 @@ def tide_events(times: list[str], levels: list) -> list[dict]:
     return out
 
 
+def sun_times(resp) -> dict:
+    try:
+        daily = resp.json()["daily"]
+        return {"sunrise": daily["sunrise"][0][11:16], "sunset": daily["sunset"][0][11:16]}
+    except (AttributeError, KeyError, IndexError, TypeError, ValueError):
+        return {"sunrise": None, "sunset": None}
+
+
+async def sea_conditions(client: httpx.AsyncClient, lat: float, lon: float) -> Optional[dict]:
+    try:
+        r = await client.get("https://marine-api.open-meteo.com/v1/marine", params={
+            "latitude": lat, "longitude": lon, "current": "sea_surface_temperature,wave_height,wave_period", "timezone": "auto"})
+        r.raise_for_status()
+        c = r.json().get("current") or {}
+    except (httpx.HTTPError, ValueError):
+        return None
+    out = {"water_temp": c.get("sea_surface_temperature"), "wave_height": c.get("wave_height"), "wave_period": c.get("wave_period")}
+    return out if any(v is not None for v in out.values()) else None
+
+
 @api.get("/tides")
 async def tides(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180)):
     key = (round(lat, 2), round(lon, 2), datetime.now(timezone.utc).strftime("%Y-%m-%d"))
@@ -1008,8 +1028,14 @@ async def tides(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, l
         return TIDE_CACHE[key]
     try:
         async with httpx.AsyncClient(timeout=8) as client:
-            r = await client.get("https://marine-api.open-meteo.com/v1/marine", params={
-                "latitude": key[0], "longitude": key[1], "hourly": "sea_level_height_msl", "timezone": "auto", "forecast_days": 1})
+            r, sun = await asyncio.gather(
+                client.get("https://marine-api.open-meteo.com/v1/marine", params={
+                    "latitude": key[0], "longitude": key[1], "hourly": "sea_level_height_msl", "timezone": "auto", "forecast_days": 1}),
+                client.get("https://api.open-meteo.com/v1/forecast", params={
+                    "latitude": key[0], "longitude": key[1], "daily": "sunrise,sunset", "timezone": "auto", "forecast_days": 1}),
+                return_exceptions=True)
+        if isinstance(r, Exception):
+            raise r
         r.raise_for_status()
         d = r.json()
     except (httpx.HTTPError, ValueError):
@@ -1019,7 +1045,7 @@ async def tides(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, l
     result = {"timezone": d.get("timezone_abbreviation") or d.get("timezone") or "",
               "utc_offset_seconds": d.get("utc_offset_seconds") or 0,
               "levels": [{"time": t[11:16], "height": round(h, 2)} for t, h in zip(times, levels) if h is not None],
-              "events": tide_events(times, levels)}
+              "events": tide_events(times, levels), **sun_times(sun)}
     if len(TIDE_CACHE) > 2000:
         TIDE_CACHE.clear()
     TIDE_CACHE[key] = result
@@ -1038,8 +1064,9 @@ def km_between(a: tuple, b: tuple) -> float:
 @api.get("/nearest-beach")
 async def nearest_beach(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180)):
     here = (round(lat, 2), round(lon, 2))
-    if here in BEACH_CACHE:
-        return BEACH_CACHE[here]
+    key = (*here, datetime.now(timezone.utc).strftime("%Y-%m-%dT%H"))
+    if key in BEACH_CACHE:
+        return BEACH_CACHE[key]
     try:
         async with httpx.AsyncClient(timeout=10, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool)"}) as client:
             r = await client.get("https://photon.komoot.io/api/", params={
@@ -1057,10 +1084,13 @@ async def nearest_beach(lat: float = Query(ge=-90, le=90), lon: float = Query(ge
         if not best or d < best["km"]:
             area = ", ".join(x for x in dict.fromkeys([p.get("city") or p.get("district"), p.get("county") or p.get("state"), p.get("country")]) if x)
             best = {"name": p["name"], "area": area, "lat": blat, "lon": blon, "km": round(d, 1)}
+    if best:
+        async with httpx.AsyncClient(timeout=8) as client:
+            best["conditions"] = await sea_conditions(client, round(best["lat"], 3), round(best["lon"], 3))
     result = {"beach": best}
     if len(BEACH_CACHE) > 2000:
         BEACH_CACHE.clear()
-    BEACH_CACHE[here] = result
+    BEACH_CACHE[key] = result
     return result
 
 

@@ -78,8 +78,9 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - QA accounts removed (remove_qa_accounts on startup)
 - Tide patterns for all visitors: /api/tides now public, returns hourly levels + events + utc offset; TideCurve.tsx sparkline with now-dot under landing map, signed-in scene map, photo info card and calm mode
 - Your location: lib/location.ts (permission query, auto-ask once via tide:geo-asked, ~10km rounding, memory only); blue you-dot on every PhotoMap; LocationPrompt (show my location / blocked) under landing tides + signed-in controls; NearYouTides in photo card + calm; privacy policy updated
-- Moon phase (lib/moon.ts, MoonPhase.tsx) beside tide times on main tide curves; Nearest scene button (NearestSceneButton.tsx) on landing + signed-in controls, needs location
+- Moon phase (lib/moon.ts, MoonPhase.tsx) beside tide times on main tide curves (nearest-view button later removed per user)
 - Sign out button added to bottom of MiniRail (mini-logout-btn)
 - Location spelled out: lib/place.ts reverse-geocodes via BigDataCloud client API (browser, ~1km rounding for names); 'you're in Town, Region, Country' via LocationPrompt (landing above buttons, signed-in controls); photo card shows spelled place (looked up only when card opens); privacy updated
 - Nearest beach: GET /api/nearest-beach (Photon komoot, natural:beach, nearest by haversine, cached) + NearestBeachButton popover with directions; landing + signed-in
 - Close X on floating features via Dismissible (lib/hidden.ts, localStorage tide:hidden); 'show hidden (n)' in landing footer + MiniRail; location line now just place name
+- Sunrise/sunset in /api/tides (Open-Meteo forecast daily) shown with icons on main tide curves; beach card shows water temp, wave height/period (Open-Meteo marine current), beach cache per hour

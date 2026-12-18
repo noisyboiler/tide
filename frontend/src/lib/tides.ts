@@ -5,6 +5,8 @@ export interface Tides {
   utc_offset_seconds: number;
   levels: { time: string; height: number }[];
   events: { type: "high" | "low"; time: string; height: number }[];
+  sunrise?: string | null;
+  sunset?: string | null;
 }
 
 const cache = new Map<string, Promise<Tides | null>>();

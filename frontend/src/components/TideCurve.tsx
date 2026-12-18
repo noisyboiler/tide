@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowUp, Sunrise, Sunset } from "lucide-react";
 import { placeHour, Tides, tidesFor } from "../lib/tides";
 import { MoonPhase } from "./MoonPhase";
 
@@ -59,6 +59,12 @@ export function TideCurve({ lat, lon, className = "", testId = "tide-curve", sho
             </span>
           ))}
           {!label && <span className="opacity-60">{tides.timezone}</span>}
+          {moon && tides.sunrise && tides.sunset && (
+            <span data-testid={`${testId}-sun`} title="sunrise and sunset" className="flex items-center gap-1 opacity-90">
+              <Sunrise size={10} className="text-[#FBBF24]" /> {tides.sunrise}
+              <Sunset size={10} className="ml-1 text-[#FB923C]" /> {tides.sunset}
+            </span>
+          )}
           {moon && <MoonPhase className="opacity-80" />}
         </p>
       )}

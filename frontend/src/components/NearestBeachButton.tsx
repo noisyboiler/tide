@@ -1,10 +1,11 @@
 import { useState } from "react";
 import * as Popover from "@radix-ui/react-popover";
-import { ExternalLink, MapPin, TreePalm } from "lucide-react";
+import { ExternalLink, MapPin, Thermometer, TreePalm, Waves } from "lucide-react";
 import { api } from "../lib/api";
 import { useMyLocation } from "../lib/location";
 
-interface Beach { name: string; area: string; lat: number; lon: number; km: number }
+interface Conditions { water_temp: number | null; wave_height: number | null; wave_period: number | null }
+interface Beach { name: string; area: string; lat: number; lon: number; km: number; conditions?: Conditions | null }
 
 export function NearestBeachButton({ align = "end" }: { align?: "start" | "end" }) {
   const me = useMyLocation();
@@ -40,11 +41,28 @@ export function NearestBeachButton({ align = "end" }: { align?: "start" | "end" 
                 <p data-testid="nearest-beach-name" className="font-display text-base font-bold leading-snug">{beach.name}</p>
                 <p className="mt-1 flex items-center gap-1.5 font-mono text-[11px] text-[#38BDF8]"><MapPin size={12} /> {dist} km away</p>
                 {beach.area && <p className="mt-0.5 pl-[18px] text-xs text-[#C9DCEC]">{beach.area}</p>}
+                {beach.conditions && (
+                  <div data-testid="nearest-beach-conditions" className="mt-3 grid grid-cols-2 gap-2">
+                    {beach.conditions.water_temp !== null && (
+                      <div className="rounded-xl bg-[#102235] px-3 py-2">
+                        <p className="flex items-center gap-1 font-mono text-[9px] uppercase tracking-wider text-[#8BA2B9]"><Thermometer size={10} /> water</p>
+                        <p data-testid="nearest-beach-water-temp" className="mt-0.5 font-display text-lg font-semibold">{beach.conditions.water_temp.toFixed(1)}°C</p>
+                      </div>
+                    )}
+                    {beach.conditions.wave_height !== null && (
+                      <div className="rounded-xl bg-[#102235] px-3 py-2">
+                        <p className="flex items-center gap-1 font-mono text-[9px] uppercase tracking-wider text-[#8BA2B9]"><Waves size={10} /> waves</p>
+                        <p data-testid="nearest-beach-wave-height" className="mt-0.5 font-display text-lg font-semibold">{beach.conditions.wave_height.toFixed(1)} m</p>
+                        {beach.conditions.wave_period !== null && <p className="font-mono text-[9px] text-[#8BA2B9]">every {Math.round(beach.conditions.wave_period)} s</p>}
+                      </div>
+                    )}
+                  </div>
+                )}
                 <a data-testid="nearest-beach-directions" href={`https://www.google.com/maps/dir/?api=1&destination=${beach.lat},${beach.lon}`} target="_blank" rel="noopener noreferrer"
                   className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#7DD3FC] hover:underline">directions <ExternalLink size={11} /></a>
               </>
             )}
-          <p className="mt-3 border-t border-[#1E3A57] pt-2 font-mono text-[9px] text-[#577390]">beach data © OpenStreetMap contributors</p>
+          <p className="mt-3 border-t border-[#1E3A57] pt-2 font-mono text-[9px] text-[#577390]">beach data © OpenStreetMap contributors · sea data Open-Meteo</p>
           <Popover.Arrow className="fill-[#1E3A57]" />
         </Popover.Content>
       </Popover.Portal>
