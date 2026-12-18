@@ -124,7 +124,7 @@ export function NextViewButton({ onNext, bg, total }: Controls) {
       </div>
       {bg.page && (
         <a href={bg.page} target="_blank" rel="noreferrer" title={bg.title} data-testid="background-credit"
-          className="max-w-[300px] truncate text-right font-mono text-[10px] text-[#8BA2B9]/80 hover:text-[#F0F9FF]">
+          className="max-w-[300px] truncate text-right font-mono text-[10px] text-[#8BA2B9]/80 opacity-30 transition-opacity duration-300 hover:text-[#F0F9FF] hover:opacity-100 focus-visible:opacity-100">
           photo: {bg.artist} · {bg.license}{typeof bg.lat === "number" && typeof bg.lon === "number" ? ` · ${formatCoords(bg.lat, bg.lon)}` : ""}
         </a>
       )}
