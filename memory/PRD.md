@@ -69,3 +69,4 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Scene of the day: GET /api/me/scene-of-the-day?day=YYYY-MM-DD deterministic per user+local day; greeting card with make-it-my-cover / dismiss (localStorage tide:sotd)
 - Favourites strip of thumbnails above scene controls; tap to jump
 - for juliette moved top-left; arrow replaces change-scene pill; tide cursor 6px
+- LeftFeeder: quiet 4 latest Open Sea waves on left of scenery (lg+), 70% opacity, 30s refresh, click opens full panel
