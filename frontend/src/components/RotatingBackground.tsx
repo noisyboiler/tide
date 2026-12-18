@@ -4,7 +4,6 @@ import { API } from "../lib/api";
 import { formatCoords } from "./PhotoMap";
 import { PhotoInfoCard } from "./PhotoInfoCard";
 import { TideCurve } from "./TideCurve";
-import { LocationPrompt } from "./LocationPrompt";
 import { NearestBeachButton } from "./NearestBeachButton";
 import { TideSearch } from "./TideSearch";
 import { FocusMap } from "./FocusMap";
@@ -121,7 +120,6 @@ interface Controls {
 export function NextViewButton({ onNext, bg, total }: Controls) {
   return (
     <div className="fixed bottom-6 right-6 z-20 flex flex-col items-end gap-2 sm:bottom-8 sm:right-10">
-      <Dismissible id="landing-location" label="your location" className="hidden sm:block"><LocationPrompt className="max-w-[300px]" /></Dismissible>
       <div className="flex items-end gap-3">
         <FocusMap className="hidden sm:block" tideClassName="w-36">
         {bg.page && (

@@ -132,3 +132,4 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Beach of the day now persisted in db.beach_of_day (unique day) so it doesn't change on restarts/new beaches; tidesFor no longer caches failures
 - Sea temperature map: GET /api/beach-temps (all beaches up to 500, hourly cached via cached_conditions) ; ExploreMap pins coloured by TEMP_SCALE (<10 blue, 10-15 teal, 15-20 green, 20-25 amber, 25+ coral, grey no reading), hover label shows °C, TempLegend bottom-left when pins visible
 - Beaches index: 'warmest water today' top 6 by /api/beach-temps (warmest-beaches section)
+- Removed the 'your location' chip (LocationPrompt) from landing (RotatingBackground) and signed-in scenery (SceneryBackdrop); location now only requested via 'calmest near me' (and auto-ask in lib/location init)

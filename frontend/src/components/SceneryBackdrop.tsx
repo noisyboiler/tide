@@ -8,7 +8,6 @@ import { Bg, loadBackgrounds } from "./RotatingBackground";
 import { PhotoInfoCard, tidyTitle } from "./PhotoInfoCard";
 import { CalmClock } from "./CalmClock";
 import { TideCurve } from "./TideCurve";
-import { LocationPrompt } from "./LocationPrompt";
 import { NearestBeachButton } from "./NearestBeachButton";
 import { TideSearch } from "./TideSearch";
 import { FocusMap } from "./FocusMap";
@@ -56,7 +55,6 @@ function SceneControls({ current, bg, busy, setCover, onCalm, sound, toggleSound
   return (
     <div className="calm-hide absolute bottom-14 left-6 z-10 hidden flex-col items-start gap-2 sm:flex">
       <Dismissible id="favourites" label="favourite scenes"><FavouritesStrip favs={favs} current={current} onPick={setCover} /></Dismissible>
-      <Dismissible id="location" label="your location"><LocationPrompt /></Dismissible>
       <div className="flex items-end gap-3">
         <FocusMap row tideClassName="w-44">
         {bg && (
