@@ -137,6 +137,17 @@ export default function Layout({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const [unread, setUnread] = useState(0);
   const nav = useNav();
+  const [calm, setCalm] = useState(false);
+  useEffect(() => {
+    if (!calm) return;
+    const wake = () => setCalm(false);
+    const events = ["mousemove", "keydown", "touchstart", "wheel"];
+    const t = setTimeout(() => events.forEach((e) => window.addEventListener(e, wake, { once: true })), 700);
+    return () => {
+      clearTimeout(t);
+      events.forEach((e) => window.removeEventListener(e, wake));
+    };
+  }, [calm]);
   const [full, setFullState] = useState(() => localStorage.getItem("tide:panel-full") === "1");
   const setFull = (v: boolean) => {
     localStorage.setItem("tide:panel-full", v ? "1" : "0");
@@ -165,13 +176,13 @@ export default function Layout({ children }: { children: ReactNode }) {
   }, [igResult, params, setParams]);
 
   return (
-    <div className="relative min-h-screen text-[#F0F9FF]">
-      <SceneryBackdrop />
-      <div data-testid="left-column" className="fixed left-6 top-40 z-10 hidden w-64 space-y-3 lg:block">
+    <div className="relative min-h-screen text-[#F0F9FF]" data-calm={calm} data-testid="app-shell">
+      <SceneryBackdrop onCalm={() => setCalm(true)} />
+      <div data-testid="left-column" className="calm-hide fixed left-6 top-40 z-10 hidden w-64 space-y-3 lg:block">
         <LeftLinks onOpen={() => setFull(true)} />
         <LeftFeeder onOpen={() => setFull(true)} />
       </div>
-      <div data-testid="social-panel" data-full={full} className="relative z-10 ml-auto flex min-h-screen w-full bg-[#070F18]/80 shadow-[-30px_0_60px_rgba(2,8,18,0.45)] backdrop-blur-md sm:w-fit sm:border-l sm:border-[#1E3A57]/50">
+      <div data-testid="social-panel" data-full={full} className="calm-hide relative z-10 ml-auto flex min-h-screen w-full bg-[#070F18]/80 shadow-[-30px_0_60px_rgba(2,8,18,0.45)] backdrop-blur-md sm:w-fit sm:border-l sm:border-[#1E3A57]/50">
         <div className="absolute inset-y-0 left-0 hidden w-7 -translate-x-full sm:block">
           <button data-testid="panel-toggle-btn" onClick={() => setFull(!full)} aria-label={full ? "Shrink the feed" : "Open the full feed"} title={full ? "shrink the feed" : "open the full feed"}
             className="sticky top-[46vh] flex h-16 w-7 items-center justify-center rounded-l-xl border border-r-0 border-[#1E3A57]/60 bg-[#070F18]/75 text-[#7DD3FC] backdrop-blur-md transition-colors hover:bg-[#102235]">

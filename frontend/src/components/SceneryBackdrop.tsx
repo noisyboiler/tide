@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowRight, Heart } from "lucide-react";
+import { ArrowRight, Heart, Moon } from "lucide-react";
 import { toast } from "sonner";
 import { api, errMsg, Me, mediaUrl } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -18,9 +18,9 @@ const preload = (src: string) => new Promise<void>((ok, fail) => {
 const nextFavourite = (favs: string[], current: string) => favs[(favs.indexOf(current) + 1) % favs.length];
 const pill = "tide-btn flex items-center gap-2 rounded-full border border-[#7DD3FC]/30 bg-[#070F18]/55 px-3.5 py-2 text-xs font-semibold text-[#E0F2FE] backdrop-blur-md transition-colors hover:bg-[#070F18]/80 disabled:opacity-60";
 
-interface Controls { current: string; bg: Bg | null; busy: boolean; setCover: (url: string) => void }
+interface Controls { current: string; bg: Bg | null; busy: boolean; setCover: (url: string) => void; onCalm: () => void }
 
-function SceneControls({ current, bg, busy, setCover }: Controls) {
+function SceneControls({ current, bg, busy, setCover, onCalm }: Controls) {
   const { user, setUser } = useAuth();
   const favs = user?.fav_scenes || [];
   const isFav = favs.includes(current);
@@ -43,7 +43,7 @@ function SceneControls({ current, bg, busy, setCover }: Controls) {
   };
 
   return (
-    <div className="absolute bottom-14 left-6 z-10 hidden flex-col items-start gap-2 sm:flex">
+    <div className="calm-hide absolute bottom-14 left-6 z-10 hidden flex-col items-start gap-2 sm:flex">
       <FavouritesStrip favs={favs} current={current} onPick={setCover} />
       <div className="flex items-end gap-3">
         {bg && <PhotoInfoCard key={bg.url} bg={bg} align="start" />}
@@ -58,6 +58,8 @@ function SceneControls({ current, bg, busy, setCover }: Controls) {
           </button>
         )}
         {bg && <ShareSceneButton scene={bg} pill={pill} />}
+        <button data-testid="calm-mode-btn" onClick={onCalm} aria-label="Calm mode: show only the scenery" title="calm mode · move the mouse to come back"
+          className={`${pill} h-12 w-12 justify-center px-0`}><Moon size={14} className="text-[#7DD3FC]" /></button>
       </div>
     </div>
   );
@@ -84,7 +86,7 @@ function useSceneOfTheDay(banner: string, enabled: boolean) {
   return { sotd, dismiss };
 }
 
-export function SceneryBackdrop() {
+export function SceneryBackdrop({ onCalm }: { onCalm: () => void }) {
   const { user, setUser } = useAuth();
   const [list, setList] = useState<Bg[]>([]);
   const [fallback, setFallback] = useState<Bg | null>(null);
@@ -126,11 +128,11 @@ export function SceneryBackdrop() {
       <div className="absolute inset-0 bg-[#070F18]" />
       <img src={src} alt={scene.title || "Your coastal cover"} key={src} onLoad={() => setLoadedUrl(src)} data-testid="scenery-image"
         className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-1000 ${loadedUrl === src ? "opacity-100" : "opacity-0"}`} />
-      <div className="absolute inset-0 bg-gradient-to-r from-transparent via-[#070F18]/10 to-[#070F18]/60" />
-      {user && sotd && <SceneGreeting scene={sotd} name={user.name} onKeep={() => setCover(sotd.url)} onDismiss={dismiss} />}
-      {user && <SceneControls current={catalogued ? scene.url : ""} bg={catalogued ? scene : null} busy={busy} setCover={setCover} />}
+      <div className="calm-hide absolute inset-0 bg-gradient-to-r from-transparent via-[#070F18]/10 to-[#070F18]/60" />
+      {user && sotd && <div className="calm-hide"><SceneGreeting scene={sotd} name={user.name} onKeep={() => setCover(sotd.url)} onDismiss={dismiss} /></div>}
+      {user && <SceneControls current={catalogued ? scene.url : ""} bg={catalogued ? scene : null} busy={busy} setCover={setCover} onCalm={onCalm} />}
       {scene.artist && (
-        <div className="absolute bottom-5 left-6 z-10 hidden lg:block">
+        <div className="calm-hide absolute bottom-5 left-6 z-10 hidden lg:block">
           <PhotoInfoCard key={scene.url} bg={scene} align="start">
             <button data-testid="scenery-credit" aria-label="About this scene"
               className="cursor-blue-magnifier max-w-[40vw] truncate rounded-full bg-[#070F18]/50 px-3 py-1 font-mono text-[10px] text-[#C9DCEC] backdrop-blur-md transition-colors hover:text-white">

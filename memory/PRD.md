@@ -71,3 +71,4 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - for juliette moved top-left; arrow replaces change-scene pill; tide cursor 6px
 - LeftFeeder: quiet 4 latest Open Sea waves on left of scenery (lg+), 70% opacity, 30s refresh, click opens full panel
 - LeftLinks (waves/shells/ripples/my harbor) above LeftFeeder in fixed left column (lg+); new private pages /shells and /ripples via GET /api/me/collected?kind=shells|ripples
+- Calm mode: moon button in scene controls sets data-calm on app shell; .calm-hide elements fade out; mousemove/keydown/touch/wheel (after 700ms) restores
