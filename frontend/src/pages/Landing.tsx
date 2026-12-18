@@ -10,6 +10,7 @@ import { BeachSearch } from "../components/BeachSearch";
 import { useFocusPlace } from "../lib/focusPlace";
 import { nearestPhoto } from "../lib/geo";
 import { loadBackgrounds, NextViewButton, RotatingBackground, useBackgrounds } from "../components/RotatingBackground";
+import { usePageMeta } from "../lib/seo";
 
 const FEATURES = [
   { icon: Waves, title: "waves", text: "say it in 280 characters, add a photo from the deck" },
@@ -46,6 +47,7 @@ function FacebookIcon() {
 }
 
 export default function Landing() {
+  usePageMeta("Tide · tide times, short posts and lovely beaches", "Free tide times, high and low tides, sunrise, sunset, sea temperature, wave height and the best time to swim at beaches worldwide, plus short posts from people who love the coast.", "/");
   const { user } = useAuth();
   const focus = useFocusPlace();
   const { current, next, goTo, total } = useBackgrounds(!!focus);
@@ -91,7 +93,7 @@ export default function Landing() {
                 <FacebookIcon /> continue with facebook
               </button>
             )}
-            <p className="text-xs text-[#8BA2B9]">one tap to join, no passwords to remember</p>
+            <p className="text-xs text-[#8BA2B9]">one tap to swim, no passwords to remember</p>
           </div>
         </div>
         <Dismissible id="landing-features" label="the feature boxes">

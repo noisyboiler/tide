@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /home
+Disallow: /notifications
+Disallow: /treasure
+Disallow: /shells
+Disallow: /ripples
+Disallow: /search
+
+Sitemap: https://tidetimes.world/sitemap.xml

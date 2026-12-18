@@ -5,6 +5,7 @@ import { api, errMsg } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { Logo } from "../components/Logo";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { usePageMeta } from "../lib/seo";
 
 const UPDATED = "December 18, 2026";
 
@@ -29,6 +30,7 @@ function LegalShell({ title, children, testId }: { title: string; children: Reac
 const H = ({ children }: { children: ReactNode }) => <h2 className="pt-3 font-display text-xl font-semibold text-[#F0F9FF]">{children}</h2>;
 
 export function PrivacyPage() {
+  usePageMeta("Privacy policy · Tide", "How Tide handles your account, posts, photos and location.", "/privacy");
   return (
     <LegalShell title="Privacy policy" testId="privacy-page">
       <p>Tide is a social network for people who love the sea. This policy explains what information Tide collects, how it is used, and the choices you have.</p>
@@ -62,6 +64,7 @@ export function PrivacyPage() {
 }
 
 export function DataDeletionPage() {
+  usePageMeta("Delete your data · Tide", "How to delete your Tide account and everything you have shared.", "/data-deletion");
   const { user, setUser } = useAuth();
   const navigate = useNavigate();
   const [confirm, setConfirm] = useState(false);

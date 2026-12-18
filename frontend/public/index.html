@@ -4,7 +4,30 @@
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="theme-color" content="#070F18" />
-        <meta name="description" content="Tide: a sea-themed place for short posts" />
+        <meta name="description" content="Free tide times, high and low tides, sunrise, sunset, sea temperature, wave height and the best time to swim at beaches worldwide, plus short posts from people who love the coast." />
+        <link rel="canonical" href="https://tidetimes.world/" />
+        <link rel="icon" type="image/svg+xml" href="%PUBLIC_URL%/favicon.svg" />
+        <link rel="apple-touch-icon" href="%PUBLIC_URL%/favicon.svg" />
+        <meta name="robots" content="index, follow, max-image-preview:large" />
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content="Tide" />
+        <meta property="og:url" content="https://tidetimes.world/" />
+        <meta property="og:title" content="Tide · tide times, short posts and lovely beaches" />
+        <meta property="og:description" content="Free tide times, high and low tides, sunrise, sunset, sea temperature, wave height and the best time to swim at beaches worldwide, plus short posts from people who love the coast." />
+        <meta property="og:image" content="https://images.unsplash.com/photo-1508624217470-5ef0f947d8be?auto=format&amp;fit=crop&amp;w=1200&amp;h=630&amp;q=80" />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta property="og:locale" content="en_GB" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content="Tide · tide times, short posts and lovely beaches" />
+        <meta name="twitter:description" content="Free tide times, high and low tides, sunrise, sunset, sea temperature, wave height and the best time to swim at beaches worldwide, plus short posts from people who love the coast." />
+        <meta name="twitter:image" content="https://images.unsplash.com/photo-1508624217470-5ef0f947d8be?auto=format&amp;fit=crop&amp;w=1200&amp;h=630&amp;q=80" />
+        <script type="application/ld+json">
+        {"@context":"https://schema.org","@graph":[
+          {"@type":"WebSite","name":"Tide","alternateName":"Tide Times World","url":"https://tidetimes.world/","description":"Free tide times, high and low tides, sunrise, sunset, sea temperature, wave height and the best time to swim at beaches worldwide, plus short posts from people who love the coast.","inLanguage":"en"},
+          {"@type":"WebApplication","name":"Tide","url":"https://tidetimes.world/","applicationCategory":"TravelApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":"0","priceCurrency":"GBP"},"featureList":["Tide times for beaches worldwide","7-day high and low tides","Sunrise and sunset","Sea temperature and wave height","Best time to swim","Beach search","Coastal photo map","Short posts from coastal people"]}
+        ]}
+        </script>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
         <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
@@ -21,12 +44,17 @@
         work correctly both with client-side routing and a non-root public URL.
         Learn how to configure a non-root public URL by running `npm run build`.
         -->
-        <title>Tide · the social sea</title>
+        <title>Tide · tide times, beaches and the social sea</title>
         <script>window.addEventListener("error",function(e){if(e.error instanceof DOMException&&e.error.name==="DataCloneError"&&e.message&&e.message.includes("PerformanceServerTiming")){e.stopImmediatePropagation();e.preventDefault()}},true);</script>
         <script src="https://assets.emergent.sh/scripts/emergent-main.js"></script>
     </head>
     <body>
-        <noscript>You need to enable JavaScript to run this app.</noscript>
+        <noscript>
+            <h1>Tide: the sea is calling you</h1>
+            <p>Tide times, short posts and lovely beaches. Search any beach for 7 days of high and low tides, sunrise and sunset, sea temperature, wave height and the best time to swim.</p>
+            <p><a href="/map">Coastal photo map</a> · <a href="/privacy">Privacy</a> · <a href="/data-deletion">Data deletion</a></p>
+            <p>Please enable JavaScript to use Tide.</p>
+        </noscript>
         <div id="root"></div>
         <!--
       This HTML file is a template.

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { ArrowLeft, MapPin, Minus, Plus, Shuffle, X } from "lucide-react";
 import { Bg, loadBackgrounds } from "../components/RotatingBackground";
 import { formatCoords } from "../components/PhotoMap";
+import { usePageMeta } from "../lib/seo";
 
 type Placed = Bg & { lat: number; lon: number; i: number };
 const ZOOMS = [1, 2, 3, 4];
@@ -27,6 +28,7 @@ function PhotoPanel({ p, onClose }: { p: Placed; onClose: () => void }) {
 }
 
 export default function ExploreMap() {
+  usePageMeta("Coastal photo map · Tide", "Explore hundreds of coastal photos on a world map, from Cornish coves to faraway lighthouses, each with its own tide times.", "/map");
   const [list, setList] = useState<Bg[]>([]);
   const [zoom, setZoom] = useState(0);
   const [active, setActive] = useState<Placed | null>(null);
