@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { formatDistanceToNowStrict } from "date-fns";
 import { api, FeedItem, FeedPage } from "../lib/api";
 
-const LIMIT = 4;
+const LIMIT = 3;
 
 export function LeftFeeder({ onOpen }: { onOpen: () => void }) {
   const navigate = useNavigate();

@@ -3,6 +3,7 @@ import { ArrowRight } from "lucide-react";
 import { API } from "../lib/api";
 import { formatCoords } from "./PhotoMap";
 import { PhotoInfoCard } from "./PhotoInfoCard";
+import { TideCurve } from "./TideCurve";
 
 export interface Bg {
   url: string;
@@ -113,8 +114,10 @@ export function NextViewButton({ onNext, bg, total }: Controls) {
     <div className="fixed bottom-6 right-6 z-20 flex flex-col items-end gap-2 sm:bottom-8 sm:right-10">
       <div className="flex items-end gap-3">
         {bg.page && (
-          <div className="hidden sm:block">
+          <div className="hidden w-36 sm:block">
             <PhotoInfoCard key={bg.url} bg={bg} />
+            <TideCurve lat={bg.lat} lon={bg.lon} testId="landing-tides"
+              className="mt-1.5 rounded-lg bg-[#070F18]/55 px-2 py-1.5 text-[#C9DCEC] backdrop-blur-md" />
           </div>
         )}
       <button data-testid="next-background-btn" onClick={onNext} disabled={!total} aria-label="Show the next coastal view" title="next view"

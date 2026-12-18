@@ -2,6 +2,7 @@ import { ReactNode } from "react";
 import { ExternalLink, MapPin } from "lucide-react";
 import * as Popover from "@radix-ui/react-popover";
 import { formatCoords, PhotoMap } from "./PhotoMap";
+import { TideCurve } from "./TideCurve";
 import type { Bg } from "./RotatingBackground";
 
 export const tidyTitle = (t: string) => t.replace(/(\s*\(\d{4,}\)?)+\s*$/, "").replace(/\s*[-–—]{1,2}\s*\d{4}\s*[-–—]{1,2}\s*\d+(\s*\(\w+\))?\s*$/, "").replace(/\s+-\s+\d{3,}$/, "").replace(/^\d{4}[-_.]\d{2}[-_.]\d{2}[\s_-]*(\d{1,3}\s+)?/, "").replace(/\.(jpe?g|png|tiff?)$/i, "").trim() || t;
@@ -30,6 +31,7 @@ export function PhotoInfoCard({ bg, children, align = "end" }: { bg: Bg; childre
         <p data-testid="photo-info-description" className="mt-2 line-clamp-5 text-sm leading-relaxed text-[#C9DCEC]">
           {about || "a view from the coast, shared on Wikimedia Commons"}
         </p>
+        <TideCurve lat={bg.lat} lon={bg.lon} label="today's tides" testId="photo-info-tides" className="mt-3 text-[#C9DCEC]" />
         <div className="mt-3 flex items-center justify-between border-t border-[#1E3A57]/70 pt-2 font-mono text-[10px] text-[#8BA2B9]">
           <span className="truncate">{bg.artist} · {bg.license}</span>
           {bg.page && <a href={bg.page} target="_blank" rel="noreferrer" data-testid="photo-info-source" className="ml-2 flex shrink-0 items-center gap-1 hover:text-[#F0F9FF]">

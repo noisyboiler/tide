@@ -1001,7 +1001,7 @@ def tide_events(times: list[str], levels: list) -> list[dict]:
 
 
 @api.get("/tides")
-async def tides(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180), user: dict = Depends(member)):
+async def tides(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180)):
     key = (round(lat, 2), round(lon, 2), datetime.now(timezone.utc).strftime("%Y-%m-%d"))
     if key in TIDE_CACHE:
         return TIDE_CACHE[key]
@@ -1014,8 +1014,11 @@ async def tides(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, l
     except (httpx.HTTPError, ValueError):
         raise HTTPException(502, "Tide times are out of reach right now")
     hourly = d.get("hourly") or {}
+    times, levels = hourly.get("time") or [], hourly.get("sea_level_height_msl") or []
     result = {"timezone": d.get("timezone_abbreviation") or d.get("timezone") or "",
-              "events": tide_events(hourly.get("time") or [], hourly.get("sea_level_height_msl") or [])}
+              "utc_offset_seconds": d.get("utc_offset_seconds") or 0,
+              "levels": [{"time": t[11:16], "height": round(h, 2)} for t, h in zip(times, levels) if h is not None],
+              "events": tide_events(times, levels)}
     if len(TIDE_CACHE) > 2000:
         TIDE_CACHE.clear()
     TIDE_CACHE[key] = result

@@ -192,7 +192,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   return (
     <div className="relative min-h-screen text-[#F0F9FF]" data-calm={calm} data-testid="app-shell">
       <SceneryBackdrop calm={calm} onCalm={() => setCalm(true)} />
-      <div data-testid="left-column" className="calm-hide fixed left-6 top-40 z-10 hidden w-64 space-y-3 lg:block">
+      <div data-testid="left-column" className="calm-hide fixed left-6 top-36 z-10 hidden w-64 space-y-3 lg:block">
         <LeftLinks onOpen={() => setFull(true)} />
         <LeftFeeder onOpen={() => setFull(true)} />
       </div>

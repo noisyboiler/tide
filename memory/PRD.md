@@ -76,3 +76,4 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Calm clock: CalmClock.tsx shows date (time removed per user) + today's high/low tides for the scene location while calm; GET /api/tides?lat&lon (Open-Meteo marine sea_level_height_msl, in-memory cache per day)
 - eigengrau.life subtle link: landing footer + bottom of MiniRail
 - QA accounts removed (remove_qa_accounts on startup)
+- Tide patterns for all visitors: /api/tides now public, returns hourly levels + events + utc offset; TideCurve.tsx sparkline with now-dot under landing map, signed-in scene map, photo info card and calm mode
