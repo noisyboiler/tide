@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Droplets, MapPin, Waves } from "lucide-react";
 import { api, mediaUrl, Scene } from "../lib/api";
 import { useAuth } from "../lib/auth";
-import { setFocusPlace } from "../lib/focusPlace";
 import { usePageMeta } from "../lib/seo";
 import { tidesFor } from "../lib/tides";
 import { Logo } from "../components/Logo";
@@ -103,7 +102,6 @@ function Photos({ b }: { b: BeachData }) {
 export default function BeachPage() {
   const { slug = "" } = useParams();
   const { user } = useAuth();
-  const navigate = useNavigate();
   const [b, setB] = useState<BeachData | null | undefined>(undefined);
   useEffect(() => { setB(undefined); api<BeachData>(`/beach-pages/${slug}`).then(setB).catch(() => setB(null)); }, [slug]);
   usePageMeta(b ? `${b.name} tide times today${b.area ? ` · ${b.area.split(",")[0]}` : ""} · Tide` : "Beach tide times · Tide",
@@ -146,8 +144,6 @@ export default function BeachPage() {
           <div className="flex items-end gap-3">
             <PhotoMap lat={b.lat} lon={b.lon} className="w-40" testId="beach-page-map" />
             <ShareBeachButton name={b.name} area={b.area} slug={b.slug} />
-            <button data-testid="beach-page-show-btn" onClick={() => { setFocusPlace({ name: b.name, area: b.area, lat: b.lat, lon: b.lon, slug: b.slug }); navigate(user ? "/home" : "/"); }}
-              className="tide-btn rounded-full bg-[#38BDF8] px-5 py-2.5 text-sm font-semibold text-[#070F18] hover:bg-[#7DD3FC]">see it on the sea</button>
           </div>
         </div>
         <div className="mt-10 grid gap-5 md:grid-cols-[1.4fr_1fr]">
