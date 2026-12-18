@@ -1453,6 +1453,44 @@ async def beach_sitemap():
     return Response(content=body, media_type="application/xml")
 
 
+NEARBY_CACHE: dict = {}
+GENERIC_BEACH = ("beach", "strand", "plage", "playa", "spiaggia", "praia")
+
+
+@api.get("/beach-pages/{slug}/nearby")
+async def nearby_beaches(slug: str):
+    day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    if (slug, day) in NEARBY_CACHE:
+        return NEARBY_CACHE[(slug, day)]
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "slug": 1, "name": 1, "lat": 1, "lon": 1})
+    if not b:
+        raise HTTPException(404, "Beach not found")
+    here = (b["lat"], b["lon"])
+    try:
+        found = await find_beaches("beach", near=(round(here[0], 2), round(here[1], 2)))
+    except HTTPException:
+        found = []
+    known = await db.beaches.find({"slug": {"$ne": slug}, "lat": {"$gt": here[0] - 0.5, "$lt": here[0] + 0.5}},
+                                  {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1}).to_list(500)
+    picks: dict = {}
+    for row in found + known:
+        name = row["name"].strip()
+        d = km_between(here, (row["lat"], row["lon"]))
+        if name.lower() in GENERIC_BEACH or name.lower() == b["name"].lower() or d < 0.3 or d > 40:
+            continue
+        if name.lower() not in picks or d < picks[name.lower()]["km"]:
+            picks[name.lower()] = {**row, "km": round(d, 1)}
+    nearest = sorted(picks.values(), key=lambda r: r["km"])[:6]
+    rows = await remember_beaches([r for r in nearest if not r.get("slug")])
+    slugs = {(r["lat"], r["lon"]): r["slug"] for r in rows}
+    items = [{"slug": r.get("slug") or slugs[(r["lat"], r["lon"])], "name": r["name"], "area": r.get("area", ""), "km": r["km"]} for r in nearest]
+    result = {"items": items}
+    if len(NEARBY_CACHE) > 2000:
+        NEARBY_CACHE.clear()
+    NEARBY_CACHE[(slug, day)] = result
+    return result
+
+
 @api.get("/beaches")
 async def search_beaches(q: str = Query(min_length=2, max_length=80), lat: Optional[float] = Query(default=None, ge=-90, le=90), lon: Optional[float] = Query(default=None, ge=-180, le=180)):
     bias = (round(lat, 1), round(lon, 1)) if lat is not None and lon is not None else None

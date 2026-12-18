@@ -31,7 +31,7 @@ export default function Landing() {
       <div className="relative z-10 mx-auto flex min-h-screen max-w-6xl flex-col px-6 pb-32 pt-8 sm:px-10 sm:pb-44">
         <Logo />
         <div className="flex flex-1 flex-col justify-center py-16">
-          <p className="tide-rise mb-5 font-mono text-xs tracking-[0.3em] text-[#38BDF8]">the social sea</p>
+          <p className="tide-rise mb-5 font-mono text-xs tracking-[0.3em] text-[#38BDF8]">tides and beaches, worldwide</p>
           <h1 className="tide-rise max-w-3xl font-display text-5xl font-bold leading-[1.02] tracking-tight sm:text-6xl lg:text-7xl" style={{ animationDelay: "80ms" }}>
             <span data-testid="landing-headline">{user ? "the sea is calling" : "the sea is calling you"}</span>
             {!user && (<><br /><span className="text-[#FF6B6B]" data-testid="join-the-tide">follow the tide</span></>)}

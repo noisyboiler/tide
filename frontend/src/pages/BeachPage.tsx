@@ -12,6 +12,7 @@ import { BestSwimTime } from "../components/BestSwimTime";
 import { BeachWaves } from "../components/BeachWaves";
 import { TideLoader } from "../components/TideLoader";
 import { Lightbox } from "../components/Lightbox";
+import { NearbyBeaches } from "../components/NearbyBeaches";
 import { ShareBeachButton } from "../components/ShareBeachButton";
 import { track } from "../lib/track";
 import { tidyTitle } from "../components/PhotoInfoCard";
@@ -151,6 +152,7 @@ export default function BeachPage() {
           <Conditions b={b} />
         </div>
         <div className="mt-10"><Photos b={b} /></div>
+        <NearbyBeaches slug={b.slug} />
         {user && <section className="mt-10 max-w-md rounded-3xl border border-[#1E3A57] bg-[#0B1724]/80 p-5 text-[#C9DCEC]"><BeachWaves lat={b.lat} lon={b.lon} /></section>}
         <p className="mt-14 font-mono text-[10px] text-[#577390]">tides and sea data: Open-Meteo · beach data © OpenStreetMap contributors</p>
       </div>
