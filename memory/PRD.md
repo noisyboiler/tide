@@ -36,6 +36,8 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Landing background controls: shuffle (random of 500), auto-rotate every 20s with pause/resume (remembered per browser)
 - Coastal profile covers: Edit profile > 'Pick a coastal photo' grid of the 500 photos (+ Surprise me); PATCH /api/me coastal_banner validated against the list; photo credit shown on the profile cover
 
+- Photo map + Cover of the Week: coastal_images.json enriched with lat/lon (441/500) and descriptions from Commons; /world-map.png (equirectangular) with dot for the current landing photo; GET /api/cover-of-the-week picks one photo per ISO week, shown in sidebar (and on mobile Explore); 'next view' text removed, arrow only
+
 ## Backlog
 - P1: Notifications, bookmarks, trending hashtags, quote-ripples, edit handle
 - P1 (from review): hide Echoes of sunk waves, restrict unpublished/deleted photo access, thread navigation race, OAuth state check

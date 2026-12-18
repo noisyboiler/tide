@@ -837,6 +837,15 @@ async def backgrounds():
     return BACKGROUNDS
 
 
+COVER_POOL = [b for b in BACKGROUNDS if "lat" in b and len(b.get("description", "")) >= 40] or BACKGROUNDS
+
+
+@api.get("/cover-of-the-week")
+async def cover_of_the_week(user: dict = Depends(member)):
+    year, week, _ = datetime.now(timezone.utc).isocalendar()
+    return {**COVER_POOL[(year * 53 + week) % len(COVER_POOL)], "week": f"{year}-W{week:02d}"}
+
+
 # ---------- sample content ----------
 SAMPLE_USERS = [
     ("demo_marina", "Captain Marina", "captain_marina", "Sample account · Skipper of the Albatross. Sunrise watches and salt in the hair.",

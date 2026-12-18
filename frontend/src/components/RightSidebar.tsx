@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Search } from "lucide-react";
 import { api, User } from "../lib/api";
 import { UserRow } from "./UserRow";
+import { CoverOfTheWeek } from "./CoverOfTheWeek";
 
 export function SearchBar({ initial = "", testId = "sidebar-search-input" }: { initial?: string; testId?: string }) {
   const [q, setQ] = useState(initial);
@@ -80,6 +81,7 @@ export function RightSidebar() {
         {people?.map((p) => <UserRow key={p.user_id} person={p} />)}
       </section>
       <Currents />
+      <CoverOfTheWeek />
       <p className="px-2 font-mono text-[11px] text-[#577390]">Tide · a calmer sea of conversation</p>
     </aside>
   );
