@@ -71,7 +71,7 @@ export default function Landing() {
             short posts, quick replies and a feed of the people you follow, made for sailors, surfers, divers and anyone who loves the coast
           </p>
           <div className="tide-rise mt-10 flex flex-col items-start gap-3" style={{ animationDelay: "240ms" }}>
-            <button data-testid="google-signin-btn" onClick={signInWithGoogle} className="tide-btn cursor-blue-tick flex items-center gap-3 rounded-full bg-[#F0F9FF] px-7 py-3.5 text-base font-semibold text-[#070F18] shadow-[0_0_40px_rgba(56,189,248,0.25)] hover:bg-white">
+            <button data-testid="google-signin-btn" onClick={signInWithGoogle} className="tide-btn flex items-center gap-3 rounded-full bg-[#F0F9FF] px-7 py-3.5 text-base font-semibold text-[#070F18] shadow-[0_0_40px_rgba(56,189,248,0.25)] hover:bg-white">
               <GoogleIcon /> continue with google
             </button>
             {fbReady && (
@@ -84,11 +84,11 @@ export default function Landing() {
         </div>
         <div className="grid gap-px overflow-hidden rounded-2xl border border-[#1E3A57]/70 bg-[#1E3A57]/50 sm:mr-44 sm:grid-cols-4 2xl:mr-0">
           {FEATURES.map(({ icon: Icon, title, text }, i) => (
-            <div key={title} data-testid={`landing-feature-${title.replace(" ", "-")}`} title="sign in to use this"
+            <div key={title} data-testid={`landing-feature-${title.replace(" ", "-")}`}
               role="button" tabIndex={0} aria-label={`${title}: sign in with google`} onClick={signInWithGoogle}
               onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), signInWithGoogle())}
-              className="tide-rise group cursor-blue-cross flex flex-col items-start justify-start bg-[#0B1724]/85 p-5 text-left backdrop-blur-md transition-colors duration-200 hover:bg-[#102235]/90" style={{ animationDelay: `${320 + i * 70}ms` }}>
-              <span data-testid={`landing-feature-dim-${title.replace(" ", "-")}`} className="opacity-40 transition-opacity duration-200 group-hover:opacity-60">
+              className="tide-rise cursor-default flex flex-col items-start justify-start bg-[#0B1724]/85 p-5 text-left backdrop-blur-md" style={{ animationDelay: `${320 + i * 70}ms` }}>
+              <span data-testid={`landing-feature-dim-${title.replace(" ", "-")}`} className="opacity-40">
                 <Icon size={20} className="text-[#38BDF8]" />
                 <span className="mt-3 block font-display font-semibold">{title}</span>
                 <span className="mt-1 block text-sm text-[#8BA2B9]">{text}</span>
