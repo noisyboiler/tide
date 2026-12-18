@@ -76,7 +76,7 @@ export default function Landing() {
         <div className="flex flex-1 flex-col justify-center py-16">
           <p className="tide-rise mb-5 font-mono text-xs tracking-[0.3em] text-[#38BDF8]">the social sea</p>
           <h1 className="tide-rise max-w-3xl font-display text-5xl font-bold leading-[1.02] tracking-tight sm:text-6xl lg:text-7xl" style={{ animationDelay: "80ms" }}>
-            <span data-testid="landing-headline">{user ? "the sea is talking" : "the sea is talking to you"}</span>
+            <span data-testid="landing-headline">{user ? "the sea is talking" : "the sea is calling you"}</span>
             {!user && (<><br /><span className="text-[#FF6B6B]" data-testid="join-the-tide">follow the tide</span></>)}
           </h1>
           <p className="tide-rise mt-6 max-w-lg text-base text-[#C9DCEC] sm:text-lg" style={{ animationDelay: "160ms" }}>
