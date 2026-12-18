@@ -11,6 +11,7 @@ import Thread from "./pages/Thread";
 import ProfilePage from "./pages/Profile";
 import SearchPage from "./pages/Search";
 import NotificationsPage from "./pages/Notifications";
+import CollectedPage from "./pages/Collected";
 import TreasurePage from "./pages/Treasure";
 import ExploreMap from "./pages/ExploreMap";
 import { DataDeletionPage, PrivacyPage } from "./pages/Legal";
@@ -34,6 +35,8 @@ function Gate() {
         <Route path="/search" element={<SearchPage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="/treasure" element={<TreasurePage />} />
+        <Route path="/shells" element={<CollectedPage kind="shells" />} />
+        <Route path="/ripples" element={<CollectedPage kind="ripples" />} />
         <Route path="*" element={<Navigate to="/home" replace />} />
       </Routes>
     </Layout>

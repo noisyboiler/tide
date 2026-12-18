@@ -19,7 +19,7 @@ export function LeftFeeder({ onOpen }: { onOpen: () => void }) {
   if (!items.length) return null;
   return (
     <aside data-testid="left-feeder" aria-label="Latest waves"
-      className="fixed left-6 top-44 z-10 hidden w-64 space-y-3 rounded-2xl bg-[#070F18]/35 p-3.5 opacity-70 backdrop-blur-sm transition-opacity duration-500 hover:opacity-100 lg:block">
+      className="space-y-3 rounded-2xl bg-[#070F18]/35 p-3.5 opacity-70 backdrop-blur-sm transition-opacity duration-500 hover:opacity-100">
       <p className="font-mono text-[9px] uppercase tracking-[0.25em] text-white/60 [text-shadow:0_1px_6px_rgba(0,0,0,0.8)]">latest on the sea</p>
       {items.map(({ id, wave }) => (
         <button key={id} onClick={() => { onOpen(); navigate(`/wave/${wave.wave_id}`); }} data-testid={`left-feeder-wave-${wave.wave_id}`}

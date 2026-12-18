@@ -841,13 +841,22 @@ async def unsave_wave(wave_id: str, user: dict = Depends(member)):
 
 @api.get("/bookmarks")
 async def list_bookmarks(before: Optional[str] = None, user: dict = Depends(member)):
+    return await collected_page("bookmarks", user, before)
+
+
+@api.get("/me/collected")
+async def list_collected(kind: str = Query(pattern="^(shells|ripples)$"), before: Optional[str] = None, user: dict = Depends(member)):
+    return await collected_page(kind, user, before)
+
+
+async def collected_page(collection: str, user: dict, before: Optional[str]) -> dict:
     q: dict = {"user_id": user["user_id"]}
     if before:
         q["created_at"] = {"$lt": before}
-    marks = await db.bookmarks.find(q, {"_id": 0}).sort("created_at", -1).limit(PAGE).to_list(PAGE)
+    marks = await db[collection].find(q, {"_id": 0}).sort("created_at", -1).limit(PAGE).to_list(PAGE)
     docs = await db.waves.find({"wave_id": {"$in": [m["wave_id"] for m in marks]}, "is_deleted": False}, {"_id": 0}).to_list(PAGE)
     waves = {w["wave_id"]: w for w in await serialize_waves(docs, user["user_id"])}
-    items = [{"id": f"save_{m['wave_id']}", "type": "wave", "ts": m["created_at"], "wave": waves[m["wave_id"]], "rippled_by": None}
+    items = [{"id": f"{collection}_{m['wave_id']}", "type": "wave", "ts": m["created_at"], "wave": waves[m["wave_id"]], "rippled_by": None}
              for m in marks if m["wave_id"] in waves]
     return {"items": items, "next_cursor": marks[-1]["created_at"] if len(marks) == PAGE else None}
 
