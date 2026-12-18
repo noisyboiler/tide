@@ -1447,8 +1447,10 @@ async def beach_of_the_day(day: str = Query(pattern=r"^\d{4}-\d{2}-\d{2}$")):
 @api.get("/sitemap-beaches.xml")
 async def beach_sitemap():
     site = "https://tidetimes.world"
-    urls = [f"<url><loc>{site}/beach/{d['slug']}</loc><changefreq>daily</changefreq><priority>0.7</priority></url>"
-            async for d in db.beaches.find({}, {"_id": 0, "slug": 1}).limit(45000)]
+    docs = await db.beaches.find({}, {"_id": 0, "slug": 1, "area": 1}).limit(45000).to_list(45000)
+    countries = sorted({slugify(d["area"].split(",")[-1].strip()) for d in docs if d.get("area")})
+    urls = [f"<url><loc>{site}/beaches/{c}</loc><changefreq>daily</changefreq><priority>0.6</priority></url>" for c in countries]
+    urls += [f"<url><loc>{site}/beach/{d['slug']}</loc><changefreq>daily</changefreq><priority>0.7</priority></url>" for d in docs]
     body = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + "".join(urls) + "</urlset>"
     return Response(content=body, media_type="application/xml")
 
@@ -1459,7 +1461,7 @@ GENERIC_BEACH = ("beach", "strand", "plage", "playa", "spiaggia", "praia")
 
 @api.get("/beach-pages/{slug}/nearby")
 async def nearby_beaches(slug: str):
-    day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    day = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H")
     if (slug, day) in NEARBY_CACHE:
         return NEARBY_CACHE[(slug, day)]
     b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "slug": 1, "name": 1, "lat": 1, "lon": 1})
@@ -1483,7 +1485,13 @@ async def nearby_beaches(slug: str):
     nearest = sorted(picks.values(), key=lambda r: r["km"])[:6]
     rows = await remember_beaches([r for r in nearest if not r.get("slug")])
     slugs = {(r["lat"], r["lon"]): r["slug"] for r in rows}
-    items = [{"slug": r.get("slug") or slugs[(r["lat"], r["lon"])], "name": r["name"], "area": r.get("area", ""), "km": r["km"]} for r in nearest]
+    async with httpx.AsyncClient(timeout=8) as client:
+        conds = await asyncio.gather(*(sea_conditions(client, round(r["lat"], 3), round(r["lon"], 3)) for r in nearest))
+    items = []
+    for r, c in zip(nearest, conds):
+        wave = (c or {}).get("wave_height")
+        items.append({"slug": r.get("slug") or slugs[(r["lat"], r["lon"])], "name": r["name"], "area": r.get("area", ""), "km": r["km"],
+                      "wave_height": wave, "rating": swim_rating(wave) if wave is not None else None})
     result = {"items": items}
     if len(NEARBY_CACHE) > 2000:
         NEARBY_CACHE.clear()

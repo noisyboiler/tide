@@ -4,10 +4,10 @@ import { Flame, TreePalm } from "lucide-react";
 import { api } from "../lib/api";
 import { usePageMeta } from "../lib/seo";
 import { Logo } from "../components/Logo";
+import { countryOf as country, countrySlug } from "./CountryBeaches";
 
 interface Item { slug: string; name: string; area: string; views?: number }
 
-const country = (area: string) => area.split(",").pop()?.trim() || "elsewhere";
 
 export default function BeachesIndex() {
   const [items, setItems] = useState<Item[] | null>(null);
@@ -42,7 +42,9 @@ export default function BeachesIndex() {
           <div className="mt-10 grid gap-8 sm:grid-cols-2">
             {Object.keys(groups).sort().map((c) => (
               <section key={c}>
-                <h2 className="font-mono text-xs uppercase tracking-[0.25em] text-[#38BDF8]">{c}</h2>
+                <h2 className="font-mono text-xs uppercase tracking-[0.25em] text-[#38BDF8]">
+                  <Link to={`/beaches/${countrySlug(c)}`} data-testid={`country-link-${countrySlug(c)}`} className="hover:text-[#7DD3FC] hover:underline">{c} · tides today →</Link>
+                </h2>
                 <ul className="mt-2 space-y-1">
                   {groups[c].map((b) => (
                     <li key={b.slug}>

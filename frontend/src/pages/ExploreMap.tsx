@@ -67,6 +67,7 @@ export default function ExploreMap() {
   const [list, setList] = useState<Bg[]>([]);
   const [zoom, setZoom] = useState(0);
   const [active, setActive] = useState<Placed | null>(null);
+  const [show, setShow] = useState<"all" | "beaches" | "photos">("all");
   const [full, setFull] = useState<{ list: Placed[]; start: number } | null>(null);
 
   const [beaches, setBeaches] = useState<BeachPin[]>([]);
@@ -92,7 +93,13 @@ export default function ExploreMap() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <button data-testid="map-random-btn" onClick={random} aria-label="Show a random photo" className={zoomBtn}><Shuffle size={16} /></button>
+          <div role="radiogroup" aria-label="Show on map" data-testid="map-filter" className="flex rounded-full border border-[#1E3A57] bg-[#0B1724] p-0.5 font-mono text-[11px]">
+            {(["all", "beaches", "photos"] as const).map((v) => (
+              <button key={v} role="radio" aria-checked={show === v} data-testid={`map-filter-${v}`} onClick={() => { setShow(v); setActive(null); }}
+                className={`rounded-full px-3 py-1.5 transition-colors ${show === v ? "bg-[#38BDF8] text-[#070F18]" : "text-[#8BA2B9] hover:text-[#F0F9FF]"}`}>{v}</button>
+            ))}
+          </div>
+          <button data-testid="map-random-btn" onClick={random} disabled={show === "beaches"} aria-label="Show a random photo" className={zoomBtn}><Shuffle size={16} /></button>
           <button data-testid="map-zoom-out-btn" onClick={() => setZoom((z) => Math.max(0, z - 1))} disabled={zoom === 0} aria-label="Zoom out" className={zoomBtn}><Minus size={16} /></button>
           <button data-testid="map-zoom-in-btn" onClick={() => setZoom((z) => Math.min(ZOOMS.length - 1, z + 1))} disabled={zoom === ZOOMS.length - 1} aria-label="Zoom in" className={zoomBtn}><Plus size={16} /></button>
         </div>
@@ -100,7 +107,7 @@ export default function ExploreMap() {
       <div className="absolute inset-0 overflow-auto pt-16" data-testid="map-scroll">
         <div className="relative mx-auto aspect-[2/1]" style={{ width: `max(${ZOOMS[zoom] * 100}%, ${ZOOMS[zoom] * 160}vh)` }}>
           <img src="/world-map.png" alt="World map" className="h-full w-full select-none" draggable={false} />
-          {placed.map((p) => {
+          {show !== "beaches" && placed.map((p) => {
             const on = active?.i === p.i;
             return (
               <button key={p.i} data-testid={`map-dot-${p.i}`} onClick={() => setActive(p)} aria-label={`Photo at ${formatCoords(p.lat, p.lon)}`} title={p.title}
@@ -110,7 +117,7 @@ export default function ExploreMap() {
               </button>
             );
           })}
-          {beaches.map((b) => (
+          {show !== "photos" && beaches.map((b) => (
             <Link key={b.slug} to={`/beach/${b.slug}`} data-testid={`map-beach-pin-${b.slug}`} aria-label={`${b.name} beach page`} title={`${b.name}: tides and photos`}
               className="group absolute z-10 -translate-x-1/2 -translate-y-full"
               style={{ left: `${((b.lon + 180) / 360) * 100}%`, top: `${((90 - b.lat) / 180) * 100}%` }}>
