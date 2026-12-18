@@ -12,11 +12,16 @@ import ProfilePage from "./pages/Profile";
 import SearchPage from "./pages/Search";
 import NotificationsPage from "./pages/Notifications";
 import TreasurePage from "./pages/Treasure";
+import ExploreMap from "./pages/ExploreMap";
+import { DataDeletionPage, PrivacyPage } from "./pages/Legal";
 
 function Gate() {
   const location = useLocation();
   const { user } = useAuth();
   if (location.hash.includes("session_id=")) return <AuthCallback />;
+  if (location.pathname === "/privacy") return <PrivacyPage />;
+  if (location.pathname === "/data-deletion") return <DataDeletionPage />;
+  if (location.pathname === "/map") return <ExploreMap />;
   if (user === undefined) return <TideLoader full label="Checking the tides" />;
   if (user === null) return <Landing />;
   if (!user.handle) return <Onboarding />;

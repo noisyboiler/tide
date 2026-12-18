@@ -2,7 +2,7 @@ import { ReactNode, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import * as Dialog from "@radix-ui/react-dialog";
 import { toast } from "sonner";
-import { Anchor, Bell, Compass, Gem, Instagram, LogOut, PenLine, User as UserIcon, Waves, X } from "lucide-react";
+import { Anchor, Bell, Compass, Gem, Globe2, Instagram, LogOut, PenLine, User as UserIcon, Waves, X } from "lucide-react";
 import { InstagramDialog } from "./InstagramDialog";
 import { useAuth } from "../lib/auth";
 import { api, NEW_WAVE_EVENT, NOTIFS_READ_EVENT, Wave } from "../lib/api";
@@ -30,6 +30,7 @@ function useNav() {
     { to: "/search", label: "Explore", icon: Compass, id: "nav-explore", active: pathname === "/search" },
     { to: "/notifications", label: "Notifications", icon: Bell, id: "nav-notifications", active: pathname === "/notifications" },
     { to: "/treasure", label: "Treasure Chest", icon: Gem, id: "nav-treasure", active: pathname === "/treasure" },
+    { to: "/map", label: "Coast Map", icon: Globe2, id: "nav-coast-map", active: false },
     { to: `/u/${user?.handle}`, label: "Profile", icon: UserIcon, id: "nav-profile", active: pathname === `/u/${user?.handle}` },
   ];
 }

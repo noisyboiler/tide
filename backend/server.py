@@ -42,6 +42,8 @@ INDEXES: dict[str, list[IndexModel]] = {
                    partialFilterExpression={"email": {"$type": "string"}}),
         IndexModel([("handle", ASCENDING)], name="handle", unique=True,
                    partialFilterExpression={"handle": {"$type": "string"}}),
+        IndexModel([("facebook_id", ASCENDING)], name="facebook_id", unique=True,
+                   partialFilterExpression={"facebook_id": {"$type": "string"}}),
         IndexModel([("created_at", DESCENDING)], name="created_desc"),
     ],
     "user_sessions": [
@@ -75,6 +77,15 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("user_id", ASCENDING), ("created_at", DESCENDING)], name="user_created"),
     ],
     "cron_runs": [IndexModel([("run_id", ASCENDING)], name="run_id", unique=True)],
+    "coastal_photos": [
+        IndexModel([("photo_id", ASCENDING)], name="photo_id", unique=True),
+        IndexModel([("storage_path", ASCENDING)], name="path", unique=True),
+        IndexModel([("region", ASCENDING), ("created_at", DESCENDING)], name="region_created"),
+    ],
+    "oauth_states": [
+        IndexModel([("state_hash", ASCENDING)], name="state", unique=True),
+        IndexModel([("expires_at", ASCENDING)], name="ttl", expireAfterSeconds=0),
+    ],
     "notifications": [
         IndexModel([("user_id", ASCENDING), ("actor_id", ASCENDING), ("type", ASCENDING), ("wave_id", ASCENDING), ("ref_id", ASCENDING)], name="dedupe", unique=True),
         IndexModel([("user_id", ASCENDING), ("created_at", DESCENDING)], name="user_created"),
@@ -298,6 +309,34 @@ class ProfileIn(BaseModel):
     weekly_digest: Optional[bool] = None
 
 
+@api.delete("/me")
+async def delete_account(user: dict = Depends(get_current_user)):
+    # Explicit, user-confirmed account deletion: remove personal data, soft-delete their waves and files.
+    uid = user["user_id"]
+    shells = [d["wave_id"] async for d in db.shells.find({"user_id": uid}, {"_id": 0, "wave_id": 1})]
+    ripples = [d["wave_id"] async for d in db.ripples.find({"user_id": uid}, {"_id": 0, "wave_id": 1})]
+    if shells:
+        await db.waves.update_many({"wave_id": {"$in": shells}}, {"$inc": {"shell_count": -1}})
+    if ripples:
+        await db.waves.update_many({"wave_id": {"$in": ripples}}, {"$inc": {"ripple_count": -1}})
+    async for r in db.waves.find({"author_id": uid, "is_deleted": False, "parent_id": {"$ne": None}}, {"_id": 0, "parent_id": 1}):
+        await db.waves.update_one({"wave_id": r["parent_id"]}, {"$inc": {"echo_count": -1}})
+    await db.waves.update_many({"author_id": uid}, {"$set": {"is_deleted": True}})
+    await db.files.update_many({"owner_id": uid}, {"$set": {"is_deleted": True}})
+    await db.coastal_photos.update_many({"owner_id": uid}, {"$set": {"is_deleted": True}})
+    for coll, field in (("shells", "user_id"), ("ripples", "user_id"), ("bookmarks", "user_id"), ("instagram_accounts", "user_id"),
+                        ("user_sessions", "user_id"), ("notifications", "user_id"), ("notifications", "actor_id"),
+                        ("follows", "follower_id"), ("follows", "followee_id")):
+        await db[coll].delete_many({field: uid})
+    await db.users.update_one({"user_id": uid}, {
+        "$set": {"is_deleted": True, "deleted_at": now_iso(), "name": "Deleted sailor", "bio": ""},
+        "$unset": {k: "" for k in ("email", "picture", "handle", "avatar_path", "banner_path", "banner_url", "facebook_id",
+                                   "last_alert_at", "digest_week", "email_alerts", "weekly_digest")}})
+    response = JSONResponse({"ok": True})
+    response.delete_cookie("session_token", path="/", secure=True, samesite="none")
+    return response
+
+
 @api.patch("/me")
 async def update_me(body: ProfileIn, user: dict = Depends(member)):
     update: dict = {}
@@ -315,7 +354,9 @@ async def update_me(body: ProfileIn, user: dict = Depends(member)):
         update["banner_path"] = await owned_file(body.banner_path, user["user_id"])
     unset: dict = {}
     if body.coastal_banner:
-        if body.coastal_banner not in BG_CREDITS:
+        shared = body.coastal_banner.startswith("/api/files/") and await db.coastal_photos.find_one(
+            {"storage_path": body.coastal_banner.removeprefix("/api/files/"), "is_deleted": False}, {"_id": 0, "photo_id": 1})
+        if body.coastal_banner not in BG_CREDITS and not shared:
             raise HTTPException(400, "Pick one of the coastal photos")
         update["banner_url"] = body.coastal_banner
         unset["banner_path"] = ""
@@ -837,6 +878,52 @@ async def backgrounds():
     return BACKGROUNDS
 
 
+REGIONS = {"dorset", "jersey", "cornwall", "elsewhere"}
+
+
+class CoastalPhotoIn(BaseModel):
+    storage_path: str
+    region: str
+    place: str = Field(min_length=2, max_length=80)
+    lat: Optional[float] = Field(default=None, ge=-90, le=90)
+    lon: Optional[float] = Field(default=None, ge=-180, le=180)
+
+
+def coastal_out(p: dict, owner: Optional[dict]) -> dict:
+    item = {"url": file_url(p["storage_path"]), "title": p["place"], "region": p["region"], "license": "Shared on Tide", "page": "",
+            "artist": f"{owner.get('name')} (@{owner.get('handle')})" if owner else "A Tide sailor", "uploaded": True, "photo_id": p["photo_id"]}
+    if p.get("lat") is not None:
+        item.update(lat=p["lat"], lon=p["lon"])
+    return item
+
+
+@api.get("/coastal-photos")
+async def coastal_photos(region: Optional[str] = None, user: dict = Depends(member)):
+    q: dict = {"is_deleted": False}
+    if region:
+        q["region"] = region
+    ups = await db.coastal_photos.find(q, {"_id": 0}).sort("created_at", -1).limit(300).to_list(300)
+    owners = {u["user_id"]: u async for u in db.users.find({"user_id": {"$in": list({p["owner_id"] for p in ups})}}, {"_id": 0, "user_id": 1, "name": 1, "handle": 1})}
+    curated = [b for b in BACKGROUNDS if not region or b.get("region") == region]
+    return [coastal_out(p, owners.get(p["owner_id"])) for p in ups] + curated
+
+
+@api.post("/coastal-photos")
+async def add_coastal_photo(body: CoastalPhotoIn, user: dict = Depends(member)):
+    if body.region not in REGIONS:
+        raise HTTPException(400, "Tag the photo with Dorset, Jersey, Cornwall or Elsewhere")
+    if (body.lat is None) != (body.lon is None):
+        raise HTTPException(400, "Location needs both latitude and longitude")
+    await owned_file(body.storage_path, user["user_id"])
+    doc = {"photo_id": f"cph_{uuid.uuid4().hex[:12]}", "owner_id": user["user_id"], "storage_path": body.storage_path,
+           "region": body.region, "place": body.place.strip(), "lat": body.lat, "lon": body.lon, "is_deleted": False, "created_at": now_iso()}
+    try:
+        await db.coastal_photos.insert_one(doc.copy())
+    except DuplicateKeyError:
+        raise HTTPException(409, "That photo is already shared")
+    return coastal_out(doc, user)
+
+
 COVER_POOL = [b for b in BACKGROUNDS if "lat" in b and len(b.get("description", "")) >= 40] or BACKGROUNDS
 
 
@@ -885,6 +972,9 @@ async def seed_samples() -> None:
 
 
 from instagram import build_router as instagram_router  # noqa: E402
+from facebook_auth import build_router as facebook_router  # noqa: E402
+
+api.include_router(facebook_router(db))
 
 api.include_router(instagram_router(db, member, publish_image_wave))
 app.include_router(api)

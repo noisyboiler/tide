@@ -39,6 +39,10 @@ export function useAuth(): AuthCtx {
   return ctx;
 }
 
+export function signInWithFacebook() {
+  window.location.href = `${process.env.REACT_APP_BACKEND_URL}/api/auth/facebook/start`;
+}
+
 export function signInWithGoogle() {
   // REMINDER: DO NOT HARDCODE THE URL, OR ADD ANY FALLBACKS OR REDIRECT URLS, THIS BREAKS THE AUTH
   const redirectUrl = window.location.origin + "/home";

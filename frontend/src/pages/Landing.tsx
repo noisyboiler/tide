@@ -1,6 +1,10 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { Anchor, Repeat2, Shell, Waves } from "lucide-react";
+import { toast } from "sonner";
 import { Logo } from "../components/Logo";
-import { signInWithGoogle, useAuth } from "../lib/auth";
+import { api } from "../lib/api";
+import { signInWithFacebook, signInWithGoogle, useAuth } from "../lib/auth";
 import { NextViewButton, RotatingBackground, useBackgrounds } from "../components/RotatingBackground";
 
 const FEATURES = [
@@ -21,9 +25,35 @@ function GoogleIcon() {
   );
 }
 
+const AUTH_ERRORS: Record<string, string> = {
+  facebook_cancelled: "Facebook sign-in was cancelled",
+  facebook_expired: "That sign-in link expired, please try again",
+  facebook_email_required: "Facebook didn't share an email address. Please allow email access, or continue with Google",
+  facebook_already_linked: "This email is already linked to a different Facebook account",
+  facebook_failed: "Facebook sign-in didn't go through, please try again",
+};
+
+function FacebookIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden fill="white">
+      <path d="M24 12.07C24 5.4 18.63 0 12 0S0 5.4 0 12.07C0 18.1 4.39 23.1 10.13 24v-8.44H7.08v-3.49h3.05V9.41c0-3.02 1.8-4.7 4.54-4.7 1.31 0 2.68.24 2.68.24v2.97h-1.5c-1.5 0-1.96.93-1.96 1.89v2.26h3.33l-.53 3.49h-2.8V24C19.62 23.1 24 18.1 24 12.07z" />
+    </svg>
+  );
+}
+
 export default function Landing() {
   const { user } = useAuth();
   const { current, next, shuffle, paused, togglePause, position, total } = useBackgrounds();
+  const [fbReady, setFbReady] = useState(false);
+
+  useEffect(() => {
+    api<{ configured: boolean }>("/auth/facebook/status").then((s) => setFbReady(s.configured)).catch(() => {});
+    const err = new URLSearchParams(window.location.search).get("auth_error");
+    if (err) {
+      toast.error(AUTH_ERRORS[err] || "Sign-in didn't go through, please try again");
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }, []);
   return (
     <div className="relative min-h-screen overflow-hidden bg-[#070F18] text-[#F0F9FF]" data-testid="landing-page">
       <RotatingBackground bg={current} />
@@ -44,6 +74,11 @@ export default function Landing() {
             <button data-testid="google-signin-btn" onClick={signInWithGoogle} className="tide-btn flex items-center gap-3 rounded-full bg-[#F0F9FF] px-7 py-3.5 text-base font-semibold text-[#070F18] shadow-[0_0_40px_rgba(56,189,248,0.25)] hover:bg-white">
               <GoogleIcon /> continue with google
             </button>
+            {fbReady && (
+              <button data-testid="facebook-signin-btn" onClick={signInWithFacebook} className="tide-btn flex items-center gap-3 rounded-full bg-[#1877F2] px-7 py-3.5 text-base font-semibold text-white hover:bg-[#166FE5]">
+                <FacebookIcon /> continue with facebook
+              </button>
+            )}
             <p className="text-xs text-[#8BA2B9]">one tap to join, no passwords to remember</p>
           </div>
         </div>
@@ -58,6 +93,11 @@ export default function Landing() {
         </div>
       </div>
       <NextViewButton onNext={next} onShuffle={shuffle} onTogglePause={togglePause} paused={paused} bg={current} position={position} total={total} />
+      <nav className="fixed bottom-1.5 left-6 z-20 flex gap-4 font-mono text-[10px] text-[#8BA2B9] sm:bottom-8 sm:left-10" data-testid="landing-footer-links">
+        <Link to="/map" data-testid="landing-map-link" className="hover:text-[#F0F9FF]">coast map</Link>
+        <Link to="/privacy" data-testid="landing-privacy-link" className="hover:text-[#F0F9FF]">privacy</Link>
+        <Link to="/data-deletion" data-testid="landing-data-deletion-link" className="hover:text-[#F0F9FF]">data deletion</Link>
+      </nav>
     </div>
   );
 }

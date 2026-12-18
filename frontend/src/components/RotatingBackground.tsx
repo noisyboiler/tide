@@ -12,6 +12,8 @@ export interface Bg {
   lat?: number;
   lon?: number;
   description?: string;
+  region?: string;
+  uploaded?: boolean;
 }
 
 const KEY = "tide-bg-index";

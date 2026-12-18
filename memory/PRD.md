@@ -38,6 +38,9 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 
 - Photo map + Cover of the Week: coastal_images.json enriched with lat/lon (441/500) and descriptions from Commons; /world-map.png (equirectangular) with dot for the current landing photo; GET /api/cover-of-the-week picks one photo per ISO week, shown in sidebar (and on mobile Explore); 'next view' text removed, arrow only
 
+- Meta (Facebook) login (Dec 18 2026): backend/facebook_auth.py server-side code flow (state cookie + one-time oauth_states, debug_token app check, appsecret_proof), links by facebook_id then email, issues same session_token cookie; needs separate Consumer Meta app keys META_APP_ID / META_APP_SECRET; button hidden until configured; landing shows auth_error toasts
+- 'join the tide' -> 'follow the tide'
+
 ## Backlog
 - P1: Notifications, bookmarks, trending hashtags, quote-ripples, edit handle
 - P1 (from review): hide Echoes of sunk waves, restrict unpublished/deleted photo access, thread navigation race, OAuth state check
