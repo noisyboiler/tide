@@ -29,6 +29,10 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Email alerts (Dec 18 2026): Emergent managed email (backend/emailer.py + email_guard.py), sender 'Tide'; sent on new follow or echo, max one per recipient per 10 min, skipped for sample accounts; on/off switch on Notifications page (users.email_alerts). Links only when request Origin matches the app host.
 - Landing page: all text lowercase, no full stops ("the social sea", "the sea is talking", "join the tide")
 
+- Treasure Chest (Dec 18 2026): private saved waves (bookmarks collection), gem button on every wave, /treasure page
+- Weekly digest: platform cron .emergent/crons.yml 'weekly-digest' Sundays 09:00 UTC -> POST /api/cron/weekly-digest (Bearer WEBHOOK_CRON_SECRET in backend/.env), top 3 waves + new followers + trending tags of the week, skips inactive users, one per ISO week, paced 65s per send; Weekly digest switch on Notifications page
+- Landing rotating background: 500 credited Wikimedia Commons coastal photos (backend/coastal_images.json, GET /api/backgrounds), 'next view' arrow button bottom-right, position remembered per browser
+
 ## Backlog
 - P1: Notifications, bookmarks, trending hashtags, quote-ripples, edit handle
 - P1 (from review): hide Echoes of sunk waves, restrict unpublished/deleted photo access, thread navigation race, OAuth state check

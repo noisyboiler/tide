@@ -1,5 +1,6 @@
 import asyncio
 import hmac
+import json
 import logging
 import os
 import re
@@ -604,13 +605,14 @@ ALERT_GAP = timedelta(minutes=10)
 
 
 def app_origin(request: Request) -> Optional[str]:
-    # Only trust the browser's Origin when it is this same host, so email links always point at Tide.
+    # Ingress overwrites X-Forwarded-Host with the real routed host (client values are replaced), so links stay on Tide.
     origin = request.headers.get("origin") or ""
-    host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").split(",")[0].strip()
+    host = (request.headers.get("x-forwarded-host") or "").split(",")[0].strip()
     return origin if origin.startswith("https://") and host and urlparse(origin).netloc == host else None
 
 
 async def email_alert(recipient_id: str, actor_id: str, kind: str, reply_id: Optional[str], origin: Optional[str]) -> None:
+    claimed = None
     try:
         r = await db.users.find_one({"user_id": recipient_id}, {"_id": 0})
         actor = await db.users.find_one({"user_id": actor_id}, {"_id": 0})
@@ -645,6 +647,8 @@ async def email_alert(recipient_id: str, actor_id: str, kind: str, reply_id: Opt
         await send_email(to=[r["email"]], subject=subject, html=html, idempotency_key=f"alert-{recipient_id}-{kind}-{actor_id}-{reply_id}")
     except Exception as exc:  # alerts must never break the action that triggered them
         logger.warning("email alert skipped: %s", exc)
+        if claimed is not None and claimed.modified_count:
+            await db.users.update_one({"user_id": recipient_id}, {"$unset": {"last_alert_at": ""}})
 
 
 @api.get("/notifications")
@@ -791,8 +795,12 @@ async def send_weekly_digests(origin: Optional[str]) -> None:
             claimed = await db.users.update_one({"user_id": uid, "digest_week": {"$ne": week}}, {"$set": {"digest_week": week}})
             if not claimed.modified_count:
                 continue
-            await send_email(to=[u["email"]], subject="Your week on Tide", html=digest_html(u, top, followers, tags, origin),
-                             idempotency_key=f"digest-{uid}-{week}")
+            try:
+                await send_email(to=[u["email"]], subject="Your week on Tide", html=digest_html(u, top, followers, tags, origin),
+                                 idempotency_key=f"digest-{uid}-{week}")
+            except Exception:
+                await db.users.update_one({"user_id": uid, "digest_week": week}, {"$unset": {"digest_week": ""}})
+                raise
             await asyncio.sleep(DIGEST_GAP_SECONDS)
         except Exception as exc:  # one failed digest must not stop the rest
             logger.warning("weekly digest skipped for a user: %s", exc)
@@ -809,6 +817,15 @@ async def download(path: str, user: dict = Depends(get_current_user)):
         raise HTTPException(502, "Could not load the photo")
     return Response(content=data, media_type=record.get("content_type", content_type),
                     headers={"Cache-Control": "private, max-age=86400"})
+
+
+# ---------- coastal backgrounds (Wikimedia Commons, credited) ----------
+BACKGROUNDS = json.loads((ROOT_DIR / "coastal_images.json").read_text())
+
+
+@api.get("/backgrounds")
+async def backgrounds():
+    return BACKGROUNDS
 
 
 # ---------- sample content ----------

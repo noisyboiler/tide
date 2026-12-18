@@ -1,8 +1,7 @@
 import { Anchor, Repeat2, Shell, Waves } from "lucide-react";
 import { Logo } from "../components/Logo";
 import { signInWithGoogle, useAuth } from "../lib/auth";
-
-const HERO = "https://images.unsplash.com/photo-1508624217470-5ef0f947d8be?auto=format&fit=crop&w=2000&q=80";
+import { NextViewButton, RotatingBackground, useBackgrounds } from "../components/RotatingBackground";
 
 const FEATURES = [
   { icon: Waves, title: "waves", text: "say it in 280 characters, add a photo from the deck" },
@@ -24,12 +23,13 @@ function GoogleIcon() {
 
 export default function Landing() {
   const { user } = useAuth();
+  const { current, next, position, total } = useBackgrounds();
   return (
     <div className="relative min-h-screen overflow-hidden bg-[#070F18] text-[#F0F9FF]" data-testid="landing-page">
-      <img src={HERO} alt="" className="absolute inset-0 h-full w-full object-cover opacity-45 tide-drift" />
+      <RotatingBackground bg={current} />
       <div className="absolute inset-0 bg-gradient-to-r from-[#070F18] via-[#070F18]/85 to-[#070F18]/30" />
       <div className="grain absolute inset-0" />
-      <div className="relative z-10 mx-auto flex min-h-screen max-w-6xl flex-col px-6 py-8 sm:px-10">
+      <div className="relative z-10 mx-auto flex min-h-screen max-w-6xl flex-col px-6 pb-32 pt-8 sm:px-10">
         <Logo />
         <div className="flex flex-1 flex-col justify-center py-16">
           <p className="tide-rise mb-5 font-mono text-xs tracking-[0.3em] text-[#38BDF8]">the social sea</p>
@@ -57,6 +57,7 @@ export default function Landing() {
           ))}
         </div>
       </div>
+      <NextViewButton onNext={next} bg={current} position={position} total={total} />
     </div>
   );
 }

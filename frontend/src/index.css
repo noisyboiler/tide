@@ -120,6 +120,23 @@ body {
   animation: tide-drift 24s ease-in-out infinite;
 }
 
+.bg-crossfade {
+  animation: tide-fade 900ms ease both, tide-drift 24s ease-in-out infinite;
+}
+
+@keyframes nudge-right {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(4px);
+  }
+}
+.nudge-right {
+  animation: nudge-right 1.6s ease-in-out infinite;
+}
+
 .tide-bars {
   display: flex;
   gap: 5px;

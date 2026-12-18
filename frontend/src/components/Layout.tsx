@@ -66,7 +66,7 @@ function LeftNav({ onCompose, onInstagram, unread }: { onCompose: () => void; on
       <div className="flex flex-col gap-1">
         <Link to="/home" className="mb-4 px-3 py-2" data-testid="nav-logo"><span className="xl:hidden"><Logo withText={false} /></span><span className="hidden xl:inline"><Logo /></span></Link>
         {nav.map(({ to, label, icon: Icon, id, active }) => (
-          <Link key={id} to={to} data-testid={id} className={`group flex items-center gap-4 rounded-full px-3 py-3 text-lg transition-colors hover:bg-[#102235] ${active ? "font-bold text-[#F0F9FF]" : "text-[#C9DCEC]"}`}>
+          <Link key={id} to={to} data-testid={id} aria-label={label} className={`group flex items-center gap-4 rounded-full px-3 py-3 text-lg transition-colors hover:bg-[#102235] ${active ? "font-bold text-[#F0F9FF]" : "text-[#C9DCEC]"}`}>
             <span className="relative">
               <Icon size={24} className={`transition-transform group-hover:-translate-y-0.5 ${active ? "text-[#38BDF8]" : ""}`} strokeWidth={active ? 2.4 : 1.8} />
               {id === "nav-notifications" && <Badge n={unread} />}
@@ -74,7 +74,7 @@ function LeftNav({ onCompose, onInstagram, unread }: { onCompose: () => void; on
             <span className="hidden xl:inline">{label}</span>
           </Link>
         ))}
-        <button data-testid="nav-instagram-btn" onClick={onInstagram} className="group flex items-center gap-4 rounded-full px-3 py-3 text-lg text-[#C9DCEC] transition-colors hover:bg-[#102235]">
+        <button data-testid="nav-instagram-btn" onClick={onInstagram} aria-label="Instagram" className="group flex items-center gap-4 rounded-full px-3 py-3 text-lg text-[#C9DCEC] transition-colors hover:bg-[#102235]">
           <Instagram size={24} strokeWidth={1.8} className="transition-transform group-hover:-translate-y-0.5" />
           <span className="hidden xl:inline">Instagram</span>
         </button>
