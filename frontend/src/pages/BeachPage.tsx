@@ -106,6 +106,11 @@ export default function BeachPage() {
   useEffect(() => {
     if (!b || viewed.current === b.slug) return;
     viewed.current = b.slug;
+    const key = `tide:viewed:${b.slug}`;
+    if (!sessionStorage.getItem(key)) {
+      sessionStorage.setItem(key, "1");
+      api(`/beach-pages/${b.slug}/view`, { method: "POST" }).catch(() => {});
+    }
     track("beach_page_view", { beach_name: b.name, beach_area: b.area, beach_slug: b.slug, country: b.area.split(",").pop()?.trim() || "" });
   }, [b]);
   if (b === undefined) return <TideLoader full label="Finding the beach" />;

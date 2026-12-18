@@ -1,3 +1,4 @@
+import html
 import asyncio
 import hashlib
 import hmac
@@ -1312,8 +1313,47 @@ async def seed_famous_beaches() -> None:
 
 @api.get("/beach-pages")
 async def beach_pages():
-    docs = await db.beaches.find({}, {"_id": 0, "slug": 1, "name": 1, "area": 1}).sort("name", 1).limit(2000).to_list(2000)
-    return {"items": docs}
+    docs = await db.beaches.find({}, {"_id": 0, "slug": 1, "name": 1, "area": 1, "views": 1}).sort("name", 1).limit(2000).to_list(2000)
+    popular = sorted((d for d in docs if d.get("views")), key=lambda d: -d["views"])[:6]
+    return {"items": docs, "popular": popular}
+
+
+@api.post("/beach-pages/{slug}/view")
+async def count_beach_view(slug: str):
+    r = await db.beaches.update_one({"slug": slug}, {"$inc": {"views": 1}})
+    return {"ok": bool(r.matched_count)}
+
+
+def beach_photo(b: dict) -> Optional[str]:
+    here = (b["lat"], b["lon"])
+    near = min(LOCATED, key=lambda x: km_between(here, (x["lat"], x["lon"])), default=None)
+    return near["url"] if near and km_between(here, (near["lat"], near["lon"])) <= 40 else None
+
+
+@api.get("/share/beach/{slug}")
+async def share_beach(slug: str, request: Request):
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0})
+    host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "tide.cool").split(",")[0].strip()
+    site = f"https://{host}"
+    if not b:
+        return Response(status_code=302, headers={"Location": f"{site}/beaches"})
+    esc = lambda t: html.escape(t, quote=True)
+    town = b["area"].split(",")[0] if b.get("area") else ""
+    title = f"{b['name']} tide times today{f' · {town}' if town else ''} · Tide"
+    desc = f"Tide times for {b['name']}{', ' + b['area'] if b.get('area') else ''}: high and low tides, sunrise and sunset, sea temperature, waves and the best time to swim."
+    page = f"{site}/beach/{slug}"
+    img = beach_photo(b) or "https://images.unsplash.com/photo-1508624217470-5ef0f947d8be?auto=format&fit=crop&w=1200&h=630&q=80"
+    if img.startswith("/"):
+        img = site + img
+    body = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{esc(title)}</title>
+<meta name="description" content="{esc(desc)}"><link rel="canonical" href="{esc(page)}"><meta name="robots" content="noindex, follow">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Tide"><meta property="og:url" content="{esc(page)}">
+<meta property="og:title" content="{esc(title)}"><meta property="og:description" content="{esc(desc)}"><meta property="og:image" content="{esc(img)}">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{esc(title)}"><meta name="twitter:description" content="{esc(desc)}"><meta name="twitter:image" content="{esc(img)}">
+<meta http-equiv="refresh" content="0; url={esc(page)}"></head>
+<body style="background:#070F18;color:#C9DCEC;font-family:sans-serif"><p><a href="{esc(page)}" style="color:#7DD3FC">{esc(b['name'])} tide times on Tide</a></p>
+<script>location.replace({json.dumps(page)})</script></body></html>"""
+    return Response(content=body, media_type="text/html")
 
 
 @api.get("/beach-pages/{slug}")

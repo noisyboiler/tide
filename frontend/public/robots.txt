@@ -1,6 +1,7 @@
 User-agent: *
 Allow: /
 Allow: /api/sitemap-beaches.xml
+Allow: /api/share/
 Disallow: /api/
 Disallow: /home
 Disallow: /notifications

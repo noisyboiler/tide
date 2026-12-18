@@ -6,7 +6,7 @@ import { track } from "../lib/track";
 export function ShareBeachButton({ name, area, slug }: { name: string; area: string; slug: string }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  const url = `${window.location.origin}/beach/${slug}`;
+  const url = `${window.location.origin}/api/share/beach/${slug}`;
   const text = `Tide times and the best time to swim at ${name}${area ? `, ${area.split(",")[0]}` : ""}`;
   const enc = encodeURIComponent;
   const sent = (method: string) => { track("share_beach_page", { beach_name: name, beach_slug: slug, method }); setOpen(false); };
