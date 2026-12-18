@@ -1336,7 +1336,30 @@ FAMOUS_BEACHES = [("Fistral Beach, Newquay", "fistral"), ("Porthcurno Beach", "p
                   ("Camps Bay Beach", "camps bay"), ("Anse Source d'Argent", "source"), ("Grande Plage, Biarritz", "grande plage")]
 
 
+COAST_SEEDS = {
+    "jersey-2026-12": [
+        ("Rozel Bay", "St Martin", 49.2365, -2.0447), ("Bouley Bay", "Trinity", 49.2384, -2.0810), ("Bonne Nuit Bay", "St John", 49.2509, -2.1127),
+        ("Grève de Lecq", "St Mary", 49.2477, -2.2028), ("Plémont Bay", "St Ouen", 49.2572, -2.2308), ("Le Pulec", "St Ouen", 49.2427, -2.2498),
+        ("St Brelade's Bay", "St Brelade", 49.1837, -2.1922), ("Ouaisné Bay", "St Brelade", 49.1789, -2.1857), ("Portelet Bay", "St Brelade", 49.1716, -2.1767),
+        ("Beauport", "St Brelade", 49.1794, -2.2083), ("Belcroute Bay", "St Brelade", 49.1764, -2.1681), ("St Aubin's Bay", "St Helier", 49.1911, -2.1673),
+        ("Havre des Pas", "St Helier", 49.1768, -2.0996), ("Green Island", "St Clement", 49.1628, -2.0757), ("La Rocque", "Grouville", 49.1647, -2.0327),
+        ("Royal Bay of Grouville", "Grouville", 49.1821, -2.0330), ("Anne Port", "St Martin", 49.2051, -2.0223), ("Archirondel", "St Martin", 49.2130, -2.0264),
+        ("Flicquet Bay", "St Martin", 49.2270, -2.0239), ("Belval Cove", "St Martin", 49.2213, -2.0265),
+    ],
+}
+
+
+async def seed_coasts() -> None:
+    for run, rows in COAST_SEEDS.items():
+        if await db.seed_runs.find_one({"run": run}):
+            continue
+        await remember_beaches([{"name": n, "area": f"{parish}, Jersey", "lat": lat, "lon": lon} for n, parish, lat, lon in rows])
+        await db.seed_runs.insert_one({"run": run, "count": len(rows), "created_at": now_iso()})
+        logger.info("coast seed %s: %d beaches", run, len(rows))
+
+
 async def seed_famous_beaches() -> None:
+    await seed_coasts()
     if await db.beaches.count_documents({}) >= len(FAMOUS_BEACHES) // 2:
         return
     for q, must, *area in FAMOUS_BEACHES:
