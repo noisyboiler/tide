@@ -1,45 +1,36 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ArrowRight, Heart } from "lucide-react";
 import { toast } from "sonner";
 import { api, errMsg, Me, mediaUrl } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { Bg, loadBackgrounds } from "./RotatingBackground";
 import { PhotoInfoCard, tidyTitle } from "./PhotoInfoCard";
+import { FavouritesStrip, SceneGreeting, ShareSceneButton } from "./SceneExtras";
 
+const SOTD_KEY = "tide:sotd";
+const today = () => new Date().toLocaleDateString("en-CA");
 const preload = (src: string) => new Promise<void>((ok, fail) => {
   const img = new Image();
   img.onload = () => ok();
   img.onerror = () => fail(new Error("That photo didn't load, try again"));
   img.src = src;
 });
-
 const nextFavourite = (favs: string[], current: string) => favs[(favs.indexOf(current) + 1) % favs.length];
+const pill = "tide-btn flex items-center gap-2 rounded-full border border-[#7DD3FC]/30 bg-[#070F18]/55 px-3.5 py-2 text-xs font-semibold text-[#E0F2FE] backdrop-blur-md transition-colors hover:bg-[#070F18]/80 disabled:opacity-60";
 
-function SceneControls({ current, bg }: { current: string; bg: Bg | null }) {
+interface Controls { current: string; bg: Bg | null; busy: boolean; setCover: (url: string) => void }
+
+function SceneControls({ current, bg, busy, setCover }: Controls) {
   const { user, setUser } = useAuth();
-  const [busy, setBusy] = useState(false);
   const favs = user?.fav_scenes || [];
   const isFav = favs.includes(current);
   const cycleFavs = favs.filter((u) => u !== current).length > 0;
 
   const swap = async () => {
-    setBusy(true);
-    try {
-      let url = cycleFavs ? nextFavourite(favs, current) : "";
-      if (!url) {
-        const list = (await loadBackgrounds()).filter((b) => b.url !== current);
-        if (!list.length) throw new Error("No coastal photos to pick from right now");
-        url = list[Math.floor(Math.random() * list.length)].url;
-      }
-      await preload(mediaUrl(url));
-      setUser(await api<Me>("/me", { method: "PATCH", json: { coastal_banner: url } }));
-    } catch (e) {
-      toast.error(errMsg(e));
-    } finally {
-      setBusy(false);
-    }
+    if (cycleFavs) return setCover(nextFavourite(favs, current));
+    const list = (await loadBackgrounds()).filter((b) => b.url !== current);
+    if (list.length) setCover(list[Math.floor(Math.random() * list.length)].url);
   };
-
   const toggleFav = async () => {
     if (!user) return;
     try {
@@ -51,30 +42,56 @@ function SceneControls({ current, bg }: { current: string; bg: Bg | null }) {
     }
   };
 
-  const pill = "tide-btn flex items-center gap-2 rounded-full border border-[#7DD3FC]/30 bg-[#070F18]/55 px-3.5 py-2 text-xs font-semibold text-[#E0F2FE] backdrop-blur-md transition-colors hover:bg-[#070F18]/80 disabled:opacity-60";
   return (
-    <div className="absolute bottom-14 left-6 z-10 hidden items-end gap-3 sm:flex">
-      {bg && <PhotoInfoCard key={bg.url} bg={bg} align="start" />}
-      <button data-testid="change-scene-btn" onClick={swap} disabled={busy} aria-label={cycleFavs ? "Next favourite scene" : "Change scene"} title={cycleFavs ? `next favourite (${favs.length})` : "next view"}
-        className="tide-btn cursor-tide-logo flex h-12 w-12 items-center justify-center rounded-full bg-[#38BDF8] text-[#070F18] shadow-[0_0_24px_rgba(56,189,248,0.35)] hover:bg-[#7DD3FC] disabled:opacity-60">
-        <span className={`nudge-right flex ${busy ? "animate-pulse" : ""}`}><ArrowRight size={22} strokeWidth={2.5} /></span>
-      </button>
-      {current && (
-        <button data-testid="fav-scene-btn" data-active={isFav} onClick={toggleFav} aria-label={isFav ? "Remove from favourite scenes" : "Save to favourite scenes"}
-          title={isFav ? "remove from favourites" : "save to favourites"} className={`${pill} h-12 w-12 justify-center px-0`}>
-          <Heart size={14} className={`transition-transform active:scale-125 ${isFav ? "fill-[#FF6B6B] text-[#FF6B6B]" : "text-[#7DD3FC]"}`} />
+    <div className="absolute bottom-14 left-6 z-10 hidden flex-col items-start gap-2 sm:flex">
+      <FavouritesStrip favs={favs} current={current} onPick={setCover} />
+      <div className="flex items-end gap-3">
+        {bg && <PhotoInfoCard key={bg.url} bg={bg} align="start" />}
+        <button data-testid="change-scene-btn" onClick={swap} disabled={busy} aria-label={cycleFavs ? "Next favourite scene" : "Change scene"} title={cycleFavs ? `next favourite (${favs.length})` : "next view"}
+          className="tide-btn cursor-tide-logo flex h-12 w-12 items-center justify-center rounded-full bg-[#38BDF8] text-[#070F18] shadow-[0_0_24px_rgba(56,189,248,0.35)] hover:bg-[#7DD3FC] disabled:opacity-60">
+          <span className={`nudge-right flex ${busy ? "animate-pulse" : ""}`}><ArrowRight size={22} strokeWidth={2.5} /></span>
         </button>
-      )}
+        {current && (
+          <button data-testid="fav-scene-btn" data-active={isFav} onClick={toggleFav} aria-label={isFav ? "Remove from favourite scenes" : "Save to favourite scenes"}
+            title={isFav ? "remove from favourites" : "save to favourites"} className={`${pill} h-12 w-12 justify-center px-0`}>
+            <Heart size={14} className={`transition-transform active:scale-125 ${isFav ? "fill-[#FF6B6B] text-[#FF6B6B]" : "text-[#7DD3FC]"}`} />
+          </button>
+        )}
+        {bg && <ShareSceneButton scene={bg} pill={pill} />}
+      </div>
     </div>
   );
 }
 
+function useSceneOfTheDay(banner: string, enabled: boolean) {
+  const [sotd, setSotd] = useState<Bg | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    const day = today();
+    const saved = JSON.parse(localStorage.getItem(SOTD_KEY) || "{}");
+    if (saved.day === day && saved.dismissed) return;
+    api<Bg>(`/me/scene-of-the-day?day=${day}`)
+      .then((s) => {
+        localStorage.setItem(SOTD_KEY, JSON.stringify({ day, dismissed: false }));
+        if (s.url !== banner) setSotd(s);
+      })
+      .catch(() => {});
+  }, [enabled]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dismiss = useCallback(() => {
+    localStorage.setItem(SOTD_KEY, JSON.stringify({ day: today(), dismissed: true }));
+    setSotd(null);
+  }, []);
+  return { sotd, dismiss };
+}
+
 export function SceneryBackdrop() {
-  const { user } = useAuth();
+  const { user, setUser } = useAuth();
   const [list, setList] = useState<Bg[]>([]);
   const [fallback, setFallback] = useState<Bg | null>(null);
   const [loadedUrl, setLoadedUrl] = useState("");
+  const [busy, setBusy] = useState(false);
   const own = user?.banner || "";
+  const { sotd, dismiss } = useSceneOfTheDay(own, !!user);
 
   useEffect(() => {
     loadBackgrounds().then(setList);
@@ -84,19 +101,34 @@ export function SceneryBackdrop() {
     api<Bg>("/cover-of-the-week").then(setFallback).catch(() => {});
   }, [own]);
 
-  const scene: Bg | null = own
+  const setCover = async (url: string) => {
+    setBusy(true);
+    try {
+      await preload(mediaUrl(url));
+      setUser(await api<Me>("/me", { method: "PATCH", json: { coastal_banner: url } }));
+      dismiss();
+    } catch (e) {
+      toast.error(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const ownScene: Bg | null = own
     ? list.find((b) => b.url === own) || { url: own, title: "", artist: user?.banner_credit?.artist || "", license: user?.banner_credit?.license || "", page: user?.banner_credit?.page || "" }
     : fallback;
+  const scene = sotd || ownScene;
   if (!scene) return <div className="fixed inset-0 bg-[#070F18]" />;
   const src = mediaUrl(scene.url);
-  const catalogued = list.some((b) => b.url === scene.url);
+  const catalogued = !!sotd || list.some((b) => b.url === scene.url);
   return (
     <div className="fixed inset-0" data-testid="scenery-backdrop">
       <div className="absolute inset-0 bg-[#070F18]" />
       <img src={src} alt={scene.title || "Your coastal cover"} key={src} onLoad={() => setLoadedUrl(src)} data-testid="scenery-image"
         className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-1000 ${loadedUrl === src ? "opacity-100" : "opacity-0"}`} />
       <div className="absolute inset-0 bg-gradient-to-r from-transparent via-[#070F18]/10 to-[#070F18]/60" />
-      {user && <SceneControls current={catalogued ? scene.url : ""} bg={catalogued ? scene : null} />}
+      {user && sotd && <SceneGreeting scene={sotd} name={user.name} onKeep={() => setCover(sotd.url)} onDismiss={dismiss} />}
+      {user && <SceneControls current={catalogued ? scene.url : ""} bg={catalogued ? scene : null} busy={busy} setCover={setCover} />}
       {scene.artist && (
         <div className="absolute bottom-5 left-6 z-10 hidden lg:block">
           <PhotoInfoCard key={scene.url} bg={scene} align="start">

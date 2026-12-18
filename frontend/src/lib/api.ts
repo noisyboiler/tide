@@ -29,6 +29,16 @@ export interface Profile extends User {
   is_me: boolean;
   instagram: string | null;
 }
+export interface Scene {
+  url: string;
+  title: string;
+  artist: string;
+  license: string;
+  page: string;
+  lat?: number;
+  lon?: number;
+  region?: string;
+}
 export interface Wave {
   wave_id: string;
   text: string;
@@ -43,6 +53,7 @@ export interface Wave {
   shelled: boolean;
   rippled: boolean;
   saved: boolean;
+  scene?: Scene | null;
 }
 export interface FeedItem {
   id: string;

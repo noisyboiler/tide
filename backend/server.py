@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import hmac
 import json
 import logging
@@ -173,6 +174,7 @@ async def serialize_waves(waves: list[dict], viewer_id: str) -> list[dict]:
             "shelled": w["wave_id"] in shelled,
             "rippled": w["wave_id"] in rippled,
             "saved": w["wave_id"] in saved,
+            "scene": w.get("scene"),
         })
     return out
 
@@ -949,9 +951,52 @@ BACKGROUNDS = json.loads((ROOT_DIR / "coastal_images.json").read_text())
 BG_CREDITS = {b["url"]: {"artist": b["artist"], "license": b["license"], "page": b["page"]} for b in BACKGROUNDS}
 
 
+BG_BY_URL = {b["url"]: b for b in BACKGROUNDS}
+LOCATED = [b for b in BACKGROUNDS if b.get("lat") is not None]
+SCENE_KEYS = ("url", "title", "artist", "license", "page", "lat", "lon", "region")
+
+
 @api.get("/backgrounds")
 async def backgrounds():
     return BACKGROUNDS
+
+
+@api.get("/me/scene-of-the-day")
+async def scene_of_the_day(day: str = Query(pattern=r"^\d{4}-\d{2}-\d{2}$"), user: dict = Depends(member)):
+    n = int(hashlib.sha256(f"{user['user_id']}:{day}".encode()).hexdigest(), 16)
+    return {"day": day, **LOCATED[n % len(LOCATED)]}
+
+
+async def scene_info(url: str) -> Optional[dict]:
+    if url in BG_BY_URL:
+        return BG_BY_URL[url]
+    if url.startswith("/api/files/"):
+        p = await db.coastal_photos.find_one({"storage_path": url.removeprefix("/api/files/"), "is_deleted": False}, {"_id": 0})
+        if p:
+            owner = await db.users.find_one({"user_id": p["owner_id"]}, {"_id": 0, "name": 1, "handle": 1})
+            return coastal_out(p, owner)
+    return None
+
+
+class ShareSceneIn(BaseModel):
+    url: str = Field(min_length=1, max_length=2000)
+    text: str = Field(default="", max_length=MAX_TEXT + 20)
+
+
+@api.post("/waves/scene")
+async def share_scene(body: ShareSceneIn, request: Request, user: dict = Depends(member)):
+    text = body.text.strip()
+    if len(text) > MAX_TEXT:
+        raise HTTPException(400, f"Waves are limited to {MAX_TEXT} characters")
+    info = await scene_info(body.url)
+    if not info:
+        raise HTTPException(400, "Pick one of the coastal photos")
+    doc = {"wave_id": f"wave_{uuid.uuid4().hex[:12]}", "author_id": user["user_id"], "text": text,
+           "image_path": None, "image_url": info["url"], "parent_id": None, "created_at": now_iso(),
+           "scene": {k: info[k] for k in SCENE_KEYS if info.get(k) is not None},
+           "shell_count": 0, "ripple_count": 0, "echo_count": 0, "is_deleted": False}
+    await db.waves.insert_one(doc.copy())
+    return (await serialize_waves([doc], user["user_id"]))[0]
 
 
 REGIONS = {"dorset", "jersey", "cornwall", "elsewhere"}

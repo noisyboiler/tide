@@ -65,3 +65,7 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Change scene button (bottom-left) picks random catalog photo -> PATCH /me coastal_banner
 - Favourite scenes: users.fav_scenes (max 50, validated coastal urls); POST /api/me/fav-scenes and /remove; change scene cycles favourites when any besides current
 - Scene credit opens PhotoInfoCard (title, story, coords map); Instagram button in MiniRail
+- Share this view: POST /api/waves/scene {url,text} -> wave with image_url + scene meta; WaveCard renders SceneAttachment (place, coords, map pin)
+- Scene of the day: GET /api/me/scene-of-the-day?day=YYYY-MM-DD deterministic per user+local day; greeting card with make-it-my-cover / dismiss (localStorage tide:sotd)
+- Favourites strip of thumbnails above scene controls; tap to jump
+- for juliette moved top-left; arrow replaces change-scene pill; tide cursor 6px
