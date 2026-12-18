@@ -130,3 +130,4 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Calmest near me: GET /api/calmest-near?lat&lon (Nominatim 'beach' bounded ~60km box + known beaches, <=60km straight-line, up to 30 candidates, min wave height; remembers beach); CalmestNearMe popover button on landing (asks location), tracks calmest_near_me
 - Beach page breadcrumbs (beaches > country > region) + BreadcrumbList JSON-LD
 - Beach of the day now persisted in db.beach_of_day (unique day) so it doesn't change on restarts/new beaches; tidesFor no longer caches failures
+- Sea temperature map: GET /api/beach-temps (all beaches up to 500, hourly cached via cached_conditions) ; ExploreMap pins coloured by TEMP_SCALE (<10 blue, 10-15 teal, 15-20 green, 20-25 amber, 25+ coral, grey no reading), hover label shows °C, TempLegend bottom-left when pins visible

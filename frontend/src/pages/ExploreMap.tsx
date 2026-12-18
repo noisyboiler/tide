@@ -15,6 +15,22 @@ const ZOOMS = [1, 2, 3, 4];
 interface NearBeach { name: string; area: string; slug?: string; km: number; lat: number; lon: number }
 const BEACH_KM = 5;
 interface BeachPin { slug: string; name: string; lat: number; lon: number }
+const TEMP_SCALE: [number, string, string][] = [[10, "#3B6FD8", "under 10°"], [15, "#22B8CF", "10–15°"], [20, "#34D399", "15–20°"], [25, "#FBBF24", "20–25°"], [Infinity, "#FF6B6B", "25° +"]];
+const tempColour = (t?: number) => (t === undefined ? "#577390" : TEMP_SCALE.find(([max]) => t < max)![1]);
+
+function TempLegend() {
+  return (
+    <div data-testid="map-temp-legend" className="fixed bottom-4 left-4 z-20 rounded-xl border border-[#1E3A57] bg-[#0B1724]/90 px-3 py-2 backdrop-blur-md">
+      <p className="font-mono text-[9px] uppercase tracking-[0.2em] text-[#8BA2B9]">sea temperature now</p>
+      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
+        {TEMP_SCALE.map(([, c, label]) => (
+          <span key={label} className="flex items-center gap-1 font-mono text-[10px] text-[#C9DCEC]"><span className="h-2.5 w-2.5 rounded-full" style={{ background: c }} />{label}</span>
+        ))}
+        <span className="flex items-center gap-1 font-mono text-[10px] text-[#8BA2B9]"><span className="h-2.5 w-2.5 rounded-full bg-[#577390]" />no reading</span>
+      </div>
+    </div>
+  );
+}
 
 function BeachLink({ lat, lon, onBeach }: { lat: number; lon: number; onBeach: (b: NearBeach | null) => void }) {
   const [beach, setBeach] = useState<NearBeach | null | undefined>(undefined);
@@ -71,9 +87,11 @@ export default function ExploreMap() {
   const [full, setFull] = useState<{ list: Placed[]; start: number } | null>(null);
 
   const [beaches, setBeaches] = useState<BeachPin[]>([]);
+  const [temps, setTemps] = useState<Record<string, number>>({});
   useEffect(() => {
     loadBackgrounds().then(setList);
     api<{ items: BeachPin[] }>("/beach-pages").then((r) => setBeaches(r.items)).catch(() => {});
+    api<{ temps: Record<string, number> }>("/beach-temps").then((r) => setTemps(r.temps)).catch(() => {});
   }, []);
   const placed = useMemo(
     () => list.flatMap((b, i) => (typeof b.lat === "number" && typeof b.lon === "number" ? [{ ...b, lat: b.lat, lon: b.lon, i }] : [])),
@@ -117,18 +135,19 @@ export default function ExploreMap() {
               </button>
             );
           })}
-          {show !== "photos" && beaches.map((b) => (
-            <Link key={b.slug} to={`/beach/${b.slug}`} data-testid={`map-beach-pin-${b.slug}`} aria-label={`${b.name} beach page`} title={`${b.name}: tides and photos`}
+          {show !== "photos" && beaches.map((b) => { const t = temps[b.slug]; const c = tempColour(t); return (
+            <Link key={b.slug} to={`/beach/${b.slug}`} data-testid={`map-beach-pin-${b.slug}`} data-temp={t ?? ""} aria-label={`${b.name} beach page${t !== undefined ? `, sea ${t}°C` : ""}`} title={`${b.name}${t !== undefined ? ` · sea ${t}°C` : ""}`}
               className="group absolute z-10 -translate-x-1/2 -translate-y-full"
               style={{ left: `${((b.lon + 180) / 360) * 100}%`, top: `${((90 - b.lat) / 180) * 100}%` }}>
-              <span className="flex h-5 w-5 items-center justify-center rounded-full rounded-bl-none border border-white/80 bg-[#FF6B6B] shadow-[0_0_10px_rgba(255,107,107,0.6)] transition-transform -rotate-45 group-hover:scale-125">
+              <span className="flex h-5 w-5 items-center justify-center rounded-full rounded-bl-none border border-white/80 transition-transform -rotate-45 group-hover:scale-125" style={{ background: c, boxShadow: `0 0 10px ${c}99` }}>
                 <TreePalm size={10} className="rotate-45 text-white" />
               </span>
-              <span className="pointer-events-none absolute bottom-full left-1/2 mb-1 -translate-x-1/2 whitespace-nowrap rounded-md bg-[#0B1724]/95 px-2 py-0.5 text-[10px] opacity-0 transition-opacity group-hover:opacity-100">{b.name}</span>
+              <span className="pointer-events-none absolute bottom-full left-1/2 mb-1 -translate-x-1/2 whitespace-nowrap rounded-md bg-[#0B1724]/95 px-2 py-0.5 text-[10px] opacity-0 transition-opacity group-hover:opacity-100">{b.name}{t !== undefined && <span className="ml-1.5 font-mono" style={{ color: c }}>{Math.round(t)}°C</span>}</span>
             </Link>
-          ))}
+          ); })}
         </div>
       </div>
+      {show !== "photos" && beaches.length > 0 && <TempLegend />}
       {active && <PhotoPanel p={active} onClose={() => setActive(null)} onFull={(c) => {
         const list = placed.filter((x) => x.i === active.i || kmBetween(c, [x.lat, x.lon]) <= BEACH_KM);
         setFull({ list, start: list.findIndex((x) => x.i === active.i) });

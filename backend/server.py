@@ -1493,6 +1493,27 @@ async def calmest_beach(slugs: str = Query(min_length=1, max_length=6000)):
     return {"beach": {**d, "wave_height": c["wave_height"], "water_temp": c.get("water_temp"), "rating": swim_rating(c["wave_height"])}, "checked": len(docs)}
 
 
+TEMPS_CACHE: dict = {}
+
+
+@api.get("/beach-temps")
+async def beach_temps():
+    hour = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H")
+    if hour in TEMPS_CACHE:
+        return TEMPS_CACHE[hour]
+    docs = await db.beaches.find({}, {"_id": 0, "slug": 1, "lat": 1, "lon": 1}).limit(500).to_list(500)
+    sem = asyncio.Semaphore(8)
+    async with httpx.AsyncClient(timeout=8) as client:
+        async def one(d):
+            async with sem:
+                return d["slug"], await cached_conditions(client, d["lat"], d["lon"])
+        rows = await asyncio.gather(*(one(d) for d in docs))
+    temps = {slug: round(c["water_temp"], 1) for slug, c in rows if c and c.get("water_temp") is not None}
+    TEMPS_CACHE.clear()
+    TEMPS_CACHE[hour] = {"temps": temps}
+    return TEMPS_CACHE[hour]
+
+
 DRIVE_KM = 60
 NEAR_ME_CACHE: dict = {}
 
