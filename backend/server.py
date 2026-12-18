@@ -1522,16 +1522,13 @@ async def seed_boxes() -> None:
                     rows = await nominatim_box(box, *q)
                     break
                 except httpx.HTTPStatusError as exc:
-                    if exc.response.status_code not in BUSY:
-                        rows = []
-                        break
-                    logger.info("box seed %s busy, pausing", run)
-                    await asyncio.sleep(600)
+                    logger.info("box seed %s busy (%s), pausing", run, exc.response.status_code)
+                    await asyncio.sleep(600 if exc.response.status_code in BUSY else 60)
                 except (httpx.HTTPError, ValueError):
-                    rows = []
-                    break
+                    await asyncio.sleep(60)
             else:
-                rows = []
+                logger.warning("box seed %s stopped at box %d; resumes on next start", run, bi)
+                return
             try:
                 for r in rows:
                     name = r["name"].strip()
@@ -1558,7 +1555,7 @@ async def seed_coasts() -> None:
     for run, rows in COAST_SEEDS.items():
         if await db.seed_runs.find_one({"run": run}):
             continue
-        await remember_beaches([{"name": n, "area": area if "," in area else f"{area}, Jersey", "lat": lat, "lon": lon} for n, area, lat, lon in rows], auto_photos=False)
+        await remember_beaches([{"name": n, "area": area if "," in area else f"{area}, Jersey", "lat": lat, "lon": lon} for n, area, lat, lon in rows])
         await db.seed_runs.insert_one({"run": run, "count": len(rows), "created_at": now_iso()})
         logger.info("coast seed %s: %d beaches", run, len(rows))
 
@@ -1607,12 +1604,17 @@ async def seed_europe() -> None:
     state = await db.seed_runs.find_one({"run": EUROPE_RUN}) or {}
     for i in range(state.get("next", 0), len(EUROPE)):
         qid, country = EUROPE[i]
-        try:
-            rows = await wikidata_beaches(qid, country)
-        except (httpx.HTTPError, ValueError, KeyError) as exc:
-            logger.info("europe seed %s: %s", country, exc)
-            await asyncio.sleep(60)
-            continue
+        rows = None
+        for attempt in range(5):
+            try:
+                rows = await wikidata_beaches(qid, country)
+                break
+            except (httpx.HTTPError, ValueError, KeyError) as exc:
+                logger.info("europe seed %s: %s", country, exc)
+                await asyncio.sleep(60 * (attempt + 1))
+        if rows is None:
+            logger.warning("europe seed stopped at %s; resumes on next start", country)
+            return
         fresh = [x for x in rows if not await is_known_beach(x)]
         await remember_beaches(fresh, auto_photos=True)
         await db.seed_runs.update_one({"run": EUROPE_RUN}, {"$set": {"run": EUROPE_RUN, "next": i + 1, "updated_at": now_iso()},
@@ -1878,6 +1880,9 @@ async def refresh_sea_grid() -> None:
             async with httpx.AsyncClient(timeout=8) as client:
                 for r in todo:
                     c = await cached_conditions(client, r["lat"], r["lon"])
+                    if c is None:
+                        await db.sea_grid.update_one({"cell": grid_key(r["lat"], r["lon"])}, {"$set": {"cell": grid_key(r["lat"], r["lon"]), "lat": r["lat"], "lon": r["lon"], "at": now_iso()}}, upsert=True)
+                        continue
                     await db.sea_grid.update_one({"cell": grid_key(r["lat"], r["lon"])}, {"$set": {
                         "cell": grid_key(r["lat"], r["lon"]), "lat": r["lat"], "lon": r["lon"], "at": now_iso(),
                         "temp": (c or {}).get("water_temp"), "wave": (c or {}).get("wave_height")}}, upsert=True)
