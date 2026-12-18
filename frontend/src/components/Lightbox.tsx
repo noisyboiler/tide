@@ -77,7 +77,7 @@ export function Lightbox({ slides, start, onClose }: { slides: Slide[]; start: n
         ))}
       </div>
       {playing && <span key={index} data-testid="lightbox-progress" className="lightbox-progress absolute inset-x-0 top-0 h-0.5 origin-left bg-[#38BDF8]" style={{ animationDuration: `${SLIDE_MS}ms` }} />}
-      <div className="absolute right-4 top-4 flex items-center gap-2">
+      <div className="absolute right-4 top-7 flex items-center gap-2">
         {slides.length > 1 && (
           <>
             <button data-testid="lightbox-sound-btn" onClick={toggleMute} aria-label={muted ? "Turn sea sounds on" : "Mute sea sounds"} title={muted ? "sea sounds off" : "sea sounds on"}
@@ -93,7 +93,7 @@ export function Lightbox({ slides, start, onClose }: { slides: Slide[]; start: n
           <Minimize2 size={15} /> exit full screen
         </button>
       </div>
-      <p data-testid="lightbox-counter" className="absolute left-4 top-5 font-mono text-xs text-white/70">{index + 1} / {slides.length}</p>
+      <p data-testid="lightbox-counter" className="absolute left-4 top-8 font-mono text-xs text-white/70">{index + 1} / {slides.length}</p>
       <button data-testid="lightbox-prev-btn" onClick={() => go(index - 1)} disabled={index === 0} aria-label="Previous photo" className={`${btn} absolute left-4 top-1/2 -translate-y-1/2`}><ChevronLeft size={22} /></button>
       <button data-testid="lightbox-next-btn" onClick={() => go(index + 1)} disabled={index === slides.length - 1} aria-label="Next photo" className={`${btn} absolute right-4 top-1/2 -translate-y-1/2`}><ChevronRight size={22} /></button>
       {s && (
