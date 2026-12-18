@@ -4,7 +4,7 @@ import * as Popover from "@radix-ui/react-popover";
 import { formatCoords, PhotoMap } from "./PhotoMap";
 import type { Bg } from "./RotatingBackground";
 
-export const tidyTitle = (t: string) => t.replace(/\s*-{1,2}\s*\d{4}\s*-{1,2}\s*\d+\s*$/, "").replace(/\s+-\s+\d{3,}$/, "").replace(/^\d{4}[-_.]\d{2}[-_.]\d{2}[\s_-]*(\d{1,3}\s+)?/, "").replace(/\.(jpe?g|png|tiff?)$/i, "").trim() || t;
+export const tidyTitle = (t: string) => t.replace(/\s*[-–—]{1,2}\s*\d{4}\s*[-–—]{1,2}\s*\d+(\s*\(\w+\))?\s*$/, "").replace(/\s+-\s+\d{3,}$/, "").replace(/^\d{4}[-_.]\d{2}[-_.]\d{2}[\s_-]*(\d{1,3}\s+)?/, "").replace(/\.(jpe?g|png|tiff?)$/i, "").trim() || t;
 const clean = (s?: string) => (s || "").replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim();
 
 export function PhotoInfoCard({ bg, children, align = "end" }: { bg: Bg; children?: ReactNode; align?: "start" | "end" }) {

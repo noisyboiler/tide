@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Heart, Shuffle } from "lucide-react";
+import { ArrowRight, Heart } from "lucide-react";
 import { toast } from "sonner";
 import { api, errMsg, Me, mediaUrl } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -15,7 +15,7 @@ const preload = (src: string) => new Promise<void>((ok, fail) => {
 
 const nextFavourite = (favs: string[], current: string) => favs[(favs.indexOf(current) + 1) % favs.length];
 
-function SceneControls({ current }: { current: string }) {
+function SceneControls({ current, bg }: { current: string; bg: Bg | null }) {
   const { user, setUser } = useAuth();
   const [busy, setBusy] = useState(false);
   const favs = user?.fav_scenes || [];
@@ -53,14 +53,15 @@ function SceneControls({ current }: { current: string }) {
 
   const pill = "tide-btn flex items-center gap-2 rounded-full border border-[#7DD3FC]/30 bg-[#070F18]/55 px-3.5 py-2 text-xs font-semibold text-[#E0F2FE] backdrop-blur-md transition-colors hover:bg-[#070F18]/80 disabled:opacity-60";
   return (
-    <div className="absolute bottom-14 left-6 z-10 hidden items-center gap-2 sm:flex">
-      <button data-testid="change-scene-btn" onClick={swap} disabled={busy} aria-label={cycleFavs ? "Next favourite scene" : "Change scene"} className={`cursor-tide-logo group ${pill}`}>
-        <Shuffle size={14} className={`text-[#7DD3FC] transition-transform duration-300 group-hover:rotate-180 ${busy ? "animate-spin" : ""}`} />
-        {busy ? "finding a new view…" : cycleFavs ? `next favourite · ${favs.length}` : "change scene"}
+    <div className="absolute bottom-14 left-6 z-10 hidden items-end gap-3 sm:flex">
+      {bg && <PhotoInfoCard key={bg.url} bg={bg} align="start" />}
+      <button data-testid="change-scene-btn" onClick={swap} disabled={busy} aria-label={cycleFavs ? "Next favourite scene" : "Change scene"} title={cycleFavs ? `next favourite (${favs.length})` : "next view"}
+        className="tide-btn cursor-tide-logo flex h-12 w-12 items-center justify-center rounded-full bg-[#38BDF8] text-[#070F18] shadow-[0_0_24px_rgba(56,189,248,0.35)] hover:bg-[#7DD3FC] disabled:opacity-60">
+        <span className={`nudge-right flex ${busy ? "animate-pulse" : ""}`}><ArrowRight size={22} strokeWidth={2.5} /></span>
       </button>
       {current && (
         <button data-testid="fav-scene-btn" data-active={isFav} onClick={toggleFav} aria-label={isFav ? "Remove from favourite scenes" : "Save to favourite scenes"}
-          title={isFav ? "remove from favourites" : "save to favourites"} className={`${pill} px-2.5`}>
+          title={isFav ? "remove from favourites" : "save to favourites"} className={`${pill} h-12 w-12 justify-center px-0`}>
           <Heart size={14} className={`transition-transform active:scale-125 ${isFav ? "fill-[#FF6B6B] text-[#FF6B6B]" : "text-[#7DD3FC]"}`} />
         </button>
       )}
@@ -95,7 +96,7 @@ export function SceneryBackdrop() {
       <img src={src} alt={scene.title || "Your coastal cover"} key={src} onLoad={() => setLoadedUrl(src)} data-testid="scenery-image"
         className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-1000 ${loadedUrl === src ? "opacity-100" : "opacity-0"}`} />
       <div className="absolute inset-0 bg-gradient-to-r from-transparent via-[#070F18]/10 to-[#070F18]/60" />
-      {user && <SceneControls current={catalogued ? scene.url : ""} />}
+      {user && <SceneControls current={catalogued ? scene.url : ""} bg={catalogued ? scene : null} />}
       {scene.artist && (
         <div className="absolute bottom-5 left-6 z-10 hidden lg:block">
           <PhotoInfoCard key={scene.url} bg={scene} align="start">
