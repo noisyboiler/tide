@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { FeedItem, Wave } from "../lib/api";
+import { FeedItem, NEW_WAVE_EVENT, Wave } from "../lib/api";
 import { Composer } from "../components/Composer";
 import { WaveList } from "../components/WaveList";
-import { NEW_WAVE_EVENT } from "../components/Layout";
 
 const toItem = (w: Wave): FeedItem => ({ id: `wave_${w.wave_id}`, type: "wave", ts: w.created_at, wave: w, rippled_by: null });
 

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { ExternalLink, Instagram, Play, Layers, X } from "lucide-react";
+import { Check, ExternalLink, Instagram, Play, Layers, Share2, X } from "lucide-react";
 import { toast } from "sonner";
-import { api, errMsg } from "../lib/api";
+import { api, errMsg, NEW_WAVE_EVENT, Wave } from "../lib/api";
 import { TideLoader } from "./TideLoader";
 
 interface Status {
@@ -27,7 +27,21 @@ interface MediaPage {
 
 function MediaTile({ m }: { m: Media }) {
   const src = m.media_type === "VIDEO" ? m.thumbnail_url : m.media_url || m.thumbnail_url;
+  const [state, setState] = useState<"idle" | "busy" | "done">("idle");
+  const share = async () => {
+    setState("busy");
+    try {
+      const w = await api<Wave>("/instagram/share", { method: "POST", json: { media_id: m.id } });
+      window.dispatchEvent(new CustomEvent<Wave>(NEW_WAVE_EVENT, { detail: w }));
+      toast.success("Shared to Tide as a new wave");
+      setState("done");
+    } catch (e) {
+      toast.error(errMsg(e));
+      setState("idle");
+    }
+  };
   return (
+    <div className="flex flex-col gap-1.5">
     <a href={m.permalink} target="_blank" rel="noreferrer" data-testid={`ig-media-${m.id}`} title={m.caption || "Open on Instagram"}
       className="group relative block aspect-square overflow-hidden rounded-lg border border-[#1E3A57]/60 bg-[#102235]">
       {src ? <img src={src} alt={m.caption || "Instagram post"} loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
@@ -38,6 +52,13 @@ function MediaTile({ m }: { m: Media }) {
         {m.caption}
       </span>
     </a>
+    {src && (
+      <button data-testid={`ig-share-btn-${m.id}`} onClick={share} disabled={state !== "idle"}
+        className="tide-btn flex items-center justify-center gap-1.5 rounded-full border border-[#1E3A57] py-1.5 text-xs font-semibold text-[#38BDF8] hover:border-[#38BDF8] hover:bg-[#38BDF8]/10 disabled:opacity-60">
+        {state === "done" ? <><Check size={13} /> Shared</> : <><Share2 size={13} /> {state === "busy" ? "Sharing…" : "Share to Tide"}</>}
+      </button>
+    )}
+    </div>
   );
 }
 

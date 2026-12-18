@@ -1,6 +1,9 @@
 export const BACKEND = process.env.REACT_APP_BACKEND_URL as string;
 export const API = `${BACKEND}/api`;
 
+export const NEW_WAVE_EVENT = "tide:new-wave";
+export const NOTIFS_READ_EVENT = "tide:notifs-read";
+
 export interface User {
   user_id: string;
   name: string;
@@ -20,6 +23,7 @@ export interface Profile extends User {
   following_count: number;
   is_following: boolean;
   is_me: boolean;
+  instagram: string | null;
 }
 export interface Wave {
   wave_id: string;

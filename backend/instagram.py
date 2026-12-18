@@ -46,7 +46,11 @@ class ConnectIn(BaseModel):
     origin: str
 
 
-def build_router(db, member) -> APIRouter:
+class ShareIn(BaseModel):
+    media_id: str
+
+
+def build_router(db, member, publish) -> APIRouter:
     r = APIRouter(prefix="/instagram")
 
     def require_creds() -> tuple[str, str]:
@@ -150,6 +154,29 @@ def build_router(db, member) -> APIRouter:
         data = res.json()
         nxt = (data.get("paging") or {}).get("cursors", {}).get("after") if (data.get("paging") or {}).get("next") else None
         return {"username": acct.get("username"), "items": data.get("data", []), "next_cursor": nxt}
+
+    @r.post("/share")
+    async def share(body: ShareIn, user: dict = Depends(member)):
+        _, secret = require_creds()
+        if not body.media_id.isdigit():
+            raise HTTPException(400, "Invalid Instagram post")
+        acct, token = await token_for(user["user_id"], secret)
+        try:
+            async with httpx.AsyncClient(timeout=30, follow_redirects=True) as http:
+                res = await http.get(f"{GRAPH}/{body.media_id}", params={"fields": MEDIA_FIELDS + ",username", "access_token": token})
+                if res.status_code >= 400:
+                    raise HTTPException(404, "Couldn't find that Instagram post")
+                m = res.json()
+                if acct.get("username") and m.get("username") != acct["username"]:
+                    raise HTTPException(403, "You can only share your own Instagram posts")
+                src = m.get("thumbnail_url") if m.get("media_type") == "VIDEO" else (m.get("media_url") or m.get("thumbnail_url"))
+                if not src:
+                    raise HTTPException(400, "This post has no photo Tide can share")
+                img = await http.get(src)
+                img.raise_for_status()
+        except httpx.HTTPError:
+            raise HTTPException(502, "Instagram didn't respond. Please try again.")
+        return await publish(user, (m.get("caption") or "").strip(), img.content, img.headers.get("content-type", ""))
 
     @r.delete("/connection")
     async def disconnect(user: dict = Depends(member)):

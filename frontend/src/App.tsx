@@ -10,6 +10,7 @@ import Feed from "./pages/Feed";
 import Thread from "./pages/Thread";
 import ProfilePage from "./pages/Profile";
 import SearchPage from "./pages/Search";
+import NotificationsPage from "./pages/Notifications";
 
 function Gate() {
   const location = useLocation();
@@ -25,6 +26,7 @@ function Gate() {
         <Route path="/wave/:id" element={<Thread />} />
         <Route path="/u/:handle" element={<ProfilePage />} />
         <Route path="/search" element={<SearchPage />} />
+        <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="*" element={<Navigate to="/home" replace />} />
       </Routes>
     </Layout>
@@ -35,6 +37,9 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
+        <span data-testid="for-juliette" className="pointer-events-none fixed right-3 top-1 z-[60] select-none font-mono text-[10px] lowercase tracking-wider text-[#577390]/80">
+          for juliette
+        </span>
         <Gate />
         <Toaster
           theme="dark"

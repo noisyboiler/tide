@@ -24,9 +24,48 @@ export function SearchBar({ initial = "", testId = "sidebar-search-input" }: { i
 
 const CURRENTS = ["#tidereport", "#sailing", "#shells", "#reefs", "#marinelife"];
 
+function Currents() {
+  const navigate = useNavigate();
+  const [trending, setTrending] = useState<{ tag: string; count: number }[] | null>(null);
+  useEffect(() => {
+    api<{ tag: string; count: number }[]>("/trending").then(setTrending).catch(() => setTrending([]));
+  }, []);
+  const go = (t: string) => navigate(`/search?q=${encodeURIComponent(t)}`);
+
+  if (trending && trending.length > 0)
+    return (
+      <section className="rounded-2xl border border-[#1E3A57]/60 bg-[#0B1724] p-4" data-testid="trending-card">
+        <h2 className="mb-1 font-display text-lg font-semibold">Trending currents</h2>
+        <p className="mb-2 text-xs text-[#577390]">Most-used hashtags in the last 24 hours</p>
+        {trending.map((t, i) => (
+          <button key={t.tag} data-testid={`trending-${t.tag.slice(1)}`} onClick={() => go(t.tag)} className="flex w-full items-center justify-between rounded-xl px-2 py-2 text-left transition-colors hover:bg-[#102235]/60">
+            <span>
+              <span className="mr-2 font-mono text-xs text-[#577390]">{i + 1}</span>
+              <span className="font-semibold text-[#38BDF8]">{t.tag}</span>
+            </span>
+            <span className="font-mono text-xs text-[#8BA2B9]">{t.count} {t.count === 1 ? "wave" : "waves"}</span>
+          </button>
+        ))}
+      </section>
+    );
+
+  return (
+    <section className="rounded-2xl border border-[#1E3A57]/60 bg-[#0B1724] p-4" data-testid="currents-card">
+      <h2 className="mb-1 font-display text-lg font-semibold">Currents to explore</h2>
+      <p className="mb-3 text-xs text-[#577390]">{trending ? "No hashtags trending today yet. Try these:" : "Hashtags sailors use"}</p>
+      <div className="flex flex-wrap gap-2">
+        {CURRENTS.map((t) => (
+          <button key={t} data-testid={`current-${t.slice(1)}`} onClick={() => go(t)} className="rounded-full border border-[#1E3A57] px-3 py-1 font-mono text-xs text-[#38BDF8] transition hover:border-[#38BDF8] hover:bg-[#38BDF8]/10">
+            {t}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export function RightSidebar() {
   const [people, setPeople] = useState<User[] | null>(null);
-  const navigate = useNavigate();
   useEffect(() => {
     api<User[]>("/users/suggestions").then(setPeople).catch(() => setPeople([]));
   }, []);
@@ -40,17 +79,7 @@ export function RightSidebar() {
         {people?.length === 0 && <p className="text-sm text-[#577390]">You're following everyone in these waters.</p>}
         {people?.map((p) => <UserRow key={p.user_id} person={p} />)}
       </section>
-      <section className="rounded-2xl border border-[#1E3A57]/60 bg-[#0B1724] p-4" data-testid="currents-card">
-        <h2 className="mb-1 font-display text-lg font-semibold">Currents to explore</h2>
-        <p className="mb-3 text-xs text-[#577390]">Hashtags sailors use</p>
-        <div className="flex flex-wrap gap-2">
-          {CURRENTS.map((t) => (
-            <button key={t} data-testid={`current-${t.slice(1)}`} onClick={() => navigate(`/search?q=${encodeURIComponent(t)}`)} className="rounded-full border border-[#1E3A57] px-3 py-1 font-mono text-xs text-[#38BDF8] transition hover:border-[#38BDF8] hover:bg-[#38BDF8]/10">
-              {t}
-            </button>
-          ))}
-        </div>
-      </section>
+      <Currents />
       <p className="px-2 font-mono text-[11px] text-[#577390]">Tide · a calmer sea of conversation</p>
     </aside>
   );

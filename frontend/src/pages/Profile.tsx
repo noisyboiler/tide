@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import { CalendarDays } from "lucide-react";
+import { CalendarDays, Instagram } from "lucide-react";
 import { format } from "date-fns";
 import { api, errMsg, mediaUrl, Profile } from "../lib/api";
 import { Avatar } from "../components/Avatar";
@@ -55,9 +55,15 @@ export default function ProfilePage() {
         <h2 className="mt-3 font-display text-2xl font-bold" data-testid="profile-name">{p.name}</h2>
         <p className="text-sm text-[#8BA2B9]" data-testid="profile-handle">@{p.handle}</p>
         {p.bio && <p className="mt-3 whitespace-pre-wrap text-[15px] leading-relaxed" data-testid="profile-bio">{p.bio}</p>}
-        {p.created_at && (
-          <p className="mt-3 flex items-center gap-1.5 text-sm text-[#577390]"><CalendarDays size={15} /> Joined the tide {format(new Date(p.created_at), "MMMM yyyy")}</p>
-        )}
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-[#577390]">
+          {p.created_at && <span className="flex items-center gap-1.5"><CalendarDays size={15} /> Joined the tide {format(new Date(p.created_at), "MMMM yyyy")}</span>}
+          {p.instagram && (
+            <a href={`https://instagram.com/${p.instagram}`} target="_blank" rel="noreferrer" data-testid="profile-instagram-badge"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#DD2A7B]/40 bg-[#DD2A7B]/10 px-2.5 py-0.5 text-xs font-semibold text-[#F472B6] transition hover:bg-[#DD2A7B]/20">
+              <Instagram size={13} /> @{p.instagram}
+            </a>
+          )}
+        </div>
         <div className="mt-3 flex gap-5 text-sm text-[#8BA2B9]">
           <span><b className="text-[#F0F9FF]" data-testid="profile-following-count">{p.following_count}</b> Following</span>
           <span><b className="text-[#F0F9FF]" data-testid="profile-followers-count">{p.followers_count}</b> Followers</span>

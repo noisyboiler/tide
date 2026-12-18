@@ -3,6 +3,7 @@ import logging
 import os
 import re
 import uuid
+from collections import Counter
 from contextlib import suppress
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -63,6 +64,11 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("expires_at", ASCENDING)], name="ttl", expireAfterSeconds=0),
     ],
     "instagram_accounts": [IndexModel([("user_id", ASCENDING)], name="user_id", unique=True)],
+    "notifications": [
+        IndexModel([("user_id", ASCENDING), ("actor_id", ASCENDING), ("type", ASCENDING), ("wave_id", ASCENDING), ("ref_id", ASCENDING)], name="dedupe", unique=True),
+        IndexModel([("user_id", ASCENDING), ("created_at", DESCENDING)], name="user_created"),
+        IndexModel([("user_id", ASCENDING), ("read", ASCENDING)], name="user_read"),
+    ],
 }
 
 
@@ -309,14 +315,16 @@ async def suggestions(user: dict = Depends(member)):
 async def get_profile(handle: str, user: dict = Depends(member)):
     u = await user_by_handle(handle)
     uid = u["user_id"]
-    waves_count, followers, following, is_following = await asyncio.gather(
+    waves_count, followers, following, is_following, ig = await asyncio.gather(
         db.waves.count_documents({"author_id": uid, "is_deleted": False, "parent_id": None}),
         db.follows.count_documents({"followee_id": uid}),
         db.follows.count_documents({"follower_id": uid}),
         db.follows.find_one({"follower_id": user["user_id"], "followee_id": uid}, {"_id": 0}),
+        db.instagram_accounts.find_one({"user_id": uid}, {"_id": 0, "username": 1}),
     )
     return {**public_user(u), "waves_count": waves_count, "followers_count": followers,
-            "following_count": following, "is_following": bool(is_following), "is_me": uid == user["user_id"]}
+            "following_count": following, "is_following": bool(is_following), "is_me": uid == user["user_id"],
+            "instagram": ig.get("username") if ig else None}
 
 
 @api.post("/users/{handle}/follow")
@@ -326,6 +334,7 @@ async def follow(handle: str, user: dict = Depends(member)):
         raise HTTPException(400, "You can't follow yourself")
     with suppress(DuplicateKeyError):
         await db.follows.insert_one({"follower_id": user["user_id"], "followee_id": u["user_id"], "created_at": now_iso()})
+        await notify(u["user_id"], user["user_id"], "follow")
     return {"is_following": True, "followers_count": await db.follows.count_documents({"followee_id": u["user_id"]})}
 
 
@@ -407,14 +416,19 @@ async def create_wave(body: WaveIn, user: dict = Depends(member)):
     if not text and not body.image_path:
         raise HTTPException(400, "A wave needs words or a photo")
     image_path = await owned_file(body.image_path, user["user_id"])
-    if body.parent_id:
-        await live_wave(body.parent_id)
+    parent = await live_wave(body.parent_id) if body.parent_id else None
+    return await insert_wave(user, text, image_path, parent)
+
+
+async def insert_wave(user: dict, text: str, image_path: Optional[str], parent: Optional[dict] = None) -> dict:
+    parent_id = parent["wave_id"] if parent else None
     doc = {"wave_id": f"wave_{uuid.uuid4().hex[:12]}", "author_id": user["user_id"], "text": text,
-           "image_path": image_path, "parent_id": body.parent_id, "created_at": now_iso(),
+           "image_path": image_path, "parent_id": parent_id, "created_at": now_iso(),
            "shell_count": 0, "ripple_count": 0, "echo_count": 0, "is_deleted": False}
     await db.waves.insert_one(doc.copy())
-    if body.parent_id:
-        await db.waves.update_one({"wave_id": body.parent_id}, {"$inc": {"echo_count": 1}})
+    if parent:
+        await db.waves.update_one({"wave_id": parent_id}, {"$inc": {"echo_count": 1}})
+        await notify(parent["author_id"], user["user_id"], "echo", parent_id, doc["wave_id"])
     return (await serialize_waves([doc], user["user_id"]))[0]
 
 
@@ -449,7 +463,7 @@ async def delete_wave(wave_id: str, user: dict = Depends(member)):
 
 
 async def toggle(collection: str, counter: str, wave_id: str, user_id: str, on: bool) -> dict:
-    await live_wave(wave_id)
+    target = await live_wave(wave_id)
     coll = db[collection]
     if on:
         doc = {"user_id": user_id, "wave_id": wave_id, "created_at": now_iso()}
@@ -458,6 +472,8 @@ async def toggle(collection: str, counter: str, wave_id: str, user_id: str, on: 
         try:
             await coll.insert_one(doc)
             await db.waves.update_one({"wave_id": wave_id}, {"$inc": {counter: 1}})
+            if collection == "shells":
+                await notify(target["author_id"], user_id, "shell", wave_id)
         except DuplicateKeyError:
             pass
     else:
@@ -511,6 +527,11 @@ async def upload(file: UploadFile = File(...), user: dict = Depends(get_current_
     ext = file.filename.rsplit(".", 1)[-1].lower() if "." in (file.filename or "") else ""
     if ext not in MIME_TYPES:
         raise HTTPException(400, "Only JPG, PNG, GIF or WebP photos")
+    path = await store_image(user, data, ext, file.filename)
+    return {"storage_path": path, "url": file_url(path)}
+
+
+async def store_image(user: dict, data: bytes, ext: str, filename: Optional[str]) -> str:
     path = f"{APP_NAME}/uploads/{user['user_id']}/{uuid.uuid4()}.{ext}"
     try:
         result = await run_in_threadpool(put_object, path, data, MIME_TYPES[ext])
@@ -523,10 +544,77 @@ async def upload(file: UploadFile = File(...), user: dict = Depends(get_current_
     except RuntimeError:
         raise HTTPException(503, "Photo storage is not ready yet")
     record = {"id": str(uuid.uuid4()), "owner_id": user["user_id"], "storage_path": result["path"],
-              "original_filename": file.filename, "content_type": MIME_TYPES[ext], "size": result.get("size", len(data)),
+              "original_filename": filename, "content_type": MIME_TYPES[ext], "size": result.get("size", len(data)),
               "is_deleted": False, "created_at": now_iso()}
     await db.files.insert_one(record.copy())
-    return {"storage_path": record["storage_path"], "url": file_url(record["storage_path"])}
+    return record["storage_path"]
+
+
+CT_EXT = {"image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "image/webp": "webp"}
+
+
+async def publish_image_wave(user: dict, text: str, data: bytes, content_type: str) -> dict:
+    ext = CT_EXT.get(content_type.split(";")[0].strip().lower())
+    if not ext:
+        raise HTTPException(400, "This post has no photo Tide can share")
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, "That photo is too large to share")
+    if len(text) > MAX_TEXT:
+        text = text[:MAX_TEXT - 1].rstrip() + "…"
+    path = await store_image(user, data, ext, f"instagram.{ext}")
+    return await insert_wave(user, text, path)
+
+
+# ---------- notifications ----------
+async def notify(recipient_id: str, actor_id: str, kind: str, wave_id: Optional[str] = None, ref_id: Optional[str] = None) -> None:
+    if recipient_id == actor_id:
+        return
+    key = {"user_id": recipient_id, "actor_id": actor_id, "type": kind, "wave_id": wave_id, "ref_id": ref_id}
+    with suppress(DuplicateKeyError):
+        await db.notifications.update_one(key, {"$set": {"created_at": now_iso(), "read": False},
+                                                "$setOnInsert": {"notif_id": f"ntf_{uuid.uuid4().hex[:12]}"}}, upsert=True)
+
+
+@api.get("/notifications")
+async def list_notifications(user: dict = Depends(member)):
+    docs = await db.notifications.find({"user_id": user["user_id"]}, {"_id": 0}).sort("created_at", -1).limit(60).to_list(60)
+    actors = {u["user_id"]: public_user(u) async for u in db.users.find({"user_id": {"$in": list({d["actor_id"] for d in docs})}}, {"_id": 0})}
+    wave_ids = list({d.get("ref_id") or d.get("wave_id") for d in docs if d.get("wave_id")})
+    waves = {w["wave_id"]: w async for w in db.waves.find({"wave_id": {"$in": wave_ids}, "is_deleted": False}, {"_id": 0, "wave_id": 1, "text": 1, "image_path": 1, "image_url": 1})}
+    items = []
+    for d in docs:
+        actor = actors.get(d["actor_id"])
+        target = d.get("ref_id") or d.get("wave_id")
+        if not actor or (target and target not in waves):
+            continue
+        w = waves.get(target or "")
+        items.append({"id": d["notif_id"], "type": d["type"], "created_at": d["created_at"], "read": d.get("read", False),
+                      "actor": actor, "wave_id": target, "snippet": (w.get("text") or ("Photo" if w.get("image_path") or w.get("image_url") else "")) if w else ""})
+    return items
+
+
+@api.get("/notifications/unread_count")
+async def unread_count(user: dict = Depends(member)):
+    return {"count": await db.notifications.count_documents({"user_id": user["user_id"], "read": False})}
+
+
+@api.post("/notifications/read")
+async def mark_read(user: dict = Depends(member)):
+    await db.notifications.update_many({"user_id": user["user_id"], "read": False}, {"$set": {"read": True}})
+    return {"ok": True}
+
+
+# ---------- trending ----------
+TAG_RE = re.compile(r"#([A-Za-z0-9_]{1,40})")
+
+
+@api.get("/trending")
+async def trending(user: dict = Depends(member)):
+    since = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+    counts: Counter = Counter()
+    async for w in db.waves.find({"is_deleted": False, "created_at": {"$gte": since}, "text": {"$regex": "#"}}, {"_id": 0, "text": 1}).limit(3000):
+        counts.update({t.lower() for t in TAG_RE.findall(w["text"])})
+    return [{"tag": f"#{t}", "count": c} for t, c in counts.most_common(6)]
 
 
 @api.get("/files/{path:path}")
@@ -582,7 +670,7 @@ async def seed_samples() -> None:
 
 from instagram import build_router as instagram_router  # noqa: E402
 
-api.include_router(instagram_router(db, member))
+api.include_router(instagram_router(db, member, publish_image_wave))
 app.include_router(api)
 
 origins = os.environ.get('CORS_ORIGINS', '*').split(',')

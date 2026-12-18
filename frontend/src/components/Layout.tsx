@@ -2,16 +2,23 @@ import { ReactNode, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import * as Dialog from "@radix-ui/react-dialog";
 import { toast } from "sonner";
-import { Anchor, Compass, Instagram, LogOut, PenLine, User as UserIcon, Waves, X } from "lucide-react";
+import { Anchor, Bell, Compass, Instagram, LogOut, PenLine, User as UserIcon, Waves, X } from "lucide-react";
 import { InstagramDialog } from "./InstagramDialog";
 import { useAuth } from "../lib/auth";
-import { Wave } from "../lib/api";
+import { api, NEW_WAVE_EVENT, NOTIFS_READ_EVENT, Wave } from "../lib/api";
 import { Logo } from "./Logo";
 import { Avatar } from "./Avatar";
 import { Composer } from "./Composer";
 import { RightSidebar } from "./RightSidebar";
 
-export const NEW_WAVE_EVENT = "tide:new-wave";
+function Badge({ n }: { n: number }) {
+  if (n <= 0) return null;
+  return (
+    <span data-testid="notifications-unread-badge" className="absolute -right-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#FF6B6B] px-1 font-mono text-[10px] font-bold text-white shadow-[0_0_10px_rgba(255,107,107,0.6)]">
+      {n > 99 ? "99+" : n}
+    </span>
+  );
+}
 
 function useNav() {
   const { user } = useAuth();
@@ -21,6 +28,7 @@ function useNav() {
     { to: "/home", label: "Open Sea", icon: Waves, id: "nav-open-sea", active: pathname === "/home" && !harbor },
     { to: "/home?tab=harbor", label: "My Harbor", icon: Anchor, id: "nav-my-harbor", active: harbor },
     { to: "/search", label: "Explore", icon: Compass, id: "nav-explore", active: pathname === "/search" },
+    { to: "/notifications", label: "Notifications", icon: Bell, id: "nav-notifications", active: pathname === "/notifications" },
     { to: `/u/${user?.handle}`, label: "Profile", icon: UserIcon, id: "nav-profile", active: pathname === `/u/${user?.handle}` },
   ];
 }
@@ -49,7 +57,7 @@ function ComposeDialog({ open, setOpen }: { open: boolean; setOpen: (v: boolean)
   );
 }
 
-function LeftNav({ onCompose, onInstagram }: { onCompose: () => void; onInstagram: () => void }) {
+function LeftNav({ onCompose, onInstagram, unread }: { onCompose: () => void; onInstagram: () => void; unread: number }) {
   const { user, logout } = useAuth();
   const nav = useNav();
   return (
@@ -58,7 +66,10 @@ function LeftNav({ onCompose, onInstagram }: { onCompose: () => void; onInstagra
         <Link to="/home" className="mb-4 px-3 py-2" data-testid="nav-logo"><span className="xl:hidden"><Logo withText={false} /></span><span className="hidden xl:inline"><Logo /></span></Link>
         {nav.map(({ to, label, icon: Icon, id, active }) => (
           <Link key={id} to={to} data-testid={id} className={`group flex items-center gap-4 rounded-full px-3 py-3 text-lg transition-colors hover:bg-[#102235] ${active ? "font-bold text-[#F0F9FF]" : "text-[#C9DCEC]"}`}>
-            <Icon size={24} className={`transition-transform group-hover:-translate-y-0.5 ${active ? "text-[#38BDF8]" : ""}`} strokeWidth={active ? 2.4 : 1.8} />
+            <span className="relative">
+              <Icon size={24} className={`transition-transform group-hover:-translate-y-0.5 ${active ? "text-[#38BDF8]" : ""}`} strokeWidth={active ? 2.4 : 1.8} />
+              {id === "nav-notifications" && <Badge n={unread} />}
+            </span>
             <span className="hidden xl:inline">{label}</span>
           </Link>
         ))}
@@ -87,7 +98,7 @@ function LeftNav({ onCompose, onInstagram }: { onCompose: () => void; onInstagra
   );
 }
 
-function MobileChrome({ onCompose, onInstagram }: { onCompose: () => void; onInstagram: () => void }) {
+function MobileChrome({ onCompose, onInstagram, unread }: { onCompose: () => void; onInstagram: () => void; unread: number }) {
   const { user, logout } = useAuth();
   const nav = useNav();
   return (
@@ -102,7 +113,7 @@ function MobileChrome({ onCompose, onInstagram }: { onCompose: () => void; onIns
       </div>
       <nav className="fixed bottom-0 left-0 right-0 z-50 flex items-center justify-around border-t border-[#1E3A57] bg-[#070F18]/95 px-3 py-2.5 backdrop-blur-xl sm:hidden">
         {nav.map(({ to, icon: Icon, id, active, label }) => (
-          <Link key={id} to={to} data-testid={`mobile-${id}`} aria-label={label} className={`rounded-full p-2 ${active ? "text-[#38BDF8]" : "text-[#8BA2B9]"}`}><Icon size={24} /></Link>
+          <Link key={id} to={to} data-testid={`mobile-${id}`} aria-label={label} className={`rounded-full p-2 ${active ? "text-[#38BDF8]" : "text-[#8BA2B9]"}`}><span className="relative block"><Icon size={24} />{id === "nav-notifications" && <Badge n={unread} />}</span></Link>
         ))}
       </nav>
       <button data-testid="mobile-compose-fab" onClick={onCompose} aria-label="Cast wave" className="fixed bottom-20 right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-tr from-[#FF6B6B] to-[#FF8E72] text-white shadow-lg shadow-[#FF6B6B]/30 transition-transform active:scale-95 sm:hidden">
@@ -117,6 +128,20 @@ export default function Layout({ children }: { children: ReactNode }) {
   const [igOpen, setIgOpen] = useState(false);
   const [params, setParams] = useSearchParams();
   const igResult = params.get("instagram");
+  const { pathname } = useLocation();
+  const [unread, setUnread] = useState(0);
+
+  useEffect(() => {
+    const load = () => api<{ count: number }>("/notifications/unread_count").then((r) => setUnread(r.count)).catch(() => {});
+    load();
+    const t = setInterval(load, 30000);
+    const cleared = () => setUnread(0);
+    window.addEventListener(NOTIFS_READ_EVENT, cleared);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener(NOTIFS_READ_EVENT, cleared);
+    };
+  }, [pathname]);
 
   useEffect(() => {
     if (!igResult) return;
@@ -130,9 +155,9 @@ export default function Layout({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-screen justify-center bg-[#070F18] text-[#F0F9FF]">
       <div className="flex min-h-screen w-full max-w-[1280px]">
-        <LeftNav onCompose={() => setOpen(true)} onInstagram={() => setIgOpen(true)} />
+        <LeftNav onCompose={() => setOpen(true)} onInstagram={() => setIgOpen(true)} unread={unread} />
         <main className="min-h-screen min-w-0 max-w-[620px] flex-1 border-r border-[#1E3A57]/60 pb-24 sm:pb-8">
-          <MobileChrome onCompose={() => setOpen(true)} onInstagram={() => setIgOpen(true)} />
+          <MobileChrome onCompose={() => setOpen(true)} onInstagram={() => setIgOpen(true)} unread={unread} />
           {children}
         </main>
         <RightSidebar />
