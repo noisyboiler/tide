@@ -110,3 +110,4 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Contact link 'contact: noisyboiler@googlemail.com' (mailto) in landing footer and legal page footers
 - Full-screen photo viewer (components/Lightbox.tsx): scroll-snap carousel with swipe/wheel/arrow keys/prev-next buttons, counter, caption + credit, 'exit full screen' button and Esc. Used on beach page photos and coast map panel photo (map viewer cycles through all map photos)
 - Lightbox slideshow: play/pause button (and Space), 5s per photo with progress bar and gentle zoom drift, loops (jumps back to first), respects reduced motion
+- Full-screen viewer now only scrolls through photos within 5km (BEACH_KM) of the selected beach (beach page: by backend km; coast map: around the nearest beach found for the tapped photo, else the photo), always including the tapped photo

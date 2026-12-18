@@ -23,6 +23,7 @@ interface BeachData {
   photos: (Scene & { km?: number })[];
 }
 
+const BEACH_KM = 5;
 const FALLBACK = "https://images.unsplash.com/photo-1508624217470-5ef0f947d8be?auto=format&fit=crop&w=2000&q=80";
 const dayLabel = (iso: string, i: number) => i === 0 ? "today" : i === 1 ? "tomorrow" : new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", day: "numeric" });
 
@@ -76,7 +77,8 @@ function Conditions({ b }: { b: BeachData }) {
 function Photos({ b }: { b: BeachData }) {
   const [open, setOpen] = useState<number | null>(null);
   if (!b.photos.length) return null;
-  const slides = b.photos.map((p) => ({ url: mediaUrl(p.url), title: tidyTitle(p.title), credit: [p.artist, p.license].filter(Boolean).join(" · ") }));
+  const shown = open === null ? [] : b.photos.filter((p, i) => i === open || (p.km ?? 0) <= BEACH_KM);
+  const slides = shown.map((p) => ({ url: mediaUrl(p.url), title: tidyTitle(p.title), credit: [p.artist, p.license].filter(Boolean).join(" · ") }));
   return (
     <section data-testid="beach-page-photos">
       <h2 className="font-display text-lg font-semibold">photos nearby</h2>
@@ -93,7 +95,7 @@ function Photos({ b }: { b: BeachData }) {
           </figure>
         ))}
       </div>
-      {open !== null && <Lightbox slides={slides} start={open} onClose={() => setOpen(null)} />}
+      {open !== null && <Lightbox slides={slides} start={shown.indexOf(b.photos[open])} onClose={() => setOpen(null)} />}
     </section>
   );
 }

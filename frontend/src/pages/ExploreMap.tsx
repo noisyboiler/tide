@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Loader2, MapPin, Minus, Plus, Shuffle, TreePalm, X } from "lucide-react";
 import { api } from "../lib/api";
+import { kmBetween } from "../lib/geo";
 import { Lightbox } from "../components/Lightbox";
 import { Bg, loadBackgrounds } from "../components/RotatingBackground";
 import { formatCoords } from "../components/PhotoMap";
@@ -10,14 +11,15 @@ import { usePageMeta } from "../lib/seo";
 type Placed = Bg & { lat: number; lon: number; i: number };
 const ZOOMS = [1, 2, 3, 4];
 
-interface NearBeach { name: string; area: string; slug?: string; km: number }
+interface NearBeach { name: string; area: string; slug?: string; km: number; lat: number; lon: number }
+const BEACH_KM = 5;
 
-function BeachLink({ lat, lon }: { lat: number; lon: number }) {
+function BeachLink({ lat, lon, onBeach }: { lat: number; lon: number; onBeach: (b: NearBeach | null) => void }) {
   const [beach, setBeach] = useState<NearBeach | null | undefined>(undefined);
   useEffect(() => {
     setBeach(undefined);
-    api<{ beach: NearBeach | null }>(`/nearest-beach?lat=${lat.toFixed(2)}&lon=${lon.toFixed(2)}`).then((r) => setBeach(r.beach)).catch(() => setBeach(null));
-  }, [lat, lon]);
+    api<{ beach: NearBeach | null }>(`/nearest-beach?lat=${lat.toFixed(2)}&lon=${lon.toFixed(2)}`).then((r) => { setBeach(r.beach); onBeach(r.beach); }).catch(() => setBeach(null));
+  }, [lat, lon]); // eslint-disable-line react-hooks/exhaustive-deps
   if (beach === undefined) return <p data-testid="map-beach-loading" className="flex items-center gap-2 text-xs text-[#8BA2B9]"><Loader2 size={13} className="animate-spin" /> finding the nearest beach…</p>;
   if (!beach?.slug) return <p data-testid="map-beach-none" className="text-xs text-[#8BA2B9]">no named beach close to this photo</p>;
   return (
@@ -35,11 +37,12 @@ function BeachLink({ lat, lon }: { lat: number; lon: number }) {
 
 const cleanTitle = (t: string) => t.split(" -- ")[0].replace(/_/g, " ");
 
-function PhotoPanel({ p, onClose, onFull }: { p: Placed; onClose: () => void; onFull: () => void }) {
+function PhotoPanel({ p, onClose, onFull }: { p: Placed; onClose: () => void; onFull: (centre: [number, number]) => void }) {
+  const [beach, setBeach] = useState<NearBeach | null>(null);
   return (
     <aside data-testid="map-photo-panel" className="tide-rise absolute bottom-4 left-4 right-4 z-30 max-h-[70vh] overflow-y-auto rounded-2xl border border-[#1E3A57] bg-[#0B1724]/95 backdrop-blur-xl sm:bottom-auto sm:left-auto sm:right-6 sm:top-20 sm:w-[380px] sm:max-h-[calc(100vh-6rem)]">
       <div className="relative">
-        <button data-testid="map-photo-open-btn" onClick={onFull} aria-label="Show photo full screen" className="block w-full cursor-zoom-in">
+        <button data-testid="map-photo-open-btn" onClick={() => onFull(beach?.slug ? [beach.lat, beach.lon] : [p.lat, p.lon])} aria-label="Show photo full screen" className="block w-full cursor-zoom-in">
           <img src={p.url.replace("/1920px-", "/960px-")} alt={p.title} className="aspect-[16/10] w-full object-cover" data-testid="map-photo-image" />
         </button>
         <button data-testid="map-photo-close-btn" onClick={onClose} aria-label="Close" className="absolute right-3 top-3 rounded-full bg-[#070F18]/70 p-1.5 backdrop-blur-md hover:bg-[#070F18]"><X size={16} /></button>
@@ -47,7 +50,7 @@ function PhotoPanel({ p, onClose, onFull }: { p: Placed; onClose: () => void; on
       <div className="space-y-3 p-4">
         <h2 className="font-display text-lg font-semibold leading-snug" data-testid="map-photo-title">{cleanTitle(p.title)}</h2>
         <p className="flex items-center gap-1.5 font-mono text-xs text-[#8BA2B9]"><MapPin size={13} className="text-[#FF6B6B]" />{formatCoords(p.lat, p.lon)}</p>
-        <BeachLink lat={p.lat} lon={p.lon} />
+        <BeachLink lat={p.lat} lon={p.lon} onBeach={setBeach} />
         {p.description && <p className="text-sm leading-relaxed text-[#C9DCEC]">{p.description}</p>}
         <a href={p.page} target="_blank" rel="noreferrer" className="block font-mono text-[10px] text-[#577390] hover:text-[#8BA2B9]">
           Photo: {p.artist} · {p.license} · Wikimedia Commons
@@ -62,7 +65,7 @@ export default function ExploreMap() {
   const [list, setList] = useState<Bg[]>([]);
   const [zoom, setZoom] = useState(0);
   const [active, setActive] = useState<Placed | null>(null);
-  const [full, setFull] = useState<number | null>(null);
+  const [full, setFull] = useState<{ list: Placed[]; start: number } | null>(null);
 
   useEffect(() => {
     loadBackgrounds().then(setList);
@@ -105,10 +108,13 @@ export default function ExploreMap() {
           })}
         </div>
       </div>
-      {active && <PhotoPanel p={active} onClose={() => setActive(null)} onFull={() => setFull(placed.findIndex((x) => x.i === active.i))} />}
-      {full !== null && (
-        <Lightbox start={full} onClose={() => setFull(null)}
-          slides={placed.map((x) => ({ url: x.url, title: cleanTitle(x.title), credit: [x.artist, x.license].filter(Boolean).join(" · ") }))} />
+      {active && <PhotoPanel p={active} onClose={() => setActive(null)} onFull={(c) => {
+        const list = placed.filter((x) => x.i === active.i || kmBetween(c, [x.lat, x.lon]) <= BEACH_KM);
+        setFull({ list, start: list.findIndex((x) => x.i === active.i) });
+      }} />}
+      {full && (
+        <Lightbox start={full.start} onClose={() => setFull(null)}
+          slides={full.list.map((x) => ({ url: x.url, title: cleanTitle(x.title), credit: [x.artist, x.license].filter(Boolean).join(" · ") }))} />
       )}
     </div>
   );
