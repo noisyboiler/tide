@@ -1524,6 +1524,11 @@ def scale(v: float, lo: float, hi: float) -> float:
     return max(0.0, min(1.0, (v - lo) / (hi - lo)))
 
 
+def swim_score(temp: float, wave: float, light: float) -> dict:
+    score = round(100 * (0.4 * scale(temp, 10, 26) + 0.4 * (1 - scale(wave, 0.3, 2.5)) + 0.2 * scale(light, 8, 14)))
+    return {"score": score, "water_temp": round(temp, 1), "wave_height": round(wave, 2), "daylight": round(light, 1)}
+
+
 @api.get("/swim-scores")
 async def swim_scores():
     temps = (await beach_temps())["temps"]
@@ -1535,10 +1540,7 @@ async def swim_scores():
             c = await cached_conditions(client, d["lat"], d["lon"])
             if not c or c.get("wave_height") is None or c.get("water_temp") is None:
                 continue
-            light = daylight_hours(d["lat"], now)
-            parts = {"warmth": scale(c["water_temp"], 10, 26), "waves": 1 - scale(c["wave_height"], 0.3, 2.5), "daylight": scale(light, 8, 14)}
-            score = round(100 * (0.4 * parts["warmth"] + 0.4 * parts["waves"] + 0.2 * parts["daylight"]))
-            out[d["slug"]] = {"score": score, "water_temp": round(c["water_temp"], 1), "wave_height": c["wave_height"], "daylight": round(light, 1)}
+            out[d["slug"]] = swim_score(c["water_temp"], c["wave_height"], daylight_hours(d["lat"], now))
     return {"scores": out}
 
 
@@ -1590,24 +1592,50 @@ async def calmest_near(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=
 WEEKEND_CACHE: dict = {}
 
 
-async def weekend_waves(client: httpx.AsyncClient, lat: float, lon: float) -> dict:
+def daytime_means(h: dict, field: str) -> dict:
+    days: dict = {}
+    for t, v in zip(h.get("time") or [], h.get(field) or []):
+        if v is not None and 9 <= int(t[11:13]) <= 18:
+            days.setdefault(t[:10], []).append(v)
+    return {d: round(sum(v) / len(v), 2) for d, v in days.items()}
+
+
+async def week_forecast(client: httpx.AsyncClient, lat: float, lon: float) -> dict:
     key = (round(lat, 2), round(lon, 2), datetime.now(timezone.utc).strftime("%Y-%m-%dT%H"))
     if key not in WEEKEND_CACHE:
         try:
             r = await client.get("https://marine-api.open-meteo.com/v1/marine", params={
-                "latitude": key[0], "longitude": key[1], "hourly": "wave_height", "forecast_days": 7, "timezone": "auto"})
+                "latitude": key[0], "longitude": key[1], "hourly": "wave_height,sea_surface_temperature", "forecast_days": 7, "timezone": "auto"})
             r.raise_for_status()
             h = r.json().get("hourly") or {}
-            days: dict = {}
-            for t, w in zip(h.get("time") or [], h.get("wave_height") or []):
-                if w is not None and 9 <= int(t[11:13]) <= 18:
-                    days.setdefault(t[:10], []).append(w)
-            WEEKEND_CACHE[key] = {d: round(sum(v) / len(v), 2) for d, v in days.items()}
+            WEEKEND_CACHE[key] = {"waves": daytime_means(h, "wave_height"), "temps": daytime_means(h, "sea_surface_temperature")}
         except (httpx.HTTPError, ValueError):
-            WEEKEND_CACHE[key] = {}
+            WEEKEND_CACHE[key] = {"waves": {}, "temps": {}}
         if len(WEEKEND_CACHE) > 5000:
             WEEKEND_CACHE.clear()
     return WEEKEND_CACHE[key]
+
+
+async def weekend_waves(client: httpx.AsyncClient, lat: float, lon: float) -> dict:
+    return (await week_forecast(client, lat, lon))["waves"]
+
+
+@api.get("/beach-pages/{slug}/swim")
+async def beach_swim(slug: str):
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "lat": 1, "lon": 1})
+    if not b:
+        raise HTTPException(404, "Beach not found")
+    async with httpx.AsyncClient(timeout=10) as client:
+        now_c, week = await asyncio.gather(cached_conditions(client, b["lat"], b["lon"]), week_forecast(client, b["lat"], b["lon"]))
+    today = datetime.now(timezone.utc)
+    current = None
+    if now_c and now_c.get("wave_height") is not None and now_c.get("water_temp") is not None:
+        current = swim_score(now_c["water_temp"], now_c["wave_height"], daylight_hours(b["lat"], today))
+    days = []
+    for iso in sorted(set(week["waves"]) & set(week["temps"])):
+        light = daylight_hours(b["lat"], datetime.fromisoformat(iso))
+        days.append({"date": iso, "label": datetime.fromisoformat(iso).strftime("%a"), **swim_score(week["temps"][iso], week["waves"][iso], light)})
+    return {"current": current, "days": days}
 
 
 @api.get("/weekend")

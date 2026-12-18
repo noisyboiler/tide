@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Loader2, MapPin, Minus, Plus, Shuffle, TreePalm, X } from "lucide-react";
 import { api } from "../lib/api";
 import { kmBetween } from "../lib/geo";
+import { scoreColour, SwimScore } from "../components/SwimScore";
 import { Lightbox } from "../components/Lightbox";
 import { tidyTitle } from "../components/PhotoInfoCard";
 import { Bg, loadBackgrounds } from "../components/RotatingBackground";
@@ -18,12 +19,20 @@ interface BeachPin { slug: string; name: string; lat: number; lon: number }
 const TEMP_SCALE: [number, string, string][] = [[10, "#3B6FD8", "under 10°"], [15, "#22B8CF", "10–15°"], [20, "#34D399", "15–20°"], [25, "#FBBF24", "20–25°"], [Infinity, "#FF6B6B", "25° +"]];
 const tempColour = (t?: number) => (t === undefined ? "#577390" : TEMP_SCALE.find(([max]) => t < max)![1]);
 
-function TempLegend() {
+const SCORE_SCALE: [string, string][] = [["#FF6B6B", "under 25"], ["#FB923C", "25–49"], ["#FBBF24", "50–74"], ["#34D399", "75 +"]];
+
+function TempLegend({ colourBy, setColourBy }: { colourBy: "temp" | "score"; setColourBy: (v: "temp" | "score") => void }) {
+  const scaleItems: [string, string][] = colourBy === "temp" ? TEMP_SCALE.map(([, c, l]) => [c, l]) : SCORE_SCALE;
   return (
     <div data-testid="map-temp-legend" className="fixed bottom-4 left-4 z-20 rounded-xl border border-[#1E3A57] bg-[#0B1724]/90 px-3 py-2 backdrop-blur-md">
-      <p className="font-mono text-[9px] uppercase tracking-[0.2em] text-[#8BA2B9]">sea temperature now</p>
+      <div role="radiogroup" aria-label="Colour pins by" data-testid="map-colour-toggle" className="flex gap-1 font-mono text-[9px] uppercase tracking-[0.2em]">
+        {([["temp", "sea temperature"], ["score", "swim score"]] as const).map(([v, label]) => (
+          <button key={v} role="radio" aria-checked={colourBy === v} data-testid={`map-colour-${v}`} onClick={() => setColourBy(v)}
+            className={`rounded-full px-2 py-1 transition-colors ${colourBy === v ? "bg-[#38BDF8] text-[#070F18]" : "text-[#8BA2B9] hover:text-[#F0F9FF]"}`}>{label}</button>
+        ))}
+      </div>
       <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
-        {TEMP_SCALE.map(([, c, label]) => (
+        {scaleItems.map(([c, label]) => (
           <span key={label} className="flex items-center gap-1 font-mono text-[10px] text-[#C9DCEC]"><span className="h-2.5 w-2.5 rounded-full" style={{ background: c }} />{label}</span>
         ))}
         <span className="flex items-center gap-1 font-mono text-[10px] text-[#8BA2B9]"><span className="h-2.5 w-2.5 rounded-full bg-[#577390]" />no reading</span>
@@ -88,10 +97,13 @@ export default function ExploreMap() {
 
   const [beaches, setBeaches] = useState<BeachPin[]>([]);
   const [temps, setTemps] = useState<Record<string, number>>({});
+  const [scores, setScores] = useState<Record<string, SwimScore>>({});
+  const [colourBy, setColourBy] = useState<"temp" | "score">("temp");
   useEffect(() => {
     loadBackgrounds().then(setList);
     api<{ items: BeachPin[] }>("/beach-pages").then((r) => setBeaches(r.items)).catch(() => {});
     api<{ temps: Record<string, number> }>("/beach-temps").then((r) => setTemps(r.temps)).catch(() => {});
+    api<{ scores: Record<string, SwimScore> }>("/swim-scores").then((r) => setScores(r.scores)).catch(() => {});
   }, []);
   const placed = useMemo(
     () => list.flatMap((b, i) => (typeof b.lat === "number" && typeof b.lon === "number" ? [{ ...b, lat: b.lat, lon: b.lon, i }] : [])),
@@ -135,19 +147,19 @@ export default function ExploreMap() {
               </button>
             );
           })}
-          {show !== "photos" && beaches.map((b) => { const t = temps[b.slug]; const c = tempColour(t); return (
-            <Link key={b.slug} to={`/beach/${b.slug}`} data-testid={`map-beach-pin-${b.slug}`} data-temp={t ?? ""} aria-label={`${b.name} beach page${t !== undefined ? `, sea ${t}°C` : ""}`} title={`${b.name}${t !== undefined ? ` · sea ${t}°C` : ""}`}
+          {show !== "photos" && beaches.map((b) => { const t = temps[b.slug]; const sc = scores[b.slug]?.score; const c = colourBy === "temp" ? tempColour(t) : sc === undefined ? "#577390" : scoreColour(sc); return (
+            <Link key={b.slug} to={`/beach/${b.slug}`} data-testid={`map-beach-pin-${b.slug}`} data-temp={t ?? ""} data-score={sc ?? ""} aria-label={`${b.name} beach page${t !== undefined ? `, sea ${t}°C` : ""}${sc !== undefined ? `, swim score ${sc}` : ""}`} title={`${b.name}${t !== undefined ? ` · sea ${t}°C` : ""}${sc !== undefined ? ` · swim score ${sc}` : ""}`}
               className="group absolute z-10 -translate-x-1/2 -translate-y-full"
               style={{ left: `${((b.lon + 180) / 360) * 100}%`, top: `${((90 - b.lat) / 180) * 100}%` }}>
               <span className="flex h-5 w-5 items-center justify-center rounded-full rounded-bl-none border border-white/80 transition-transform -rotate-45 group-hover:scale-125" style={{ background: c, boxShadow: `0 0 10px ${c}99` }}>
                 <TreePalm size={10} className="rotate-45 text-white" />
               </span>
-              <span className="pointer-events-none absolute bottom-full left-1/2 mb-1 -translate-x-1/2 whitespace-nowrap rounded-md bg-[#0B1724]/95 px-2 py-0.5 text-[10px] opacity-0 transition-opacity group-hover:opacity-100">{b.name}{t !== undefined && <span className="ml-1.5 font-mono" style={{ color: c }}>{Math.round(t)}°C</span>}</span>
+              <span className="pointer-events-none absolute bottom-full left-1/2 mb-1 -translate-x-1/2 whitespace-nowrap rounded-md bg-[#0B1724]/95 px-2 py-0.5 text-[10px] opacity-0 transition-opacity group-hover:opacity-100">{b.name}{colourBy === "temp" ? t !== undefined && <span className="ml-1.5 font-mono" style={{ color: c }}>{Math.round(t)}°C</span> : sc !== undefined && <span className="ml-1.5 font-mono" style={{ color: c }}>score {sc}</span>}</span>
             </Link>
           ); })}
         </div>
       </div>
-      {show !== "photos" && beaches.length > 0 && <TempLegend />}
+      {show !== "photos" && beaches.length > 0 && <TempLegend colourBy={colourBy} setColourBy={setColourBy} />}
       {active && <PhotoPanel p={active} onClose={() => setActive(null)} onFull={(c) => {
         const list = placed.filter((x) => x.i === active.i || kmBetween(c, [x.lat, x.lon]) <= BEACH_KM);
         setFull({ list, start: list.findIndex((x) => x.i === active.i) });

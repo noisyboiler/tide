@@ -4,10 +4,11 @@ import { Flame, Sparkles, Thermometer, TreePalm } from "lucide-react";
 import { api } from "../lib/api";
 import { usePageMeta } from "../lib/seo";
 import { Logo } from "../components/Logo";
+import { ScoreRing, SwimScore } from "../components/SwimScore";
 import { countryOf as country, countrySlug, regionOf } from "./CountryBeaches";
 
 interface Item { slug: string; name: string; area: string; views?: number }
-interface Score { score: number; water_temp: number; wave_height: number; daylight: number }
+type Score = SwimScore;
 
 function topScored(items: Item[], scores: Record<string, Score>) {
   const perRegion: Record<string, number> = {};
@@ -18,8 +19,6 @@ function topScored(items: Item[], scores: Record<string, Score>) {
   }).slice(0, 6);
 }
 
-const scoreColour = (n: number) => (n >= 75 ? "#34D399" : n >= 50 ? "#FBBF24" : n >= 25 ? "#FB923C" : "#FF6B6B");
-
 function SwimScores({ items, scores }: { items: Item[]; scores: Record<string, Score> }) {
   const top = topScored(items, scores);
   if (!top.length) return null;
@@ -27,13 +26,11 @@ function SwimScores({ items, scores }: { items: Item[]; scores: Record<string, S
     <section data-testid="swim-scores" className="mt-10">
       <h2 className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.25em] text-[#34D399]"><Sparkles size={13} /> perfect swim score</h2>
       <ol className="mt-3 grid gap-3 sm:grid-cols-2">
-        {top.map((b, i) => { const s = scores[b.slug]; const c = scoreColour(s.score); return (
+        {top.map((b, i) => { const s = scores[b.slug]; return (
           <li key={b.slug}>
             <Link to={`/beach/${b.slug}`} data-testid={`swim-score-${b.slug}`} style={{ animationDelay: `${i * 60}ms` }}
               className="tide-rise group flex items-center gap-4 rounded-2xl border border-[#1E3A57] bg-[#0B1724]/80 p-4 transition-colors hover:border-[#34D399]">
-              <span className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-full" style={{ background: `conic-gradient(${c} ${s.score * 3.6}deg, #102235 0deg)` }}>
-                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#0B1724] font-display text-lg font-bold" style={{ color: c }}>{s.score}</span>
-              </span>
+              <ScoreRing score={s.score} />
               <span className="min-w-0">
                 <span className="block truncate font-display font-semibold group-hover:text-[#A7F3D0]">{b.name}</span>
                 <span className="block truncate text-[11px] text-[#8BA2B9]">{b.area}</span>

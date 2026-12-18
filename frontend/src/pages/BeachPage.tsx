@@ -13,6 +13,7 @@ import { BeachWaves } from "../components/BeachWaves";
 import { TideLoader } from "../components/TideLoader";
 import { Lightbox } from "../components/Lightbox";
 import { NearbyBeaches } from "../components/NearbyBeaches";
+import { BeachSwimScore } from "../components/SwimScore";
 import { countryOf, countrySlug, regionOf } from "./CountryBeaches";
 import { ShareBeachButton } from "../components/ShareBeachButton";
 import { track } from "../lib/track";
@@ -74,6 +75,7 @@ function Conditions({ b }: { b: BeachData }) {
     <section data-testid="beach-page-conditions" className="rounded-3xl border border-[#1E3A57] bg-[#0B1724]/80 p-5 backdrop-blur-xl">
       <h2 className="font-display text-lg font-semibold">swimming</h2>
       <BestSwimTime lat={b.lat} lon={b.lon} testId="beach-page-best-swim" className="mt-3 !text-xs text-[#C9DCEC]" />
+      <BeachSwimScore slug={b.slug} />
       <div className="mt-4 grid grid-cols-2 gap-2 text-sm">
         <p className="rounded-2xl bg-[#070F18]/70 p-3"><Droplets size={14} className="mb-1 text-[#38BDF8]" />{c?.water_temp != null ? `${c.water_temp.toFixed(1)}°C` : "–"}<span className="block text-[11px] text-[#8BA2B9]">sea temperature</span></p>
         <p className="rounded-2xl bg-[#070F18]/70 p-3"><Waves size={14} className="mb-1 text-[#38BDF8]" />{c?.wave_height != null ? `${c.wave_height.toFixed(1)} m` : "–"}<span className="block text-[11px] text-[#8BA2B9]">wave height{c?.wave_period != null ? ` · ${Math.round(c.wave_period)}s` : ""}</span></p>
