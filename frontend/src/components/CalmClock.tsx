@@ -20,7 +20,7 @@ export function CalmClock({ calm, scene }: { calm: boolean; scene: Bg }) {
   useEffect(() => {
     if (!calm) return;
     setNow(new Date());
-    const t = setInterval(() => setNow(new Date()), 15000);
+    const t = setInterval(() => setNow(new Date()), 60000);
     return () => clearInterval(t);
   }, [calm]);
   useEffect(() => {
@@ -31,8 +31,7 @@ export function CalmClock({ calm, scene }: { calm: boolean; scene: Bg }) {
   return (
     <div data-testid="calm-clock" aria-hidden={!calm}
       className={`pointer-events-none absolute bottom-10 left-10 z-10 text-white transition-opacity duration-1000 [text-shadow:0_2px_16px_rgba(0,0,0,0.6)] ${calm ? "opacity-90 delay-700" : "opacity-0"}`}>
-      <p data-testid="calm-clock-time" className="font-display text-6xl font-light tracking-tight">{now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p>
-      <p className="mt-1 font-mono text-[11px] lowercase tracking-wider text-white/75">{now.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}</p>
+      <p data-testid="calm-clock-date" className="font-mono text-[11px] lowercase tracking-wider text-white/75">{now.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}</p>
       {tides && tides.events.length > 0 && (
         <div data-testid="calm-tides" className="mt-4 font-mono text-[11px] text-white/95 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]">
           <p className="mb-1 text-white/80">tides at {tidyTitle(scene.title) || "this coast"} · {tides.timezone}</p>

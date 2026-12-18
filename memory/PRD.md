@@ -73,6 +73,6 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - LeftLinks (waves/shells/ripples/my harbor) above LeftFeeder in fixed left column (lg+); new private pages /shells and /ripples via GET /api/me/collected?kind=shells|ripples
 - Calm mode: moon button in scene controls sets data-calm on app shell; .calm-hide elements fade out; mousemove/keydown/touch/wheel (after 700ms) restores
 - Auto calm after 60s idle; calm slideshow every 30s through favourites (else random catalog), not saved, crossfade; sea sounds via Web Audio synthesized brown-noise swells (lib/seaSounds.ts), toggle in controls (localStorage tide:sea-sounds, default on)
-- Calm clock: CalmClock.tsx shows time/date + today's high/low tides for the scene location while calm; GET /api/tides?lat&lon (Open-Meteo marine sea_level_height_msl, in-memory cache per day)
+- Calm clock: CalmClock.tsx shows date (time removed per user) + today's high/low tides for the scene location while calm; GET /api/tides?lat&lon (Open-Meteo marine sea_level_height_msl, in-memory cache per day)
 - eigengrau.life subtle link: landing footer + bottom of MiniRail
 - QA accounts removed (remove_qa_accounts on startup)
