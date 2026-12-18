@@ -27,7 +27,7 @@ def clean(html: str) -> str:
 async def photos_near(client: httpx.AsyncClient, lat: float, lon: float) -> list[dict]:
     r = await client.get(API, params={"action": "query", "format": "json", "generator": "geosearch", "ggscoord": f"{lat}|{lon}",
                                       "ggsradius": RADIUS, "ggslimit": 40, "ggsnamespace": 6, "prop": "imageinfo|coordinates",
-                                      "iiprop": "url|extmetadata|mime|size", "iiurlwidth": 1920})
+                                      "iiprop": "url|extmetadata|mime|size", "iiurlwidth": 1920, "colimit": "max"})
     r.raise_for_status()
     out = []
     for p in (r.json().get("query") or {}).get("pages", {}).values():

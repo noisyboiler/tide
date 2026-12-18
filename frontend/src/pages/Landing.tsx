@@ -5,6 +5,7 @@ import { Logo } from "../components/Logo";
 import { useAuth } from "../lib/auth";
 import { Dismissible, ShowHiddenLink } from "../components/Dismissible";
 import { BeachSearch } from "../components/BeachSearch";
+import { BeachOfTheDay } from "../components/BeachOfTheDay";
 import { useFocusPlace } from "../lib/focusPlace";
 import { nearestPhoto } from "../lib/geo";
 import { loadBackgrounds, NextViewButton, RotatingBackground, useBackgrounds } from "../components/RotatingBackground";
@@ -48,6 +49,7 @@ export default function Landing() {
               </Link>
             </div>
           </div>
+          <BeachOfTheDay className="mt-10" />
         </div>
       </div>
       <NextViewButton onNext={next} bg={current} total={total} />

@@ -35,6 +35,7 @@ load_dotenv(ROOT_DIR / '.env')
 
 from storage import APP_NAME, get_object, put_object  # noqa: E402
 from emailer import send_email  # noqa: E402
+from beach_photos import commons_photos_near  # noqa: E402
 
 client = AsyncIOMotorClient(os.environ['MONGO_URL'])
 db = client[os.environ['DB_NAME']]
@@ -1281,10 +1282,46 @@ async def remember_beaches(rows: list[dict]) -> list[dict]:
             doc = {"slug": slug, "name": row["name"], "area": row.get("area", ""), "lat": lat, "lon": lon, "created_at": now_iso()}
             try:
                 await db.beaches.insert_one(doc.copy())
+                spawn(fetch_photos_for(doc["slug"]))
             except DuplicateKeyError:
                 doc = await db.beaches.find_one({"lat": lat, "lon": lon}, {"_id": 0, "slug": 1}) or doc
         out.append({**row, "slug": doc["slug"]})
     return out
+
+
+PHOTO_LOCK = asyncio.Lock()
+BG_TASKS: set = set()
+
+
+def spawn(coro) -> None:
+    task = asyncio.create_task(coro)
+    BG_TASKS.add(task)
+    task.add_done_callback(BG_TASKS.discard)
+
+
+async def fetch_photos_for(slug: str) -> None:
+    async with PHOTO_LOCK:
+        b = await db.beaches.find_one({"slug": slug, "photos_fetched": {"$ne": True}}, {"_id": 0})
+        if not b:
+            return
+        known = {x["page"] for x in BACKGROUNDS}
+        try:
+            async with httpx.AsyncClient(timeout=20) as client:
+                found = await commons_photos_near(client, b["lat"], b["lon"], b["name"])
+        except (httpx.HTTPError, ValueError) as exc:
+            logger.info("beach photos %s: %s", slug, exc)
+            return
+        fresh = [f for f in found if f["page"] not in known]
+        if fresh:
+            await db.beach_photos.update_one({"slug": slug}, {"$set": {"slug": slug, "photos": fresh, "updated_at": now_iso()}}, upsert=True)
+        await db.beaches.update_one({"slug": slug}, {"$set": {"photos_fetched": True, "photo_count": len(fresh)}})
+        await asyncio.sleep(0.5)
+
+
+async def backfill_beach_photos() -> None:
+    await asyncio.sleep(20)
+    async for b in db.beaches.find({"photos_fetched": {"$ne": True}}, {"_id": 0, "slug": 1}):
+        await fetch_photos_for(b["slug"])
 
 
 FAMOUS_BEACHES = [("Fistral Beach, Newquay", "fistral"), ("Porthcurno Beach", "porth"), ("Porthmeor Beach", "porthmeor"),
@@ -1369,8 +1406,42 @@ async def beach_page(slug: str):
     owners = {u["user_id"]: u async for u in db.users.find({"user_id": {"$in": [p["owner_id"] for p in ups]}}, {"_id": 0, "user_id": 1, "name": 1, "handle": 1})}
     async with httpx.AsyncClient(timeout=8) as client:
         conditions = await sea_conditions(client, round(b["lat"], 3), round(b["lon"], 3))
+    stored = (await db.beach_photos.find_one({"slug": slug}, {"_id": 0, "photos": 1}) or {}).get("photos", [])
+    seen = {p["url"] for p in picked}
+    own = [{**{k: p[k] for k in SCENE_KEYS if p.get(k) is not None}, "km": round(km_between(here, (p["lat"], p["lon"])), 1)} for p in stored if p["url"] not in seen]
+    photos = sorted(own + picked, key=lambda p: p["km"])[:12]
     return {**{k: b[k] for k in ("slug", "name", "area", "lat", "lon")}, "conditions": conditions,
-            "photos": [coastal_out(p, owners.get(p["owner_id"])) for p in ups] + picked}
+            "photos": [coastal_out(p, owners.get(p["owner_id"])) for p in ups] + photos}
+
+
+async def beach_cover(b: dict) -> Optional[dict]:
+    stored = (await db.beach_photos.find_one({"slug": b["slug"]}, {"_id": 0, "photos": 1}) or {}).get("photos", [])
+    here = (b["lat"], b["lon"])
+    near = [x for x in LOCATED if km_between(here, (x["lat"], x["lon"])) <= 5] + stored
+    return min(near, key=lambda x: km_between(here, (x["lat"], x["lon"])), default=None)
+
+
+DAY_CACHE: dict = {}
+
+
+@api.get("/beach-of-the-day")
+async def beach_of_the_day(day: str = Query(pattern=r"^\d{4}-\d{2}-\d{2}$")):
+    if day in DAY_CACHE:
+        return DAY_CACHE[day]
+    docs = await db.beaches.find({}, {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1}).sort("slug", 1).to_list(2000)
+    if not docs:
+        return {"beach": None}
+    start = int(hashlib.sha256(day.encode()).hexdigest(), 16) % len(docs)
+    for i in range(len(docs)):
+        b = docs[(start + i) % len(docs)]
+        cover = await beach_cover(b)
+        if cover:
+            result = {"beach": {**b, "photo": {k: cover[k] for k in ("url", "title", "artist", "license") if cover.get(k)}}}
+            if len(DAY_CACHE) > 400:
+                DAY_CACHE.clear()
+            DAY_CACHE[day] = result
+            return result
+    return {"beach": None}
 
 
 @api.get("/sitemap-beaches.xml")
@@ -1630,6 +1701,7 @@ async def startup():
     except Exception as exc:
         logger.error("seed failed: %s", exc)
     app.state.beach_task = asyncio.create_task(seed_famous_beaches())
+    spawn(backfill_beach_photos())
     try:
         await remove_qa_accounts()
     except Exception as exc:

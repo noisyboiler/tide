@@ -115,3 +115,5 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Coast map beach pins (coral, from /api/beach-pages lat/lon) linking to /beach/{slug}
 - Lightbox slideshow sea sounds (lib/seaSounds startSea/stopSea) with mute button + 'm' key, remembered in localStorage tide:slideshow-muted
 - tidyTitle strips '- panoramio ...' and short '(n)' suffixes
+- Photos for every beach: backend/beach_photos.py commons_photos_near (Wikimedia Commons geosearch 2.5km, CC/PD landscape JPEG >=1400px, colimit=max, SKIP/BLOCKED words, title must mention beach name or a coastal word). New beaches (remember_beaches insert) spawn fetch_photos_for(slug) -> db.beach_photos {slug, photos}; beaches.photos_fetched/photo_count flags; startup backfill_beach_photos for beaches without the flag. Beach page merges stored photos (up to 12, sorted by km).
+- Beach of the day: GET /api/beach-of-the-day?day=YYYY-MM-DD (deterministic sha256(day) pick of a beach that has a photo within 5km or stored photos; cached per day); BeachOfTheDay.tsx card on landing (photo, name link, tide curve, best swim)
