@@ -1,6 +1,6 @@
 import { Anchor, Repeat2, Shell, Waves } from "lucide-react";
 import { Logo } from "../components/Logo";
-import { signInWithGoogle } from "../lib/auth";
+import { signInWithGoogle, useAuth } from "../lib/auth";
 
 const HERO = "https://images.unsplash.com/photo-1508624217470-5ef0f947d8be?auto=format&fit=crop&w=2000&q=80";
 
@@ -23,6 +23,7 @@ function GoogleIcon() {
 }
 
 export default function Landing() {
+  const { user } = useAuth();
   return (
     <div className="relative min-h-screen overflow-hidden bg-[#070F18] text-[#F0F9FF]" data-testid="landing-page">
       <img src={HERO} alt="" className="absolute inset-0 h-full w-full object-cover opacity-45 tide-drift" />
@@ -31,10 +32,10 @@ export default function Landing() {
       <div className="relative z-10 mx-auto flex min-h-screen max-w-6xl flex-col px-6 py-8 sm:px-10">
         <Logo />
         <div className="flex flex-1 flex-col justify-center py-16">
-          <p className="tide-rise mb-5 font-mono text-xs uppercase tracking-[0.3em] text-[#38BDF8]">A social sea for everyone</p>
+          <p className="tide-rise mb-5 font-mono text-xs uppercase tracking-[0.3em] text-[#38BDF8]">the social sea for everyone</p>
           <h1 className="tide-rise max-w-3xl font-display text-5xl font-bold leading-[1.02] tracking-tight sm:text-6xl lg:text-7xl" style={{ animationDelay: "80ms" }}>
-            The sea is talking.<br />
-            <span className="text-[#FF6B6B]">Join the tide.</span>
+            The sea is talking.
+            {!user && (<><br /><span className="text-[#FF6B6B]" data-testid="join-the-tide">join the tide.</span></>)}
           </h1>
           <p className="tide-rise mt-6 max-w-lg text-base text-[#C9DCEC] sm:text-lg" style={{ animationDelay: "160ms" }}>
             Short posts, quick replies and a feed of the people you follow, made for sailors, surfers, divers and anyone who loves the coast.

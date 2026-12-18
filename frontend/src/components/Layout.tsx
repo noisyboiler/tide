@@ -1,7 +1,9 @@
-import { ReactNode, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { ReactNode, useEffect, useState } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import * as Dialog from "@radix-ui/react-dialog";
-import { Anchor, Compass, LogOut, PenLine, User as UserIcon, Waves, X } from "lucide-react";
+import { toast } from "sonner";
+import { Anchor, Compass, Instagram, LogOut, PenLine, User as UserIcon, Waves, X } from "lucide-react";
+import { InstagramDialog } from "./InstagramDialog";
 import { useAuth } from "../lib/auth";
 import { Wave } from "../lib/api";
 import { Logo } from "./Logo";
@@ -47,7 +49,7 @@ function ComposeDialog({ open, setOpen }: { open: boolean; setOpen: (v: boolean)
   );
 }
 
-function LeftNav({ onCompose }: { onCompose: () => void }) {
+function LeftNav({ onCompose, onInstagram }: { onCompose: () => void; onInstagram: () => void }) {
   const { user, logout } = useAuth();
   const nav = useNav();
   return (
@@ -60,6 +62,10 @@ function LeftNav({ onCompose }: { onCompose: () => void }) {
             <span className="hidden xl:inline">{label}</span>
           </Link>
         ))}
+        <button data-testid="nav-instagram-btn" onClick={onInstagram} className="group flex items-center gap-4 rounded-full px-3 py-3 text-lg text-[#C9DCEC] transition-colors hover:bg-[#102235]">
+          <Instagram size={24} strokeWidth={1.8} className="transition-transform group-hover:-translate-y-0.5" />
+          <span className="hidden xl:inline">Instagram</span>
+        </button>
         <button data-testid="nav-cast-wave-btn" onClick={onCompose} className="tide-btn mt-4 flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#FF6B6B] to-[#FF8E72] p-3 font-bold text-white hover:shadow-[0_0_24px_rgba(255,107,107,0.45)] xl:px-4">
           <PenLine size={20} /><span className="hidden xl:inline">Cast Wave</span>
         </button>
@@ -81,7 +87,7 @@ function LeftNav({ onCompose }: { onCompose: () => void }) {
   );
 }
 
-function MobileChrome({ onCompose }: { onCompose: () => void }) {
+function MobileChrome({ onCompose, onInstagram }: { onCompose: () => void; onInstagram: () => void }) {
   const { user, logout } = useAuth();
   const nav = useNav();
   return (
@@ -89,7 +95,10 @@ function MobileChrome({ onCompose }: { onCompose: () => void }) {
       <div className="sticky top-0 z-40 flex items-center justify-between border-b border-[#1E3A57]/80 bg-[#0B1724]/90 px-4 py-3 backdrop-blur-lg sm:hidden">
         {user && <Link to={`/u/${user.handle}`}><Avatar user={user} className="w-8 h-8" /></Link>}
         <Logo size={26} />
-        <button data-testid="mobile-logout-btn" onClick={logout} aria-label="Sign out" className="p-1 text-[#8BA2B9]"><LogOut size={18} /></button>
+        <div className="flex items-center gap-1">
+          <button data-testid="mobile-instagram-btn" onClick={onInstagram} aria-label="My Instagram" className="p-1 text-[#8BA2B9]"><Instagram size={19} /></button>
+          <button data-testid="mobile-logout-btn" onClick={logout} aria-label="Sign out" className="p-1 text-[#8BA2B9]"><LogOut size={18} /></button>
+        </div>
       </div>
       <nav className="fixed bottom-0 left-0 right-0 z-50 flex items-center justify-around border-t border-[#1E3A57] bg-[#070F18]/95 px-3 py-2.5 backdrop-blur-xl sm:hidden">
         {nav.map(({ to, icon: Icon, id, active, label }) => (
@@ -105,17 +114,31 @@ function MobileChrome({ onCompose }: { onCompose: () => void }) {
 
 export default function Layout({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const [igOpen, setIgOpen] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const igResult = params.get("instagram");
+
+  useEffect(() => {
+    if (!igResult) return;
+    if (igResult === "connected") toast.success("Instagram connected");
+    else toast.error(igResult === "denied" ? "Instagram connection was cancelled" : "Couldn't connect Instagram. Please try again.");
+    setIgOpen(true);
+    params.delete("instagram");
+    setParams(params, { replace: true });
+  }, [igResult, params, setParams]);
+
   return (
     <div className="flex min-h-screen justify-center bg-[#070F18] text-[#F0F9FF]">
       <div className="flex min-h-screen w-full max-w-[1280px]">
-        <LeftNav onCompose={() => setOpen(true)} />
+        <LeftNav onCompose={() => setOpen(true)} onInstagram={() => setIgOpen(true)} />
         <main className="min-h-screen min-w-0 max-w-[620px] flex-1 border-r border-[#1E3A57]/60 pb-24 sm:pb-8">
-          <MobileChrome onCompose={() => setOpen(true)} />
+          <MobileChrome onCompose={() => setOpen(true)} onInstagram={() => setIgOpen(true)} />
           {children}
         </main>
         <RightSidebar />
       </div>
       <ComposeDialog open={open} setOpen={setOpen} />
+      <InstagramDialog open={igOpen} setOpen={setIgOpen} />
     </div>
   );
 }

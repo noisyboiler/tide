@@ -21,6 +21,8 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Sink (soft delete) own waves
 - Sample accounts and Waves (labelled "Sample account") seeded on startup
 - Fixes after first test run: CORS credentials, sign-out at all widths, sunk new waves hidden, follow state in search
+- Instagram window (Dec 18 2026): each signed-in user connects their own Instagram Business/Creator account (Instagram API with Instagram Login, owner's Meta app keys INSTAGRAM_APP_ID / INSTAGRAM_APP_SECRET), sees a grid of their own posts, can load more and disconnect. Tokens stored encrypted per user (`instagram_accounts`), one-time state (`instagram_states`). Code: backend/instagram.py, frontend/src/components/InstagramDialog.tsx
+- Landing copy: "the social sea for everyone", lowercase "join the tide." (landing shows only when signed out)
 
 ## Backlog
 - P1: Notifications, bookmarks, trending hashtags, quote-ripples, edit handle

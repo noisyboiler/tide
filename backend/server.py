@@ -58,6 +58,11 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("followee_id", ASCENDING)], name="followee"),
     ],
     "files": [IndexModel([("storage_path", ASCENDING)], name="path", unique=True)],
+    "instagram_states": [
+        IndexModel([("state_hash", ASCENDING)], name="state", unique=True),
+        IndexModel([("expires_at", ASCENDING)], name="ttl", expireAfterSeconds=0),
+    ],
+    "instagram_accounts": [IndexModel([("user_id", ASCENDING)], name="user_id", unique=True)],
 }
 
 
@@ -575,6 +580,9 @@ async def seed_samples() -> None:
             "echo_count": 0, "is_deleted": False, "is_sample": True}}, upsert=True)
 
 
+from instagram import build_router as instagram_router  # noqa: E402
+
+api.include_router(instagram_router(db, member))
 app.include_router(api)
 
 origins = os.environ.get('CORS_ORIGINS', '*').split(',')
