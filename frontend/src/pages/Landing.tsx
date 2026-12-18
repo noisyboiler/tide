@@ -7,7 +7,9 @@ import { api } from "../lib/api";
 import { signInWithFacebook, signInWithGoogle, useAuth } from "../lib/auth";
 import { Dismissible, ShowHiddenLink } from "../components/Dismissible";
 import { BeachSearch } from "../components/BeachSearch";
-import { NextViewButton, RotatingBackground, useBackgrounds } from "../components/RotatingBackground";
+import { useFocusPlace } from "../lib/focusPlace";
+import { nearestPhoto } from "../lib/geo";
+import { loadBackgrounds, NextViewButton, RotatingBackground, useBackgrounds } from "../components/RotatingBackground";
 
 const FEATURES = [
   { icon: Waves, title: "waves", text: "say it in 280 characters, add a photo from the deck" },
@@ -45,7 +47,15 @@ function FacebookIcon() {
 
 export default function Landing() {
   const { user } = useAuth();
-  const { current, next, total } = useBackgrounds();
+  const focus = useFocusPlace();
+  const { current, next, goTo, total } = useBackgrounds(!!focus);
+  useEffect(() => {
+    if (!focus) return;
+    loadBackgrounds().then((list) => {
+      const near = nearestPhoto(list, focus.lat, focus.lon);
+      if (near) goTo(near.url);
+    });
+  }, [focus, goTo]);
   const [fbReady, setFbReady] = useState(false);
 
   useEffect(() => {

@@ -13,6 +13,8 @@ import { NearestBeachButton } from "./NearestBeachButton";
 import { TideSearch } from "./TideSearch";
 import { FocusMap } from "./FocusMap";
 import { BeachSearch } from "./BeachSearch";
+import { useFocusPlace } from "../lib/focusPlace";
+import { nearestPhoto } from "../lib/geo";
 import { Dismissible } from "./Dismissible";
 import { FavouritesStrip, SceneGreeting, ShareSceneButton } from "./SceneExtras";
 
@@ -143,6 +145,7 @@ export function SceneryBackdrop({ calm, onCalm }: { calm: boolean; onCalm: () =>
   const [under, setUnder] = useState("");
   const [busy, setBusy] = useState(false);
   const own = user?.banner || "";
+  const focus = useFocusPlace();
   const { sotd, dismiss } = useSceneOfTheDay(own, !!user);
 
   useEffect(() => {
@@ -169,7 +172,8 @@ export function SceneryBackdrop({ calm, onCalm }: { calm: boolean; onCalm: () =>
   const ownScene: Bg | null = own
     ? list.find((b) => b.url === own) || { url: own, title: "", artist: user?.banner_credit?.artist || "", license: user?.banner_credit?.license || "", page: user?.banner_credit?.page || "" }
     : fallback;
-  const base = sotd || ownScene;
+  const focusBg = focus ? nearestPhoto(list, focus.lat, focus.lon) : null;
+  const base = focusBg || sotd || ownScene;
   const favs = user?.fav_scenes || [];
   const { slide, sound, toggleSound } = useCalmExtras(calm, favs.length ? favs : list.map((b) => b.url), base?.url || "");
   const scene = slide ? list.find((b) => b.url === slide) || { ...(base as Bg), url: slide, title: "" } : base;

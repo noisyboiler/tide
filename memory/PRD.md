@@ -91,3 +91,5 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Centre beach search (BeachSearch.tsx) on landing (top centre) + signed-in scenery; GET /api/beaches?q[&lat&lon] via find_beaches(): Photon first, Nominatim fallback (1 req/s lock, UA); nearest-beach uses same fallback. Selecting sets focus place (lib/focusPlace.ts) -> FocusMap swaps map pin + tide curve to that beach, x to clear
 - Upstream errors now 503 (Cloudflare masks 502 with HTML)
 - Landing feature grid lg:mr-[360px] to clear bottom-right controls
+- Beach photos: choosing a beach sets background to nearest catalog photo within 25km (landing goTo + rotation held while focused; signed-in temporary override, cover unchanged) via lib/geo.ts nearestPhoto
+- Best swim time: GET /api/swim-time (Open-Meteo hourly wave_height + cached tides; daylight hours, lowest waves + small low-tide penalty; tomorrow if none left) shown in FocusMap card + nearest beach card (BestSwimTime.tsx)

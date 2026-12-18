@@ -42,7 +42,7 @@ export function loadBackgrounds(): Promise<Bg[]> {
 
 export const thumbOf = (url: string) => url.replace("/1920px-", "/330px-");
 
-export function useBackgrounds() {
+export function useBackgrounds(hold = false) {
   const [list, setList] = useState<Bg[]>([]);
   const [index, setIndex] = useState(() => Number(localStorage.getItem(KEY) ?? -1));
   const [paused, setPaused] = useState(false);
@@ -81,10 +81,10 @@ export function useBackgrounds() {
 
   // Restart the 20s timer after every change so manual taps get a full view too.
   useEffect(() => {
-    if (paused || !list.length) return;
+    if (paused || hold || !list.length) return;
     const t = setTimeout(next, ROTATE_MS);
     return () => clearTimeout(t);
-  }, [paused, list.length, index, next]);
+  }, [paused, hold, list.length, index, next]);
 
   return { current, next, goTo, shuffle, paused, togglePause, position: index + 1, total: list.length };
 }

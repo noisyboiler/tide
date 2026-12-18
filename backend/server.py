@@ -1097,6 +1097,56 @@ async def fetch_week_tides(lat: float, lon: float) -> dict:
     return {"timezone": d.get("timezone_abbreviation") or d.get("timezone") or "", "utc_offset_seconds": d.get("utc_offset_seconds") or 0, "days": days}
 
 
+SWIM_CACHE: dict = {}
+
+
+def swim_rating(h: float) -> str:
+    return "calm" if h < 0.5 else "choppy" if h < 1.25 else "rough"
+
+
+@api.get("/swim-time")
+async def best_swim_time(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180)):
+    key = (round(lat, 2), round(lon, 2), datetime.now(timezone.utc).strftime("%Y-%m-%dT%H"))
+    if key in SWIM_CACHE:
+        return SWIM_CACHE[key]
+    try:
+        async with httpx.AsyncClient(timeout=8) as client:
+            r = await client.get("https://marine-api.open-meteo.com/v1/marine", params={
+                "latitude": key[0], "longitude": key[1], "hourly": "wave_height", "timezone": "auto", "forecast_days": 2})
+        r.raise_for_status()
+        d = r.json()
+    except (httpx.HTTPError, ValueError):
+        raise HTTPException(503, "Swim times are out of reach right now")
+    hourly = d.get("hourly") or {}
+    waves = dict(zip(hourly.get("time") or [], hourly.get("wave_height") or []))
+    local_now = (datetime.now(timezone.utc) + timedelta(seconds=d.get("utc_offset_seconds") or 0)).strftime("%Y-%m-%dT%H:00")
+    best = None
+    for day in (0, 1):
+        t = await tides(key[0], key[1], day)
+        if not t.get("date") or not t.get("sunrise") or not t.get("sunset"):
+            continue
+        levels = {f"{t['date']}T{lv['time']}": lv["height"] for lv in t["levels"]}
+        lo, hi = (min(levels.values()), max(levels.values())) if levels else (0, 1)
+        for stamp, h in waves.items():
+            if h is None or not stamp.startswith(t["date"]) or stamp < local_now:
+                continue
+            hh = stamp[11:16]
+            if not (t["sunrise"] <= hh <= t["sunset"][:2] + ":00"):
+                continue
+            tide = (levels.get(stamp, lo) - lo) / ((hi - lo) or 1)
+            score = h + 0.25 * (1 - tide)
+            if not best or score < best["score"]:
+                best = {"score": score, "day": "today" if day == 0 else "tomorrow", "time": hh, "wave_height": round(h, 2),
+                        "tide": "high" if tide > 0.66 else "mid" if tide > 0.33 else "low", "rating": swim_rating(h)}
+        if best:
+            break
+    result = {"best": {k: v for k, v in best.items() if k != "score"} if best else None}
+    if len(SWIM_CACHE) > 2000:
+        SWIM_CACHE.clear()
+    SWIM_CACHE[key] = result
+    return result
+
+
 BEACH_CACHE: dict = {}
 
 

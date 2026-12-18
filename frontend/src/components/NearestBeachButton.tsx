@@ -3,6 +3,7 @@ import * as Popover from "@radix-ui/react-popover";
 import { ExternalLink, MapPin, Thermometer, TreePalm, Waves } from "lucide-react";
 import { api } from "../lib/api";
 import { useMyLocation } from "../lib/location";
+import { BestSwimTime } from "./BestSwimTime";
 
 interface Conditions { water_temp: number | null; wave_height: number | null; wave_period: number | null }
 const swimRating = (h: number) => (h < 0.5 ? { label: "calm", tone: "bg-[#14B8A6]/20 text-[#5EEAD4]", note: "gentle water, good for a swim" }
@@ -54,6 +55,7 @@ export function NearestBeachButton({ align = "end" }: { align?: "start" | "end" 
                     </p>
                   );
                 })()}
+                <BestSwimTime lat={beach.lat} lon={beach.lon} testId="nearest-beach-best-swim" className="mt-2 text-[#C9DCEC]" />
                 {beach.conditions && (
                   <div data-testid="nearest-beach-conditions" className="mt-3 grid grid-cols-2 gap-2">
                     {beach.conditions.water_temp !== null && (
