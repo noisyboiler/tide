@@ -82,7 +82,7 @@ export default function Landing() {
             <p className="text-xs text-[#8BA2B9]">one tap to join, no passwords to remember</p>
           </div>
         </div>
-        <div className="grid gap-px overflow-hidden rounded-2xl border border-[#1E3A57]/70 bg-[#1E3A57]/50 sm:grid-cols-4">
+        <div className="grid gap-px overflow-hidden rounded-2xl border border-[#1E3A57]/70 bg-[#1E3A57]/50 sm:mr-44 sm:grid-cols-4 2xl:mr-0">
           {FEATURES.map(({ icon: Icon, title, text }, i) => (
             <div key={title} data-testid={`landing-feature-${title.replace(" ", "-")}`} title="sign in to use this"
               className="tide-rise group cursor-blue-cross flex flex-col items-start justify-start bg-[#0B1724]/85 p-5 text-left backdrop-blur-md transition-colors duration-200 hover:bg-[#102235]/90" style={{ animationDelay: `${320 + i * 70}ms` }}>

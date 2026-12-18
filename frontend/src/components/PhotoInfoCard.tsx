@@ -13,7 +13,7 @@ export function PhotoInfoCard({ bg }: { bg: Bg }) {
     <Popover.Root>
       <Popover.Trigger asChild>
         <button data-testid="landing-map-btn" aria-label="About this photo and where it was taken"
-          className="block w-36 cursor-pointer rounded-lg transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#38BDF8]">
+          className="cursor-blue-magnifier block w-36 rounded-lg transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#38BDF8]">
           <PhotoMap lat={bg.lat} lon={bg.lon} testId="landing-photo-map" />
         </button>
       </Popover.Trigger>
