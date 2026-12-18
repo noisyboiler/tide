@@ -5,6 +5,7 @@ import { formatCoords } from "./PhotoMap";
 import { PhotoInfoCard } from "./PhotoInfoCard";
 import { TideCurve } from "./TideCurve";
 import { LocationPrompt } from "./LocationPrompt";
+import { NearestSceneButton } from "./NearestSceneButton";
 
 export interface Bg {
   url: string;
@@ -60,6 +61,10 @@ export function useBackgrounds() {
   }, [list, nextIndex]);
 
   const next = useCallback(() => nextIndex >= 0 && go(nextIndex), [go, nextIndex]);
+  const goTo = useCallback((url: string) => {
+    const i = list.findIndex((b) => b.url === url);
+    if (i >= 0) go(i);
+  }, [go, list]);
   const shuffle = () => {
     if (list.length < 2) return;
     let i = index;
@@ -78,7 +83,7 @@ export function useBackgrounds() {
     return () => clearTimeout(t);
   }, [paused, list.length, index, next]);
 
-  return { current, next, shuffle, paused, togglePause, position: index + 1, total: list.length };
+  return { current, next, goTo, shuffle, paused, togglePause, position: index + 1, total: list.length };
 }
 
 export function RotatingBackground({ bg }: { bg: Bg }) {
@@ -106,22 +111,24 @@ export function RotatingBackground({ bg }: { bg: Bg }) {
 
 interface Controls {
   onNext: () => void;
+  onPick: (url: string) => void;
   bg: Bg;
   total: number;
 }
 
-export function NextViewButton({ onNext, bg, total }: Controls) {
+export function NextViewButton({ onNext, onPick, bg, total }: Controls) {
   return (
     <div className="fixed bottom-6 right-6 z-20 flex flex-col items-end gap-2 sm:bottom-8 sm:right-10">
       <div className="flex items-end gap-3">
         {bg.page && (
           <div className="hidden w-36 sm:block">
             <PhotoInfoCard key={bg.url} bg={bg} />
-            <TideCurve lat={bg.lat} lon={bg.lon} testId="landing-tides"
+            <TideCurve lat={bg.lat} lon={bg.lon} testId="landing-tides" moon
               className="mt-1.5 rounded-lg bg-[#070F18]/55 px-2 py-1.5 text-[#C9DCEC] backdrop-blur-md" />
             <LocationPrompt className="mt-1.5" />
           </div>
         )}
+      <NearestSceneButton onPick={onPick} className="h-12 w-12" />
       <button data-testid="next-background-btn" onClick={onNext} disabled={!total} aria-label="Show the next coastal view" title="next view"
         className="tide-btn cursor-tide-logo flex h-12 w-12 items-center justify-center rounded-full bg-[#38BDF8] text-[#070F18] shadow-[0_0_24px_rgba(56,189,248,0.35)] hover:bg-[#7DD3FC] disabled:opacity-40">
         <span className="nudge-right flex"><ArrowRight size={22} strokeWidth={2.5} /></span>

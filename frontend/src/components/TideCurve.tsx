@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { placeHour, Tides, tidesFor } from "../lib/tides";
+import { MoonPhase } from "./MoonPhase";
 
 const W = 240;
 const H = 44;
@@ -24,7 +25,7 @@ function curve(t: Tides) {
   return { d, area: `${d} L${W},${H} L0,${H} Z`, now: [(idx / Math.max(1, hs.length - 1)) * W, y] as const };
 }
 
-export function TideCurve({ lat, lon, className = "", testId = "tide-curve", showEvents = true, label }: { lat?: number; lon?: number; className?: string; testId?: string; showEvents?: boolean; label?: string }) {
+export function TideCurve({ lat, lon, className = "", testId = "tide-curve", showEvents = true, label, moon = false }: { lat?: number; lon?: number; className?: string; testId?: string; showEvents?: boolean; label?: string; moon?: boolean }) {
   const [tides, setTides] = useState<Tides | null>(null);
   const has = typeof lat === "number" && typeof lon === "number";
   useEffect(() => {
@@ -58,6 +59,7 @@ export function TideCurve({ lat, lon, className = "", testId = "tide-curve", sho
             </span>
           ))}
           {!label && <span className="opacity-60">{tides.timezone}</span>}
+          {moon && <MoonPhase className="opacity-80" />}
         </p>
       )}
     </div>
