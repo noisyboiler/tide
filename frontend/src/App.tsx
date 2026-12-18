@@ -11,6 +11,7 @@ import Thread from "./pages/Thread";
 import ProfilePage from "./pages/Profile";
 import SearchPage from "./pages/Search";
 import NotificationsPage from "./pages/Notifications";
+import TreasurePage from "./pages/Treasure";
 
 function Gate() {
   const location = useLocation();
@@ -27,6 +28,7 @@ function Gate() {
         <Route path="/u/:handle" element={<ProfilePage />} />
         <Route path="/search" element={<SearchPage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
+        <Route path="/treasure" element={<TreasurePage />} />
         <Route path="*" element={<Navigate to="/home" replace />} />
       </Routes>
     </Layout>

@@ -1,4 +1,5 @@
 import asyncio
+import hmac
 import logging
 import os
 import re
@@ -9,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from html import escape
 from pathlib import Path
 from typing import Optional
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 import httpx
 import requests
@@ -68,6 +69,11 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("expires_at", ASCENDING)], name="ttl", expireAfterSeconds=0),
     ],
     "instagram_accounts": [IndexModel([("user_id", ASCENDING)], name="user_id", unique=True)],
+    "bookmarks": [
+        IndexModel([("user_id", ASCENDING), ("wave_id", ASCENDING)], name="user_wave", unique=True),
+        IndexModel([("user_id", ASCENDING), ("created_at", DESCENDING)], name="user_created"),
+    ],
+    "cron_runs": [IndexModel([("run_id", ASCENDING)], name="run_id", unique=True)],
     "notifications": [
         IndexModel([("user_id", ASCENDING), ("actor_id", ASCENDING), ("type", ASCENDING), ("wave_id", ASCENDING), ("ref_id", ASCENDING)], name="dedupe", unique=True),
         IndexModel([("user_id", ASCENDING), ("created_at", DESCENDING)], name="user_created"),
@@ -117,7 +123,8 @@ def public_user(u: dict) -> dict:
 
 
 def me_user(u: dict) -> dict:
-    return {**public_user(u), "email": u.get("email", ""), "email_alerts": u.get("email_alerts", True)}
+    return {**public_user(u), "email": u.get("email", ""), "email_alerts": u.get("email_alerts", True),
+            "weekly_digest": u.get("weekly_digest", True)}
 
 
 async def serialize_waves(waves: list[dict], viewer_id: str) -> list[dict]:
@@ -129,6 +136,7 @@ async def serialize_waves(waves: list[dict], viewer_id: str) -> list[dict]:
     author_ids = list({w["author_id"] for w in waves} | set(parents.values()))
     authors = {u["user_id"]: public_user(u) async for u in db.users.find({"user_id": {"$in": author_ids}}, {"_id": 0})}
     shelled = {d["wave_id"] async for d in db.shells.find({"user_id": viewer_id, "wave_id": {"$in": ids}}, {"_id": 0, "wave_id": 1})}
+    saved = {d["wave_id"] async for d in db.bookmarks.find({"user_id": viewer_id, "wave_id": {"$in": ids}}, {"_id": 0, "wave_id": 1})}
     rippled = {d["wave_id"] async for d in db.ripples.find({"user_id": viewer_id, "wave_id": {"$in": ids}}, {"_id": 0, "wave_id": 1})}
     out = []
     for w in waves:
@@ -149,6 +157,7 @@ async def serialize_waves(waves: list[dict], viewer_id: str) -> list[dict]:
             "author": author,
             "shelled": w["wave_id"] in shelled,
             "rippled": w["wave_id"] in rippled,
+            "saved": w["wave_id"] in saved,
         })
     return out
 
@@ -283,6 +292,7 @@ class ProfileIn(BaseModel):
     avatar_path: Optional[str] = None
     banner_path: Optional[str] = None
     email_alerts: Optional[bool] = None
+    weekly_digest: Optional[bool] = None
 
 
 @api.patch("/me")
@@ -290,6 +300,8 @@ async def update_me(body: ProfileIn, user: dict = Depends(member)):
     update: dict = {}
     if body.email_alerts is not None:
         update["email_alerts"] = body.email_alerts
+    if body.weekly_digest is not None:
+        update["weekly_digest"] = body.weekly_digest
     if body.name is not None:
         update["name"] = body.name.strip()
     if body.bio is not None:
@@ -670,11 +682,120 @@ TAG_RE = re.compile(r"#([A-Za-z0-9_]{1,40})")
 
 @api.get("/trending")
 async def trending(user: dict = Depends(member)):
-    since = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+    return await top_tags(timedelta(days=1), 6)
+
+
+async def top_tags(window: timedelta, n: int) -> list[dict]:
+    since = (datetime.now(timezone.utc) - window).isoformat()
     counts: Counter = Counter()
     async for w in db.waves.find({"is_deleted": False, "created_at": {"$gte": since}, "text": {"$regex": "#"}}, {"_id": 0, "text": 1}).limit(3000):
         counts.update({t.lower() for t in TAG_RE.findall(w["text"])})
-    return [{"tag": f"#{t}", "count": c} for t, c in counts.most_common(6)]
+    return [{"tag": f"#{t}", "count": c} for t, c in counts.most_common(n)]
+
+
+# ---------- treasure chest (saved waves) ----------
+@api.post("/waves/{wave_id}/bookmark")
+async def save_wave(wave_id: str, user: dict = Depends(member)):
+    await live_wave(wave_id)
+    with suppress(DuplicateKeyError):
+        await db.bookmarks.insert_one({"user_id": user["user_id"], "wave_id": wave_id, "created_at": now_iso()})
+    return {"saved": True}
+
+
+@api.delete("/waves/{wave_id}/bookmark")
+async def unsave_wave(wave_id: str, user: dict = Depends(member)):
+    await db.bookmarks.delete_one({"user_id": user["user_id"], "wave_id": wave_id})
+    return {"saved": False}
+
+
+@api.get("/bookmarks")
+async def list_bookmarks(before: Optional[str] = None, user: dict = Depends(member)):
+    q: dict = {"user_id": user["user_id"]}
+    if before:
+        q["created_at"] = {"$lt": before}
+    marks = await db.bookmarks.find(q, {"_id": 0}).sort("created_at", -1).limit(PAGE).to_list(PAGE)
+    docs = await db.waves.find({"wave_id": {"$in": [m["wave_id"] for m in marks]}, "is_deleted": False}, {"_id": 0}).to_list(PAGE)
+    waves = {w["wave_id"]: w for w in await serialize_waves(docs, user["user_id"])}
+    items = [{"id": f"save_{m['wave_id']}", "type": "wave", "ts": m["created_at"], "wave": waves[m["wave_id"]], "rippled_by": None}
+             for m in marks if m["wave_id"] in waves]
+    return {"items": items, "next_cursor": marks[-1]["created_at"] if len(marks) == PAGE else None}
+
+
+# ---------- weekly digest (platform cron, Sundays) ----------
+DIGEST_GAP_SECONDS = 65  # managed email allows ~10 sends per 10 minutes per app
+
+
+@api.post("/cron/weekly-digest")
+async def cron_weekly_digest(request: Request):
+    # Cron endpoints must ack 2xx immediately; enqueue/background the actual work.
+    secret = os.environ.get("WEBHOOK_CRON_SECRET") or ""
+    auth = request.headers.get("authorization", "")
+    if not secret or not auth.startswith("Bearer ") or not hmac.compare_digest(auth[7:].encode(), secret.encode()):
+        return JSONResponse({"detail": "Unauthorized"}, status_code=401)
+    try:
+        envelope = await request.json()
+    except ValueError:
+        return JSONResponse({"detail": "Invalid body"}, status_code=400)
+    run_id = request.headers.get("x-webhook-id") or (envelope or {}).get("run_id")
+    if not run_id:
+        return JSONResponse({"detail": "Missing run id"}, status_code=400)
+    try:
+        await db.cron_runs.insert_one({"run_id": run_id, "job": "weekly-digest", "created_at": now_iso()})
+    except DuplicateKeyError:
+        return {"status": "duplicate"}
+    host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").split(",")[0].strip()
+    task = asyncio.create_task(send_weekly_digests(f"https://{host}" if host else None))
+    ALERT_TASKS.add(task)
+    task.add_done_callback(ALERT_TASKS.discard)
+    return {"status": "accepted"}
+
+
+def digest_html(u: dict, top: list[dict], followers: list[dict], tags: list[dict], origin: Optional[str]) -> str:
+    def link(path: str, label: str) -> str:
+        return f'<a href="{origin}{path}" style="color:#0EA5E9;text-decoration:none">{label}</a>' if origin else label
+
+    rows = "".join(
+        f'<tr><td style="padding:10px 12px;border-bottom:1px solid #E0F2FE">{link("/wave/" + escape(w["wave_id"]), escape(w.get("text") or "Photo wave")[:140])}'
+        f'<div style="font-size:12px;color:#577390;margin-top:4px">{w.get("shell_count", 0)} shells · {w.get("ripple_count", 0)} ripples · {w.get("echo_count", 0)} echoes</div></td></tr>'
+        for w in top)
+    waves_block = (f'<p style="font-weight:bold;margin:20px 0 6px">Your top waves</p><table role="presentation" width="100%" cellpadding="0" cellspacing="0">{rows}</table>'
+                   if top else "")
+    names = ", ".join(link("/u/" + escape(f.get("handle") or ""), escape(f.get("name") or "")) for f in followers[:3])
+    more = f" and {len(followers) - 3} more" if len(followers) > 3 else ""
+    follow_block = (f'<p style="font-weight:bold;margin:20px 0 6px">New followers: {len(followers)}</p><p style="margin:0">{names}{more}</p>'
+                    if followers else "")
+    tag_block = ('<p style="font-weight:bold;margin:20px 0 6px">Trending currents this week</p><p style="margin:0">'
+                 + " &nbsp; ".join(link("/search?q=" + quote(t["tag"]), escape(t["tag"])) for t in tags) + "</p>") if tags else ""
+    return (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="padding:24px;font-family:Arial,sans-serif;color:#0B1724">'
+            f'<p style="font-size:20px;font-weight:bold;margin:0 0 16px">tide</p><p>Hi {escape(u.get("name") or "there")}, here is your week at sea.</p>'
+            f'{waves_block}{follow_block}{tag_block}'
+            f'<p style="font-size:12px;color:#577390;margin-top:28px">Sent by Tide every Sunday. You can turn the weekly digest off on your Notifications page in Tide.</p>'
+            f'</td></tr></table>')
+
+
+async def send_weekly_digests(origin: Optional[str]) -> None:
+    week = datetime.now(timezone.utc).strftime("%G-W%V")
+    since = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+    tags = await top_tags(timedelta(days=7), 5)
+    users = await db.users.find({"handle": {"$type": "string"}, "email": {"$type": "string"}, "is_sample": {"$ne": True},
+                                 "weekly_digest": {"$ne": False}, "digest_week": {"$ne": week}}, {"_id": 0}).to_list(5000)
+    for u in users:
+        try:
+            uid = u["user_id"]
+            mine = await db.waves.find({"author_id": uid, "is_deleted": False, "created_at": {"$gte": since}}, {"_id": 0}).to_list(500)
+            top = sorted(mine, key=lambda w: w.get("shell_count", 0) + w.get("ripple_count", 0) + w.get("echo_count", 0), reverse=True)[:3]
+            fids = [f["follower_id"] async for f in db.follows.find({"followee_id": uid, "created_at": {"$gte": since}}, {"_id": 0, "follower_id": 1})]
+            followers = await db.users.find({"user_id": {"$in": fids}}, {"_id": 0, "name": 1, "handle": 1}).to_list(50)
+            if not top and not followers:
+                continue
+            claimed = await db.users.update_one({"user_id": uid, "digest_week": {"$ne": week}}, {"$set": {"digest_week": week}})
+            if not claimed.modified_count:
+                continue
+            await send_email(to=[u["email"]], subject="Your week on Tide", html=digest_html(u, top, followers, tags, origin),
+                             idempotency_key=f"digest-{uid}-{week}")
+            await asyncio.sleep(DIGEST_GAP_SECONDS)
+        except Exception as exc:  # one failed digest must not stop the rest
+            logger.warning("weekly digest skipped for a user: %s", exc)
 
 
 @api.get("/files/{path:path}")
@@ -736,7 +857,7 @@ app.include_router(api)
 @app.middleware("http")
 async def require_app_header(request: Request, call_next):
     # Custom header forces a CORS preflight, blocking cross-site form posts that would ride the session cookie.
-    if request.method in ("POST", "PUT", "PATCH", "DELETE") and request.url.path.startswith("/api/") and request.headers.get("x-tide-client") != "web":
+    if request.method in ("POST", "PUT", "PATCH", "DELETE") and request.url.path.startswith("/api/") and not request.url.path.startswith("/api/cron/") and request.headers.get("x-tide-client") != "web":
         return JSONResponse({"detail": "Missing app header"}, status_code=403)
     return await call_next(request)
 

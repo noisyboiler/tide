@@ -7,9 +7,10 @@ interface Props {
   path: string;
   empty: React.ReactNode;
   prepend?: FeedItem[];
+  dropUnsaved?: boolean;
 }
 
-export function WaveList({ path, empty, prepend = [] }: Props) {
+export function WaveList({ path, empty, prepend = [], dropUnsaved }: Props) {
   const [items, setItems] = useState<FeedItem[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -51,7 +52,7 @@ export function WaveList({ path, empty, prepend = [] }: Props) {
   if (all.length === 0) return <div data-testid="feed-empty">{empty}</div>;
   return (
     <div data-testid="wave-list">
-      {all.map((i) => <WaveCard key={i.id} wave={i.wave} rippledBy={i.rippled_by} onDeleted={remove} />)}
+      {all.map((i) => <WaveCard key={i.id} wave={i.wave} rippledBy={i.rippled_by} onDeleted={remove} onUnsaved={dropUnsaved ? remove : undefined} />)}
       {cursor && (
         <button data-testid="load-more-btn" onClick={loadMore} disabled={more} className="w-full py-5 text-sm font-semibold text-[#38BDF8] transition hover:bg-[#102235]/40">
           {more ? "Pulling in more…" : "Load older waves"}

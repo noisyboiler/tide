@@ -1,0 +1,8 @@
+crons:
+  - name: weekly-digest
+    description: "Emails each sailor their week on Tide: top waves, new followers, trending hashtags (Sun 9am UTC)"
+    cron: "0 9 * * 0"
+    # Cron endpoints must ack 2xx immediately; enqueue/background the actual work.
+    endpoint: "{{BASE_URL}}/api/cron/weekly-digest"
+    method: POST
+    enabled: true

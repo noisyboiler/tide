@@ -17,6 +17,7 @@ export interface User {
 export interface Me extends User {
   email: string;
   email_alerts: boolean;
+  weekly_digest: boolean;
 }
 export interface Profile extends User {
   waves_count: number;
@@ -39,6 +40,7 @@ export interface Wave {
   author: User;
   shelled: boolean;
   rippled: boolean;
+  saved: boolean;
 }
 export interface FeedItem {
   id: string;

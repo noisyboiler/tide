@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { formatDistanceToNowStrict } from "date-fns";
-import { MessageCircle, Repeat2, Shell, Trash2 } from "lucide-react";
+import { Gem, MessageCircle, Repeat2, Shell, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api, errMsg, mediaUrl, User, Wave } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -14,18 +14,34 @@ interface Props {
   wave: Wave;
   rippledBy?: User | null;
   onDeleted?: (id: string) => void;
+  onUnsaved?: (id: string) => void;
   large?: boolean;
 }
 
 const ago = (iso: string) => formatDistanceToNowStrict(new Date(iso)).replace(/ (\w)\w*$/, "$1");
 
-export function WaveCard({ wave, rippledBy, onDeleted, large }: Props) {
+export function WaveCard({ wave, rippledBy, onDeleted, onUnsaved, large }: Props) {
   const navigate = useNavigate();
   const { user } = useAuth();
   const [shell, setShell] = useState({ on: wave.shelled, n: wave.shell_count });
   const [ripple, setRipple] = useState({ on: wave.rippled, n: wave.ripple_count });
+  const [saved, setSaved] = useState(wave.saved);
   const [confirm, setConfirm] = useState(false);
   const mine = user?.user_id === wave.author.user_id;
+
+  const toggleSave = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const was = saved;
+    setSaved(!was);
+    try {
+      await api(`/waves/${wave.wave_id}/bookmark`, { method: was ? "DELETE" : "POST" });
+      toast.success(was ? "Removed from your Treasure Chest" : "Saved to your Treasure Chest");
+      if (was) onUnsaved?.(wave.wave_id);
+    } catch (err) {
+      setSaved(was);
+      toast.error(errMsg(err));
+    }
+  };
 
   const toggle = async (kind: "shell" | "ripple", e: React.MouseEvent) => {
     e.stopPropagation();
@@ -122,6 +138,12 @@ export function WaveCard({ wave, rippledBy, onDeleted, large }: Props) {
                 <Shell size={17} fill={shell.on ? "#FF6B6B" : "none"} />
               </motion.span>
               <span data-testid="shell-count">{shell.n}</span>
+            </button>
+            <button data-testid="save-action-btn" aria-label={saved ? "Remove from Treasure Chest" : "Save to Treasure Chest"} aria-pressed={saved} onClick={toggleSave}
+              className={`group/a flex items-center text-xs transition hover:text-[#F59E0B] ${saved ? "text-[#F59E0B]" : ""}`}>
+              <motion.span key={String(saved)} animate={saved ? { scale: [1, 1.35, 1], rotate: [0, -12, 0] } : {}} transition={{ duration: 0.35 }} className="rounded-full p-2 group-hover/a:bg-[#F59E0B]/10">
+                <Gem size={17} fill={saved ? "#F59E0B" : "none"} />
+              </motion.span>
             </button>
           </div>
         </div>
