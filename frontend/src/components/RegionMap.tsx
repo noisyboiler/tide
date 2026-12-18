@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
+import { gridKey } from "../lib/geo";
 import { scoreColour, SwimScore } from "./SwimScore";
 
 interface Pin { slug: string; name: string; lat: number; lon: number }
@@ -13,8 +14,8 @@ const project = (lat: number, lon: number, z: number) => {
 };
 
 export function RegionMap({ pins, height = 320 }: { pins: Pin[]; height?: number }) {
-  const [scores, setScores] = useState<Record<string, SwimScore>>({});
-  useEffect(() => { api<{ scores: Record<string, SwimScore> }>("/swim-scores").then((r) => setScores(r.scores)).catch(() => {}); }, []);
+  const [scores, setScores] = useState<{ grid: number; scores: Record<string, SwimScore> }>({ grid: 0.5, scores: {} });
+  useEffect(() => { api<{ grid: number; scores: Record<string, SwimScore> }>("/swim-scores").then(setScores).catch(() => {}); }, []);
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   useEffect(() => {
@@ -46,7 +47,7 @@ export function RegionMap({ pins, height = 320 }: { pins: Pin[]; height?: number
       ))}
       {width > 0 && pins.map((p) => {
         const q = project(p.lat, p.lon, z);
-        const sc = scores[p.slug]?.score;
+        const sc = scores.scores[gridKey(p.lat, p.lon, scores.grid)]?.score;
         const col = sc === undefined ? "#8BA2B9" : scoreColour(sc);
         return (
           <Link key={p.slug} to={`/beach/${p.slug}`} data-testid={`region-map-pin-${p.slug}`} data-score={sc ?? ""} aria-label={`${p.name} beach page${sc !== undefined ? `, swim score ${sc}` : ""}`}

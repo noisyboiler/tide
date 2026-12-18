@@ -60,7 +60,9 @@ INDEXES: dict[str, list[IndexModel]] = {
     "beaches": [
         IndexModel([("slug", ASCENDING)], name="slug", unique=True),
         IndexModel([("lat", ASCENDING), ("lon", ASCENDING)], name="lat_lon", unique=True),
+        IndexModel([("country_slug", ASCENDING), ("region_slug", ASCENDING)], name="country_region"),
     ],
+    "sea_grid": [IndexModel([("cell", ASCENDING)], name="cell", unique=True), IndexModel([("at", ASCENDING)], name="at")],
     "waves": [
         IndexModel([("wave_id", ASCENDING)], name="wave_id", unique=True),
         IndexModel([("created_at", DESCENDING)], name="created_desc"),
@@ -1313,7 +1315,12 @@ def slugify(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", plain.lower()).strip("-")[:70] or "beach"
 
 
-async def remember_beaches(rows: list[dict]) -> list[dict]:
+def place_slugs(area: str) -> dict:
+    parts = [x.strip() for x in (area or "").split(",") if x.strip()]
+    return {"country_slug": slugify(parts[-1]) if parts else "", "region_slug": slugify(parts[-2]) if len(parts) >= 2 else ""}
+
+
+async def remember_beaches(rows: list[dict], auto_photos: bool = True) -> list[dict]:
     out = []
     for row in rows:
         lat, lon = round(row["lat"], 4), round(row["lon"], 4)
@@ -1325,7 +1332,8 @@ async def remember_beaches(rows: list[dict]) -> list[dict]:
             while await db.beaches.find_one({"slug": slug}, {"_id": 1}):
                 n += 1
                 slug = f"{base}-{n}"
-            doc = {"slug": slug, "name": row["name"], "area": row.get("area", ""), "lat": lat, "lon": lon, "created_at": now_iso()}
+            doc = {"slug": slug, "name": row["name"], "area": row.get("area", ""), "lat": lat, "lon": lon, "created_at": now_iso(),
+                   **place_slugs(row.get("area", "")), "auto_photos": auto_photos}
             try:
                 await db.beaches.insert_one(doc.copy())
                 spawn(fetch_photos_for(doc["slug"]))
@@ -1355,7 +1363,7 @@ async def fetch_photos_for(slug: str) -> None:
         try:
             async with httpx.AsyncClient(timeout=20) as client:
                 found = [f for f in await commons_photos_near(client, b["lat"], b["lon"], b["name"]) if f["page"] not in known]
-                fresh = await rank_photos(client, found) if found else []
+                fresh = (found[:10] if b.get("auto_photos") else await rank_photos(client, found)) if found else []
         except Exception as exc:  # leave old photos in place and retry on a later run
             logger.info("beach photos %s: %s", slug, exc)
             return
@@ -1387,6 +1395,7 @@ FAMOUS_BEACHES = [("Fistral Beach, Newquay", "fistral"), ("Porthcurno Beach", "p
 
 COAST_SEEDS = {
     "extra-2026-12a": [("Charmouth Beach", "Charmouth, Dorset, United Kingdom", 50.7333, -2.9012)],
+    "scotland-extra-2026-12": [("Aberdeen Beach", "Aberdeen, Scotland, United Kingdom", 57.1587, -2.0780)],
     "jersey-2026-12": [
         ("Rozel Bay", "St Martin", 49.2365, -2.0447), ("Bouley Bay", "Trinity", 49.2384, -2.0810), ("Bonne Nuit Bay", "St John", 49.2509, -2.1127),
         ("Grève de Lecq", "St Mary", 49.2477, -2.2028), ("Plémont Bay", "St Ouen", 49.2572, -2.2308), ("Le Pulec", "St Ouen", 49.2427, -2.2498),
@@ -1410,6 +1419,8 @@ def tiles(south: float, north: float, west: float, east: float, step: float = 0.
     return out
 
 
+SCOTLAND = ("scotland", "aberdeen", "highland", "argyll", "fife", "shetland", "orkney", "na h-eileanan", "western isles", "moray", "angus", "ayrshire",
+            "lothian", "dumfries", "galloway", "scottish borders", "inverclyde", "renfrewshire", "dunbartonshire", "dundee", "edinburgh", "falkirk", "stirling", "perth")
 BOX_SEEDS = {
     "channel-islands-2026-12": ([(49.40, 49.52, -2.69, -2.49), (49.40, 49.45, -2.40, -2.33, "Sark"), (49.45, 49.48, -2.47, -2.43, "Herm"), (49.69, 49.74, -2.25, -2.15, "Alderney")],
                                 ("guernsey", "sark", "herm", "alderney")),
@@ -1421,6 +1432,8 @@ BOX_SEEDS = {
     "dorset-coves-2026-12": (tiles(50.50, 50.85, -2.97, -1.68), ("dorset",), "cove"),
     "somerset-2026-12": (tiles(51.10, 51.50, -3.85, -2.90), ("somerset",)),
     "somerset-coves-2026-12": (tiles(51.10, 51.50, -3.85, -2.90), ("somerset",), "cove"),
+    "scotland-2026-12": (tiles(54.63, 60.86, -8.65, -0.72, 0.3), SCOTLAND),
+    "scotland-coves-2026-12": (tiles(54.63, 60.86, -8.65, -0.72, 0.3), SCOTLAND, "cove"),
 }
 RELABEL = [("Somerset", 51.1, 51.6, -3.78, -2.85), ("Dorset", 50.4, 50.85, -2.95, -1.68), ("Devon", 50.1, 51.3, -4.5, -2.95), ("Cornwall", 49.8, 51.0, -6.5, -4.5)]
 
@@ -1491,39 +1504,132 @@ async def nominatim_box(box: tuple, q: str = "beach") -> list[dict]:
     return out
 
 
+SEED_GAP = 3
+BUSY = (429, 503, 629)
+
+
 async def seed_boxes() -> None:
     for run, (boxes, must, *q) in BOX_SEEDS.items():
-        if await db.seed_runs.find_one({"run": run}):
+        state = await db.seed_runs.find_one({"run": run}) or {}
+        if state.get("count") is not None and "next" not in state:
             continue
-        found: dict = {}
-        for box in boxes:
+        total = state.get("found", 0)
+        for bi in range(state.get("next", 0), len(boxes)):
+            box = boxes[bi]
+            found: dict = {}
+            for attempt in range(4):
+                try:
+                    rows = await nominatim_box(box, *q)
+                    break
+                except httpx.HTTPStatusError as exc:
+                    if exc.response.status_code not in BUSY:
+                        rows = []
+                        break
+                    logger.info("box seed %s busy, pausing", run)
+                    await asyncio.sleep(600)
+                except (httpx.HTTPError, ValueError):
+                    rows = []
+                    break
+            else:
+                rows = []
             try:
-                for r in await nominatim_box(box, *q):
+                for r in rows:
                     name = r["name"].strip()
                     if len(box) > 4 and box[4].lower() not in r["area"].lower():
                         town = [x.strip() for x in r["area"].split(",") if x.strip() and x.strip().lower() != "guernsey"][:1]
                         r["area"] = ", ".join(town + [box[4], "Guernsey"])
                     if name.lower() in GENERIC_BEACH or "naturist" in name.lower() or not any(m in r["area"].lower() for m in must):
                         continue
+                    if must is SCOTLAND and "scotland" not in r["area"].lower():
+                        r["area"] = r["area"].replace("United Kingdom", "Scotland, United Kingdom")
                     found.setdefault((name.lower(), round(r["lat"], 2)), r)
-            except (httpx.HTTPError, ValueError) as exc:
+            except (KeyError, ValueError) as exc:
                 logger.info("box seed %s %s: %s", run, box, exc)
-        await remember_beaches(list(found.values()))
-        await db.seed_runs.insert_one({"run": run, "count": len(found), "created_at": now_iso()})
-        logger.info("box seed %s: %d beaches", run, len(found))
+            fresh = [x for x in found.values() if not await is_known_beach(x)]
+            await remember_beaches(fresh)
+            total += len(fresh)
+            await db.seed_runs.update_one({"run": run}, {"$set": {"run": run, "next": bi + 1, "found": total}}, upsert=True)
+            await asyncio.sleep(SEED_GAP)
+        await db.seed_runs.update_one({"run": run}, {"$set": {"count": total, "created_at": now_iso()}, "$unset": {"next": ""}})
+        logger.info("box seed %s: %d beaches", run, total)
 
 
 async def seed_coasts() -> None:
     for run, rows in COAST_SEEDS.items():
         if await db.seed_runs.find_one({"run": run}):
             continue
-        await remember_beaches([{"name": n, "area": area if "," in area else f"{area}, Jersey", "lat": lat, "lon": lon} for n, area, lat, lon in rows])
+        await remember_beaches([{"name": n, "area": area if "," in area else f"{area}, Jersey", "lat": lat, "lon": lon} for n, area, lat, lon in rows], auto_photos=False)
         await db.seed_runs.insert_one({"run": run, "count": len(rows), "created_at": now_iso()})
         logger.info("coast seed %s: %d beaches", run, len(rows))
 
 
+EUROPE_RUN = "europe-wikidata-2026-12"
+EUROPE = [("Q142", "France"), ("Q29", "Spain"), ("Q45", "Portugal"), ("Q38", "Italy"), ("Q41", "Greece"), ("Q27", "Ireland"),
+          ("Q145", "United Kingdom"), ("Q224", "Croatia"), ("Q229", "Cyprus"), ("Q233", "Malta"), ("Q222", "Albania"), ("Q236", "Montenegro"),
+          ("Q225", "Bosnia and Herzegovina"), ("Q215", "Slovenia"), ("Q219", "Bulgaria"), ("Q218", "Romania"), ("Q212", "Ukraine"),
+          ("Q20", "Norway"), ("Q34", "Sweden"), ("Q33", "Finland"), ("Q35", "Denmark"), ("Q183", "Germany"), ("Q55", "Netherlands"),
+          ("Q31", "Belgium"), ("Q36", "Poland"), ("Q37", "Lithuania"), ("Q211", "Latvia"), ("Q191", "Estonia"), ("Q189", "Iceland"),
+          ("Q235", "Monaco"), ("Q4628", "Faroe Islands"), ("Q1410", "Gibraltar"), ("Q9676", "Isle of Man"), ("Q25230", "Guernsey"), ("Q785", "Jersey")]
+WIKIDATA_Q = """SELECT ?b ?bLabel ?coord (SAMPLE(?townLabel) AS ?town) (SAMPLE(?regLabel) AS ?region) WHERE {
+  ?b wdt:P31/wdt:P279* wd:Q40080; wdt:P17 wd:%s; wdt:P625 ?coord.
+  OPTIONAL { ?b wdt:P131 ?t. ?t rdfs:label ?townLabel. FILTER(LANG(?townLabel)="en") }
+  OPTIONAL { ?b wdt:P131+ ?reg. ?reg wdt:P31/wdt:P279* wd:Q10864048. ?reg rdfs:label ?regLabel. FILTER(LANG(?regLabel)="en") }
+  SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul,fr,es,pt,it,el,de,nl,hr,sv,no,da,fi,pl". ?b rdfs:label ?bLabel. }
+} GROUP BY ?b ?bLabel ?coord"""
+POINT_RE = re.compile(r"Point\(([-\d.eE]+) ([-\d.eE]+)\)")
+
+
+async def wikidata_beaches(qid: str, country: str) -> list[dict]:
+    async with httpx.AsyncClient(timeout=120, headers={**OSM_HEADERS, "Accept": "application/sparql-results+json"}) as client:
+        r = await client.get("https://query.wikidata.org/sparql", params={"query": WIKIDATA_Q % qid, "format": "json"})
+    r.raise_for_status()
+    out = []
+    for x in r.json()["results"]["bindings"]:
+        m = POINT_RE.match(x["coord"]["value"])
+        name = x["bLabel"]["value"].strip()
+        if not m or re.fullmatch(r"Q\d+", name) or name.lower() in GENERIC_BEACH or "naturist" in name.lower():
+            continue
+        lon, lat = float(m.group(1)), float(m.group(2))
+        if not (27 <= lat <= 72 and -32 <= lon <= 45):
+            continue
+        out.append({"name": name, "area": osm_area(x.get("town", {}).get("value"), x.get("region", {}).get("value"), country), "lat": lat, "lon": lon})
+    return out
+
+
+async def is_known_beach(row: dict) -> bool:
+    near = await db.beaches.find({"lat": {"$gt": row["lat"] - 0.03, "$lt": row["lat"] + 0.03}, "lon": {"$gt": row["lon"] - 0.045, "$lt": row["lon"] + 0.045}},
+                                 {"_id": 0, "name": 1, "lat": 1, "lon": 1}).to_list(100)
+    key = slugify(row["name"])
+    return any(km_between((row["lat"], row["lon"]), (d["lat"], d["lon"])) < (3 if slugify(d["name"]) == key else 0.3) for d in near)
+
+
+async def seed_europe() -> None:
+    state = await db.seed_runs.find_one({"run": EUROPE_RUN}) or {}
+    for i in range(state.get("next", 0), len(EUROPE)):
+        qid, country = EUROPE[i]
+        try:
+            rows = await wikidata_beaches(qid, country)
+        except (httpx.HTTPError, ValueError, KeyError) as exc:
+            logger.info("europe seed %s: %s", country, exc)
+            await asyncio.sleep(60)
+            continue
+        fresh = [x for x in rows if not await is_known_beach(x)]
+        await remember_beaches(fresh, auto_photos=True)
+        await db.seed_runs.update_one({"run": EUROPE_RUN}, {"$set": {"run": EUROPE_RUN, "next": i + 1, "updated_at": now_iso()},
+                                                             "$inc": {"count": len(fresh)}}, upsert=True)
+        logger.info("europe seed %s: %d new of %d", country, len(fresh), len(rows))
+        await asyncio.sleep(5)
+
+
+async def fill_place_slugs() -> None:
+    async for d in db.beaches.find({"country_slug": {"$exists": False}}, {"_id": 0, "slug": 1, "area": 1}):
+        await db.beaches.update_one({"slug": d["slug"]}, {"$set": place_slugs(d.get("area", ""))})
+
+
 async def seed_famous_beaches() -> None:
+    await fill_place_slugs()
     await seed_coasts()
+    spawn(seed_europe())
     await seed_boxes()
     if await db.beaches.count_documents({}) >= len(FAMOUS_BEACHES) // 2:
         return
@@ -1538,11 +1644,42 @@ async def seed_famous_beaches() -> None:
         await asyncio.sleep(1.1)
 
 
+BEACH_FIELDS = {"_id": 0, "slug": 1, "name": 1, "area": 1, "views": 1, "lat": 1, "lon": 1}
+PLACES_CACHE: dict = {}
+
+
 @api.get("/beach-pages")
-async def beach_pages():
-    docs = await db.beaches.find({}, {"_id": 0, "slug": 1, "name": 1, "area": 1, "views": 1, "lat": 1, "lon": 1}).sort("name", 1).limit(2000).to_list(2000)
-    popular = sorted((d for d in docs if d.get("views")), key=lambda d: -d["views"])[:6]
-    return {"items": docs, "popular": popular}
+async def beach_pages(country: str = Query(default="", max_length=80), region: str = Query(default="", max_length=80)):
+    if country:
+        q = {"country_slug": country, **({"region_slug": region} if region else {})}
+        return {"items": await db.beaches.find(q, BEACH_FIELDS).sort("name", 1).limit(8000).to_list(8000)}
+    popular = await db.beaches.find({"views": {"$gt": 0}}, BEACH_FIELDS).sort("views", -1).limit(6).to_list(6)
+    hour = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H")
+    if hour not in PLACES_CACHE:
+        rows = await db.beaches.aggregate([{"$group": {"_id": {"c": "$country_slug", "r": "$region_slug"}, "n": {"$sum": 1}, "area": {"$first": "$area"}}}]).to_list(20000)
+        countries: dict = {}
+        for g in rows:
+            parts = [x.strip() for x in (g["area"] or "").split(",") if x.strip()]
+            c = countries.setdefault(g["_id"]["c"] or "", {"name": parts[-1] if parts else "elsewhere", "slug": g["_id"]["c"] or "", "count": 0, "regions": []})
+            c["count"] += g["n"]
+            if g["_id"]["r"]:
+                c["regions"].append({"name": parts[-2], "slug": g["_id"]["r"], "count": g["n"]})
+        for c in countries.values():
+            c["regions"].sort(key=lambda x: x["name"])
+        PLACES_CACHE.clear()
+        PLACES_CACHE[hour] = sorted(countries.values(), key=lambda c: c["name"])
+    places = PLACES_CACHE[hour]
+    return {"items": [], "popular": popular, "countries": places, "total": sum(c["count"] for c in places)}
+
+
+@api.get("/beach-pins")
+async def beach_pins(grid: float = Query(default=1.0, ge=0.1, le=5)):
+    pins = await db.beaches.aggregate([
+        {"$sort": {"views": -1}},
+        {"$group": {"_id": {"a": {"$floor": {"$divide": ["$lat", grid]}}, "o": {"$floor": {"$divide": ["$lon", grid]}}},
+                    "slug": {"$first": "$slug"}, "name": {"$first": "$name"}, "lat": {"$first": "$lat"}, "lon": {"$first": "$lon"}, "n": {"$sum": 1}}},
+        {"$project": {"_id": 0, "slug": 1, "name": 1, "lat": 1, "lon": 1, "n": 1}}], allowDiskUse=True).to_list(20000)
+    return {"items": pins, "total": sum(p["n"] for p in pins)}
 
 
 @api.post("/beach-pages/{slug}/view")
@@ -1629,12 +1766,12 @@ async def beach_of_the_day(day: str = Query(pattern=r"^\d{4}-\d{2}-\d{2}$")):
     if saved:
         DAY_CACHE[day] = {"beach": saved["beach"]}
         return DAY_CACHE[day]
-    docs = await db.beaches.find({}, {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1}).sort("slug", 1).to_list(2000)
-    if not docs:
+    total = await db.beaches.count_documents({"photo_count": {"$gt": 0}})
+    if not total:
         return {"beach": None}
-    start = int(hashlib.sha256(day.encode()).hexdigest(), 16) % len(docs)
-    for i in range(len(docs)):
-        b = docs[(start + i) % len(docs)]
+    start = int(hashlib.sha256(day.encode()).hexdigest(), 16) % total
+    docs = await db.beaches.find({"photo_count": {"$gt": 0}}, {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1}).sort("slug", 1).skip(start).limit(40).to_list(40)
+    for b in docs:
         cover = await beach_cover(b)
         if cover:
             result = {"beach": {**b, "photo": {k: cover[k] for k in ("url", "title", "artist", "license") if cover.get(k)}}}
@@ -1661,12 +1798,15 @@ async def another_beach(exclude: str = Query(default="", max_length=120)):
 
 
 @api.get("/sitemap-beaches.xml")
-async def beach_sitemap():
+async def beach_sitemap(page: int = Query(default=1, ge=1, le=20)):
     site = "https://tide.cool"
-    docs = await db.beaches.find({}, {"_id": 0, "slug": 1, "area": 1}).limit(45000).to_list(45000)
-    countries = sorted({slugify(d["area"].split(",")[-1].strip()) for d in docs if d.get("area")})
-    regions = sorted({f'{slugify(parts[-1])}/{slugify(parts[-2])}' for d in docs if len(parts := [x.strip() for x in d.get("area", "").split(",")]) >= 2})
-    urls = [f"<url><loc>{site}/beaches/{c}</loc><changefreq>daily</changefreq><priority>0.6</priority></url>" for c in countries + regions]
+    docs = await db.beaches.find({}, {"_id": 0, "slug": 1, "area": 1}).sort("slug", 1).skip((page - 1) * 40000).limit(40000).to_list(40000)
+    urls = []
+    if page == 1:
+        rows = await db.beaches.aggregate([{"$group": {"_id": {"c": "$country_slug", "r": "$region_slug"}}}]).to_list(20000)
+        countries = sorted({g["_id"]["c"] for g in rows if g["_id"].get("c")})
+        regions = sorted({f'{g["_id"]["c"]}/{g["_id"]["r"]}' for g in rows if g["_id"].get("c") and g["_id"].get("r")})
+        urls = [f"<url><loc>{site}/beaches/{c}</loc><changefreq>daily</changefreq><priority>0.6</priority></url>" for c in countries + regions]
     urls += [f"<url><loc>{site}/beach/{d['slug']}</loc><changefreq>daily</changefreq><priority>0.7</priority></url>" for d in docs]
     body = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + "".join(urls) + "</urlset>"
     return Response(content=body, media_type="application/xml")
@@ -1716,22 +1856,48 @@ async def calmest_beach(slugs: str = Query(min_length=1, max_length=6000)):
 TEMPS_CACHE: dict = {}
 
 
+GRID = 0.5
+GRID_PER_RUN = 40
+GRID_STALE = timedelta(hours=3)
+
+
+def grid_key(lat: float, lon: float) -> str:
+    return f"{math.floor(lat / GRID) * GRID:.1f},{math.floor(lon / GRID) * GRID:.1f}"
+
+
+async def refresh_sea_grid() -> None:
+    # One marine reading per 0.5° sea area, at most GRID_PER_RUN areas every 10 minutes, to stay within the free forecast quota.
+    await asyncio.sleep(60)
+    while True:
+        try:
+            rows = await db.beaches.aggregate([{"$group": {"_id": {"a": {"$floor": {"$divide": ["$lat", GRID]}}, "o": {"$floor": {"$divide": ["$lon", GRID]}}},
+                                                           "lat": {"$first": "$lat"}, "lon": {"$first": "$lon"}}}], allowDiskUse=True).to_list(50000)
+            have = {d["cell"]: d.get("at", "") async for d in db.sea_grid.find({}, {"_id": 0, "cell": 1, "at": 1})}
+            cutoff = (datetime.now(timezone.utc) - GRID_STALE).isoformat()
+            todo = sorted((r for r in rows if have.get(grid_key(r["lat"], r["lon"]), "") < cutoff), key=lambda r: have.get(grid_key(r["lat"], r["lon"]), ""))[:GRID_PER_RUN if len(have) >= 300 else 150]
+            async with httpx.AsyncClient(timeout=8) as client:
+                for r in todo:
+                    c = await cached_conditions(client, r["lat"], r["lon"])
+                    await db.sea_grid.update_one({"cell": grid_key(r["lat"], r["lon"])}, {"$set": {
+                        "cell": grid_key(r["lat"], r["lon"]), "lat": r["lat"], "lon": r["lon"], "at": now_iso(),
+                        "temp": (c or {}).get("water_temp"), "wave": (c or {}).get("wave_height")}}, upsert=True)
+                    await asyncio.sleep(0.3)
+        except Exception as exc:
+            logger.info("sea grid: %s", exc)
+        await asyncio.sleep(600)
+
+
+async def sea_grid() -> list[dict]:
+    hour = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M")[:15]
+    if hour not in TEMPS_CACHE:
+        TEMPS_CACHE.clear()
+        TEMPS_CACHE[hour] = await db.sea_grid.find({}, {"_id": 0}).to_list(50000)
+    return TEMPS_CACHE[hour]
+
+
 @api.get("/beach-temps")
 async def beach_temps():
-    hour = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H")
-    if hour in TEMPS_CACHE:
-        return TEMPS_CACHE[hour]
-    docs = await db.beaches.find({}, {"_id": 0, "slug": 1, "lat": 1, "lon": 1}).limit(5000).to_list(5000)
-    sem = asyncio.Semaphore(8)
-    async with httpx.AsyncClient(timeout=8) as client:
-        async def one(d):
-            async with sem:
-                return d["slug"], await cached_conditions(client, d["lat"], d["lon"])
-        rows = await asyncio.gather(*(one(d) for d in docs))
-    temps = {slug: round(c["water_temp"], 1) for slug, c in rows if c and c.get("water_temp") is not None}
-    TEMPS_CACHE.clear()
-    TEMPS_CACHE[hour] = {"temps": temps}
-    return TEMPS_CACHE[hour]
+    return {"grid": GRID, "temps": {g["cell"]: round(g["temp"], 1) for g in await sea_grid() if g.get("temp") is not None}}
 
 
 def daylight_hours(lat: float, day: datetime) -> float:
@@ -1751,17 +1917,29 @@ def swim_score(temp: float, wave: float, light: float) -> dict:
 
 @api.get("/swim-scores")
 async def swim_scores():
-    temps = (await beach_temps())["temps"]
-    docs = await db.beaches.find({"slug": {"$in": list(temps)}}, {"_id": 0, "slug": 1, "lat": 1, "lon": 1}).to_list(5000)
     now = datetime.now(timezone.utc)
-    out = {}
-    async with httpx.AsyncClient(timeout=8) as client:
-        for d in docs:
-            c = await cached_conditions(client, d["lat"], d["lon"])
-            if not c or c.get("wave_height") is None or c.get("water_temp") is None:
-                continue
-            out[d["slug"]] = swim_score(c["water_temp"], c["wave_height"], daylight_hours(d["lat"], now))
-    return {"scores": out}
+    return {"grid": GRID, "scores": {g["cell"]: swim_score(g["temp"], g["wave"], daylight_hours(g["lat"], now))
+                                     for g in await sea_grid() if g.get("temp") is not None and g.get("wave") is not None}}
+
+
+@api.get("/beach-highlights")
+async def beach_highlights():
+    now = datetime.now(timezone.utc)
+    cells = [g for g in await sea_grid() if g.get("temp") is not None]
+    async def beach_in(g: dict, extra: dict) -> Optional[dict]:
+        la, lo = map(float, g["cell"].split(","))
+        b = await db.beaches.find_one({"lat": {"$gte": la, "$lt": la + GRID}, "lon": {"$gte": lo, "$lt": lo + GRID}}, BEACH_FIELDS, sort=[("views", -1)])
+        return {**b, **extra} if b else None
+    warm = [x for g in sorted(cells, key=lambda g: -g["temp"])[:6] if (x := await beach_in(g, {"water_temp": round(g["temp"], 1)}))]
+    scored = sorted((g for g in cells if g.get("wave") is not None), key=lambda g: -swim_score(g["temp"], g["wave"], daylight_hours(g["lat"], now))["score"])
+    top: list = []
+    for g in scored[:12]:
+        if len(top) >= 6:
+            break
+        x = await beach_in(g, {"score": swim_score(g["temp"], g["wave"], daylight_hours(g["lat"], now))})
+        if x and sum(1 for t in top if t["area"].split(",")[-2:] == x["area"].split(",")[-2:]) < 2:
+            top.append(x)
+    return {"warmest": warm, "top_scores": top}
 
 
 DRIVE_KM = 60
@@ -1779,7 +1957,8 @@ async def calmest_near(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=
         found = await nominatim_beaches("beach", near=here, span=(DRIVE_KM / 111, lon_span), limit=40)
     except (httpx.HTTPError, ValueError):
         found = []
-    known = await db.beaches.find({"lat": {"$gt": here[0] - 0.6, "$lt": here[0] + 0.6}}, {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1}).to_list(300)
+    known = await db.beaches.find({"lat": {"$gt": here[0] - 0.6, "$lt": here[0] + 0.6}, "lon": {"$gt": here[1] - lon_span, "$lt": here[1] + lon_span}},
+                                  {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1}).to_list(400)
     picks: dict = {}
     for row in found + known:
         d = km_between(here, (row["lat"], row["lon"]))
@@ -1900,7 +2079,7 @@ async def nearby_beaches(slug: str):
         found = await find_beaches("beach", near=(round(here[0], 2), round(here[1], 2)))
     except HTTPException:
         found = []
-    known = await db.beaches.find({"slug": {"$ne": slug}, "lat": {"$gt": here[0] - 0.5, "$lt": here[0] + 0.5}},
+    known = await db.beaches.find({"slug": {"$ne": slug}, "lat": {"$gt": here[0] - 0.5, "$lt": here[0] + 0.5}, "lon": {"$gt": here[1] - 0.8, "$lt": here[1] + 0.8}},
                                   {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1}).to_list(500)
     picks: dict = {}
     for row in found + known:
@@ -2208,6 +2387,7 @@ async def startup():
         logger.error("seed failed: %s", exc)
     app.state.beach_task = asyncio.create_task(seed_famous_beaches())
     spawn(backfill_beach_photos())
+    spawn(refresh_sea_grid())
     try:
         await remove_qa_accounts()
     except Exception as exc:

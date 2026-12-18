@@ -10,6 +10,8 @@ import { WeekendForecast } from "../components/WeekendForecast";
 import { RegionMap } from "../components/RegionMap";
 
 interface Item { slug: string; name: string; area: string; lat: number; lon: number }
+const PAGE_SIZE = 150;
+const spread = (items: Item[], n = 60) => (items.length <= n ? items : Array.from({ length: n }, (_, i) => items[Math.floor((i * items.length) / n)])).map((b) => b.slug);
 
 export const countryOf = (area: string) => area.split(",").pop()?.trim() || "elsewhere";
 export const regionOf = (area: string) => { const p = area.split(",").map((x) => x.trim()); return p.length >= 2 ? p[p.length - 2] : ""; };
@@ -68,10 +70,12 @@ export default function CountryBeaches() {
   const { country = "", region } = useParams();
   const [items, setItems] = useState<Item[] | null>(null);
   const [q, setQ] = useState("");
+  const [limit, setLimit] = useState(PAGE_SIZE);
   useEffect(() => {
     setItems(null);
-    api<{ items: Item[] }>("/beach-pages")
-      .then((r) => setItems(r.items.filter((b) => countrySlug(countryOf(b.area)) === country && (!region || countrySlug(regionOf(b.area)) === region))))
+    setLimit(PAGE_SIZE);
+    api<{ items: Item[] }>(`/beach-pages?country=${encodeURIComponent(country)}${region ? `&region=${encodeURIComponent(region)}` : ""}`)
+      .then((r) => setItems(r.items))
       .catch(() => setItems([]));
   }, [country, region]);
   const countryName = items?.length ? countryOf(items[0].area) : country.replace(/-/g, " ");
@@ -81,7 +85,8 @@ export default function CountryBeaches() {
     `Today's high and low tides for beaches in ${region ? `${name}, ${countryName}` : name}, with sea temperature, waves and the best time to swim.`,
     `/beaches/${country}${region ? `/${region}` : ""}`);
   if (items === null) return <TideLoader full label="Looking along the coast" />;
-  const shown = items.filter((b) => `${b.name} ${b.area}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const matched = items.filter((b) => `${b.name} ${b.area}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const shown = matched.slice(0, limit);
   return (
     <div data-testid="country-page" className="min-h-screen bg-[#070F18] px-6 py-10 text-[#F0F9FF]">
       <div className="mx-auto max-w-4xl">
@@ -93,7 +98,7 @@ export default function CountryBeaches() {
         </div>
         <p className="mt-12 font-mono text-xs tracking-[0.3em] text-[#38BDF8]">tide times today</p>
         <h1 data-testid="country-name" className="mt-2 font-display text-4xl font-bold tracking-tight sm:text-5xl">beaches in {name}</h1>
-        <p className="mt-3 text-sm text-[#8BA2B9]">{region && `${countryName} · `}{items.length} beaches · times are local to each beach</p>
+        <p className="mt-3 text-sm text-[#8BA2B9]">{region && `${countryName} · `}{items.length.toLocaleString()} beaches · times are local to each beach</p>
         {region && items.length > 0 && <RegionMap pins={items} />}
         {regions.length > 1 && (
           <nav data-testid="region-links" aria-label="Regions" className="mt-6 flex flex-wrap gap-2">
@@ -107,8 +112,8 @@ export default function CountryBeaches() {
         )}
         {items.length > 0 ? (
           <>
-            <CalmestBeach slugs={items.map((b) => b.slug)} place={name} />
-            <WeekendForecast slugs={items.map((b) => b.slug)} place={name} />
+            <CalmestBeach slugs={spread(items)} place={name} />
+            <WeekendForecast slugs={spread(items)} place={name} />
             <label className="mt-8 flex max-w-md items-center gap-3 rounded-full border border-[#1E3A57] bg-[#0B1724] px-5 py-3 focus-within:border-[#38BDF8]">
               <Search size={16} className="text-[#7DD3FC]" />
               <input data-testid="country-search-input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`search beaches in ${name}`}
@@ -130,6 +135,12 @@ export default function CountryBeaches() {
               ))}
               {!shown.length && <li data-testid="country-search-empty" className="px-5 py-6 text-sm text-[#8BA2B9]">no beaches match "{q}"</li>}
             </ul>
+            {matched.length > shown.length && (
+              <button data-testid="country-show-more-btn" onClick={() => setLimit((l) => l + PAGE_SIZE)}
+                className="mt-4 rounded-full border border-[#1E3A57] bg-[#0B1724] px-5 py-2 font-mono text-xs text-[#C9DCEC] transition-colors hover:border-[#38BDF8]">
+                show more · {matched.length - shown.length} left
+              </button>
+            )}
           </>
         ) : (
           <p data-testid="country-empty" className="mt-8 text-sm text-[#C9DCEC]">no beaches here yet. <Link to="/" className="text-[#7DD3FC] hover:underline">search for one</Link> to add it</p>

@@ -21,3 +21,6 @@ export function nearestPhoto(list: Bg[], lat: number, lon: number, maxKm = 25): 
   }
   return best;
 }
+
+export const gridKey = (lat: number, lon: number, grid: number) =>
+  `${(Math.floor(lat / grid) * grid).toFixed(1)},${(Math.floor(lon / grid) * grid).toFixed(1)}`;

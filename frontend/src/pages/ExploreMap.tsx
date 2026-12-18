@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Loader2, MapPin, Minus, Plus, Shuffle, TreePalm, X } from "lucide-react";
 import { api } from "../lib/api";
-import { kmBetween } from "../lib/geo";
+import { gridKey, kmBetween } from "../lib/geo";
 import { scoreColour, SwimScore } from "../components/SwimScore";
 import { Lightbox } from "../components/Lightbox";
 import { tidyTitle } from "../components/PhotoInfoCard";
@@ -12,6 +12,7 @@ import { usePageMeta } from "../lib/seo";
 
 type Placed = Bg & { lat: number; lon: number; i: number };
 const ZOOMS = [1, 2, 3, 4];
+const PIN_GRID = [1.5, 0.75, 0.4, 0.2];
 
 interface NearBeach { name: string; area: string; slug?: string; km: number; lat: number; lon: number }
 const BEACH_KM = 5;
@@ -96,15 +97,18 @@ export default function ExploreMap() {
   const [full, setFull] = useState<{ list: Placed[]; start: number } | null>(null);
 
   const [beaches, setBeaches] = useState<BeachPin[]>([]);
-  const [temps, setTemps] = useState<Record<string, number>>({});
-  const [scores, setScores] = useState<Record<string, SwimScore>>({});
+  const [total, setTotal] = useState(0);
+  const [temps, setTemps] = useState<{ grid: number; temps: Record<string, number> }>({ grid: 0.5, temps: {} });
+  const [scores, setScores] = useState<{ grid: number; scores: Record<string, SwimScore> }>({ grid: 0.5, scores: {} });
   const [colourBy, setColourBy] = useState<"temp" | "score">("temp");
   useEffect(() => {
     loadBackgrounds().then(setList);
-    api<{ items: BeachPin[] }>("/beach-pages").then((r) => setBeaches(r.items)).catch(() => {});
-    api<{ temps: Record<string, number> }>("/beach-temps").then((r) => setTemps(r.temps)).catch(() => {});
-    api<{ scores: Record<string, SwimScore> }>("/swim-scores").then((r) => setScores(r.scores)).catch(() => {});
+    api<{ grid: number; temps: Record<string, number> }>("/beach-temps").then(setTemps).catch(() => {});
+    api<{ grid: number; scores: Record<string, SwimScore> }>("/swim-scores").then(setScores).catch(() => {});
   }, []);
+  useEffect(() => {
+    api<{ items: BeachPin[]; total: number }>(`/beach-pins?grid=${PIN_GRID[zoom]}`).then((r) => { setBeaches(r.items); setTotal(r.total); }).catch(() => {});
+  }, [zoom]);
   const placed = useMemo(
     () => list.flatMap((b, i) => (typeof b.lat === "number" && typeof b.lon === "number" ? [{ ...b, lat: b.lat, lon: b.lon, i }] : [])),
     [list],
@@ -119,7 +123,7 @@ export default function ExploreMap() {
           <Link to="/" data-testid="map-back-btn" aria-label="Back to Tide" className="rounded-full border border-[#1E3A57] bg-[#0B1724]/90 p-2 hover:border-[#38BDF8]"><ArrowLeft size={18} /></Link>
           <div>
             <h1 className="font-display text-lg font-semibold">Coast map</h1>
-            <p className="font-mono text-[10px] text-[#8BA2B9]" data-testid="map-count">{placed.length} coastal photos · {beaches.length} beaches · tap a dot or a pin</p>
+            <p className="font-mono text-[10px] text-[#8BA2B9]" data-testid="map-count">{placed.length} coastal photos · {total.toLocaleString()} beaches{beaches.length < total ? ", zoom in for more" : ""} · tap a dot or a pin</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -147,7 +151,7 @@ export default function ExploreMap() {
               </button>
             );
           })}
-          {show !== "photos" && beaches.map((b) => { const t = temps[b.slug]; const sc = scores[b.slug]?.score; const c = colourBy === "temp" ? tempColour(t) : sc === undefined ? "#577390" : scoreColour(sc); return (
+          {show !== "photos" && beaches.map((b) => { const t = temps.temps[gridKey(b.lat, b.lon, temps.grid)]; const sc = scores.scores[gridKey(b.lat, b.lon, scores.grid)]?.score; const c = colourBy === "temp" ? tempColour(t) : sc === undefined ? "#577390" : scoreColour(sc); return (
             <Link key={b.slug} to={`/beach/${b.slug}`} data-testid={`map-beach-pin-${b.slug}`} data-temp={t ?? ""} data-score={sc ?? ""} aria-label={`${b.name} beach page${t !== undefined ? `, sea ${t}°C` : ""}${sc !== undefined ? `, swim score ${sc}` : ""}`} title={`${b.name}${t !== undefined ? ` · sea ${t}°C` : ""}${sc !== undefined ? ` · swim score ${sc}` : ""}`}
               className="group absolute z-10 -translate-x-1/2 -translate-y-full"
               style={{ left: `${((b.lon + 180) / 360) * 100}%`, top: `${((90 - b.lat) / 180) * 100}%` }}>

@@ -2,4 +2,6 @@
 <sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <sitemap><loc>https://tide.cool/sitemap-pages.xml</loc></sitemap>
   <sitemap><loc>https://tide.cool/api/sitemap-beaches.xml</loc></sitemap>
+  <sitemap><loc>https://tide.cool/api/sitemap-beaches.xml?page=2</loc></sitemap>
+  <sitemap><loc>https://tide.cool/api/sitemap-beaches.xml?page=3</loc></sitemap>
 </sitemapindex>
