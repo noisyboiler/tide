@@ -14,6 +14,7 @@ import { BeachWaves } from "../components/BeachWaves";
 import { TideLoader } from "../components/TideLoader";
 import { Lightbox } from "../components/Lightbox";
 import { NearbyBeaches } from "../components/NearbyBeaches";
+import { CalmerNearby } from "../components/CalmerNearby";
 import { BeachSwimScore } from "../components/SwimScore";
 import { TideRange } from "../components/TideRange";
 import { LowTideWalks } from "../components/LowTideWalks";
@@ -172,6 +173,7 @@ export default function BeachPage() {
             <h1 data-testid="beach-page-name" className="mt-2 font-display text-4xl font-bold tracking-tight sm:text-5xl lg:text-6xl">{b.name}</h1>
             <p className="mt-2 flex items-center gap-1.5 text-sm text-[#C9DCEC]"><MapPin size={14} className="text-[#FF6B6B]" />{b.area || formatCoords(b.lat, b.lon)}</p>
             {b.safety && <div className="mt-3"><SafetyBadge s={b.safety} testId="beach-page-safety" big /></div>}
+            {b.safety?.level === "danger" && <CalmerNearby slug={b.slug} />}
           </div>
           <div className="flex items-end gap-3">
             <PhotoMap lat={b.lat} lon={b.lon} className="w-40" testId="beach-page-map" />

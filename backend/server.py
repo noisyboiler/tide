@@ -1419,6 +1419,7 @@ def tiles(south: float, north: float, west: float, east: float, step: float = 0.
     return out
 
 
+OSM_FILL = json.loads((ROOT_DIR / "osm_fill_cells.json").read_text())
 SCOTLAND = ("scotland", "aberdeen", "highland", "argyll", "fife", "shetland", "orkney", "na h-eileanan", "western isles", "moray", "angus", "ayrshire",
             "lothian", "dumfries", "galloway", "scottish borders", "inverclyde", "renfrewshire", "dunbartonshire", "dundee", "edinburgh", "falkirk", "stirling", "perth")
 BOX_SEEDS = {
@@ -1434,7 +1435,10 @@ BOX_SEEDS = {
     "somerset-coves-2026-12": (tiles(51.10, 51.50, -3.85, -2.90), ("somerset",), "cove"),
     "scotland-2026-12": (tiles(54.63, 60.86, -8.65, -0.72, 0.3), SCOTLAND),
     "scotland-coves-2026-12": (tiles(54.63, 60.86, -8.65, -0.72, 0.3), SCOTLAND, "cove"),
+    "france-osm-2026-12": ([tuple(b) for b in OSM_FILL["FR"]], ("france",)),
+    "croatia-osm-2026-12": ([tuple(b) for b in OSM_FILL["HR"]], ("croatia",)),
 }
+SLOW_RUNS = {"france-osm-2026-12": 20, "croatia-osm-2026-12": 20}
 RELABEL = [("Somerset", 51.1, 51.6, -3.78, -2.85), ("Dorset", 50.4, 50.85, -2.95, -1.68), ("Devon", 50.1, 51.3, -4.5, -2.95), ("Cornwall", 49.8, 51.0, -6.5, -4.5)]
 
 
@@ -1546,7 +1550,7 @@ async def seed_boxes() -> None:
             await remember_beaches(fresh)
             total += len(fresh)
             await db.seed_runs.update_one({"run": run}, {"$set": {"run": run, "next": bi + 1, "found": total}}, upsert=True)
-            await asyncio.sleep(SEED_GAP)
+            await asyncio.sleep(SLOW_RUNS.get(run, SEED_GAP))
         await db.seed_runs.update_one({"run": run}, {"$set": {"count": total, "created_at": now_iso()}, "$unset": {"next": ""}})
         logger.info("box seed %s: %d beaches", run, total)
 
@@ -1566,7 +1570,8 @@ EUROPE = [("Q142", "France"), ("Q29", "Spain"), ("Q45", "Portugal"), ("Q38", "It
           ("Q225", "Bosnia and Herzegovina"), ("Q215", "Slovenia"), ("Q219", "Bulgaria"), ("Q218", "Romania"), ("Q212", "Ukraine"),
           ("Q20", "Norway"), ("Q34", "Sweden"), ("Q33", "Finland"), ("Q35", "Denmark"), ("Q183", "Germany"), ("Q55", "Netherlands"),
           ("Q31", "Belgium"), ("Q36", "Poland"), ("Q37", "Lithuania"), ("Q211", "Latvia"), ("Q191", "Estonia"), ("Q189", "Iceland"),
-          ("Q235", "Monaco"), ("Q4628", "Faroe Islands"), ("Q1410", "Gibraltar"), ("Q9676", "Isle of Man"), ("Q25230", "Guernsey"), ("Q785", "Jersey")]
+          ("Q235", "Monaco"), ("Q4628", "Faroe Islands"), ("Q1410", "Gibraltar"), ("Q9676", "Isle of Man"), ("Q25230", "Guernsey"), ("Q785", "Jersey"),
+          ("Q43", "Turkey", (40.0, 42.2, 25.9, 29.1)), ("Q159", "Russia", (41.0, 72.0, 19.0, 60.0))]
 WIKIDATA_Q = """SELECT ?b ?bLabel ?coord (SAMPLE(?townLabel) AS ?town) (SAMPLE(?regLabel) AS ?region) WHERE {
   ?b wdt:P31/wdt:P279* wd:Q40080; wdt:P17 wd:%s; wdt:P625 ?coord.
   OPTIONAL { ?b wdt:P131 ?t. ?t rdfs:label ?townLabel. FILTER(LANG(?townLabel)="en") }
@@ -1576,7 +1581,7 @@ WIKIDATA_Q = """SELECT ?b ?bLabel ?coord (SAMPLE(?townLabel) AS ?town) (SAMPLE(?
 POINT_RE = re.compile(r"Point\(([-\d.eE]+) ([-\d.eE]+)\)")
 
 
-async def wikidata_beaches(qid: str, country: str) -> list[dict]:
+async def wikidata_beaches(qid: str, country: str, box: tuple = (27, 72, -32, 45)) -> list[dict]:
     async with httpx.AsyncClient(timeout=120, headers={**OSM_HEADERS, "Accept": "application/sparql-results+json"}) as client:
         r = await client.get("https://query.wikidata.org/sparql", params={"query": WIKIDATA_Q % qid, "format": "json"})
     r.raise_for_status()
@@ -1587,7 +1592,7 @@ async def wikidata_beaches(qid: str, country: str) -> list[dict]:
         if not m or re.fullmatch(r"Q\d+", name) or name.lower() in GENERIC_BEACH or "naturist" in name.lower():
             continue
         lon, lat = float(m.group(1)), float(m.group(2))
-        if not (27 <= lat <= 72 and -32 <= lon <= 45):
+        if not (box[0] <= lat <= box[1] and box[2] <= lon <= box[3]):
             continue
         out.append({"name": name, "area": osm_area(x.get("town", {}).get("value"), x.get("region", {}).get("value"), country), "lat": lat, "lon": lon})
     return out
@@ -1603,11 +1608,11 @@ async def is_known_beach(row: dict) -> bool:
 async def seed_europe() -> None:
     state = await db.seed_runs.find_one({"run": EUROPE_RUN}) or {}
     for i in range(state.get("next", 0), len(EUROPE)):
-        qid, country = EUROPE[i]
+        qid, country, *box = EUROPE[i]
         rows = None
         for attempt in range(5):
             try:
-                rows = await wikidata_beaches(qid, country)
+                rows = await wikidata_beaches(qid, country, *box)
                 break
             except (httpx.HTTPError, ValueError, KeyError) as exc:
                 logger.info("europe seed %s: %s", country, exc)
@@ -2108,6 +2113,41 @@ async def nearby_beaches(slug: str):
     if len(NEARBY_CACHE) > 2000:
         NEARBY_CACHE.clear()
     NEARBY_CACHE[(slug, day)] = result
+    return result
+
+
+CALMER_CACHE: dict = {}
+
+
+@api.get("/beach-pages/{slug}/calmer")
+async def calmer_nearby(slug: str):
+    key = (slug, slot())
+    if key in CALMER_CACHE:
+        return CALMER_CACHE[key]
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "slug": 1, "lat": 1, "lon": 1})
+    if not b:
+        raise HTTPException(404, "Beach not found")
+    here = (b["lat"], b["lon"])
+    span = 0.36 / max(math.cos(math.radians(here[0])), 0.2)
+    known = await db.beaches.find({"slug": {"$ne": slug}, "lat": {"$gt": here[0] - 0.36, "$lt": here[0] + 0.36}, "lon": {"$gt": here[1] - span, "$lt": here[1] + span}},
+                                  {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1}).to_list(800)
+    by_cell: dict = {}
+    for d in sorted(known, key=lambda d: km_between(here, (d["lat"], d["lon"]))):
+        km = km_between(here, (d["lat"], d["lon"]))
+        if km <= 40 and d["name"].strip().lower() not in GENERIC_BEACH:
+            by_cell.setdefault(sea_cell(d["lat"], d["lon"]), {**d, "km": round(km, 1)})
+    cands = list(by_cell.values())[:12]
+    async with httpx.AsyncClient(timeout=8) as client:
+        mine = await cached_conditions(client, here[0], here[1])
+        conds = await asyncio.gather(*(cached_conditions(client, d["lat"], d["lon"]) for d in cands), return_exceptions=True)
+    limit = min(1.25, (mine or {}).get("wave_height") or 1.25)
+    ok = [(d, c) for d, c in zip(cands, conds) if isinstance(c, dict) and c.get("wave_height") is not None and c["wave_height"] < limit]
+    best = min(ok, key=lambda x: (x[1]["wave_height"], x[0]["km"]), default=None)
+    result = {"beach": {**best[0], "wave_height": best[1]["wave_height"], "water_temp": best[1].get("water_temp"), "rating": swim_rating(best[1]["wave_height"]),
+                        "safety": swim_safety(best[1])} if best else None, "checked": len(cands)}
+    if len(CALMER_CACHE) > 2000:
+        CALMER_CACHE.clear()
+    CALMER_CACHE[key] = result
     return result
 
 
