@@ -6,8 +6,10 @@ import uuid
 from collections import Counter
 from contextlib import suppress
 from datetime import datetime, timedelta, timezone
+from html import escape
 from pathlib import Path
 from typing import Optional
+from urllib.parse import urlparse
 
 import httpx
 import requests
@@ -25,6 +27,7 @@ ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
 from storage import APP_NAME, get_object, put_object  # noqa: E402
+from emailer import send_email  # noqa: E402
 
 client = AsyncIOMotorClient(os.environ['MONGO_URL'])
 db = client[os.environ['DB_NAME']]
@@ -114,7 +117,7 @@ def public_user(u: dict) -> dict:
 
 
 def me_user(u: dict) -> dict:
-    return {**public_user(u), "email": u.get("email", "")}
+    return {**public_user(u), "email": u.get("email", ""), "email_alerts": u.get("email_alerts", True)}
 
 
 async def serialize_waves(waves: list[dict], viewer_id: str) -> list[dict]:
@@ -279,11 +282,14 @@ class ProfileIn(BaseModel):
     bio: Optional[str] = Field(default=None, max_length=160)
     avatar_path: Optional[str] = None
     banner_path: Optional[str] = None
+    email_alerts: Optional[bool] = None
 
 
 @api.patch("/me")
 async def update_me(body: ProfileIn, user: dict = Depends(member)):
     update: dict = {}
+    if body.email_alerts is not None:
+        update["email_alerts"] = body.email_alerts
     if body.name is not None:
         update["name"] = body.name.strip()
     if body.bio is not None:
@@ -329,13 +335,13 @@ async def get_profile(handle: str, user: dict = Depends(member)):
 
 
 @api.post("/users/{handle}/follow")
-async def follow(handle: str, user: dict = Depends(member)):
+async def follow(handle: str, request: Request, user: dict = Depends(member)):
     u = await user_by_handle(handle)
     if u["user_id"] == user["user_id"]:
         raise HTTPException(400, "You can't follow yourself")
     with suppress(DuplicateKeyError):
         await db.follows.insert_one({"follower_id": user["user_id"], "followee_id": u["user_id"], "created_at": now_iso()})
-        await notify(u["user_id"], user["user_id"], "follow")
+        await notify(u["user_id"], user["user_id"], "follow", origin=app_origin(request))
     return {"is_following": True, "followers_count": await db.follows.count_documents({"followee_id": u["user_id"]})}
 
 
@@ -410,7 +416,7 @@ async def live_wave(wave_id: str) -> dict:
 
 
 @api.post("/waves")
-async def create_wave(body: WaveIn, user: dict = Depends(member)):
+async def create_wave(body: WaveIn, request: Request, user: dict = Depends(member)):
     text = body.text.strip()
     if len(text) > MAX_TEXT:
         raise HTTPException(400, f"Waves are limited to {MAX_TEXT} characters")
@@ -418,10 +424,10 @@ async def create_wave(body: WaveIn, user: dict = Depends(member)):
         raise HTTPException(400, "A wave needs words or a photo")
     image_path = await owned_file(body.image_path, user["user_id"])
     parent = await live_wave(body.parent_id) if body.parent_id else None
-    return await insert_wave(user, text, image_path, parent)
+    return await insert_wave(user, text, image_path, parent, app_origin(request))
 
 
-async def insert_wave(user: dict, text: str, image_path: Optional[str], parent: Optional[dict] = None) -> dict:
+async def insert_wave(user: dict, text: str, image_path: Optional[str], parent: Optional[dict] = None, origin: Optional[str] = None) -> dict:
     parent_id = parent["wave_id"] if parent else None
     doc = {"wave_id": f"wave_{uuid.uuid4().hex[:12]}", "author_id": user["user_id"], "text": text,
            "image_path": image_path, "parent_id": parent_id, "created_at": now_iso(),
@@ -429,7 +435,7 @@ async def insert_wave(user: dict, text: str, image_path: Optional[str], parent: 
     await db.waves.insert_one(doc.copy())
     if parent:
         await db.waves.update_one({"wave_id": parent_id}, {"$inc": {"echo_count": 1}})
-        await notify(parent["author_id"], user["user_id"], "echo", parent_id, doc["wave_id"])
+        await notify(parent["author_id"], user["user_id"], "echo", parent_id, doc["wave_id"], origin)
     return (await serialize_waves([doc], user["user_id"]))[0]
 
 
@@ -567,13 +573,66 @@ async def publish_image_wave(user: dict, text: str, data: bytes, content_type: s
 
 
 # ---------- notifications ----------
-async def notify(recipient_id: str, actor_id: str, kind: str, wave_id: Optional[str] = None, ref_id: Optional[str] = None) -> None:
+async def notify(recipient_id: str, actor_id: str, kind: str, wave_id: Optional[str] = None, ref_id: Optional[str] = None,
+                 origin: Optional[str] = None) -> None:
     if recipient_id == actor_id:
         return
     key = {"user_id": recipient_id, "actor_id": actor_id, "type": kind, "wave_id": wave_id, "ref_id": ref_id}
     with suppress(DuplicateKeyError):
-        await db.notifications.update_one(key, {"$set": {"created_at": now_iso(), "read": False},
-                                                "$setOnInsert": {"notif_id": f"ntf_{uuid.uuid4().hex[:12]}"}}, upsert=True)
+        res = await db.notifications.update_one(key, {"$set": {"created_at": now_iso(), "read": False},
+                                                      "$setOnInsert": {"notif_id": f"ntf_{uuid.uuid4().hex[:12]}"}}, upsert=True)
+        if res.upserted_id is not None and kind in ("follow", "echo"):
+            task = asyncio.create_task(email_alert(recipient_id, actor_id, kind, ref_id, origin))
+            ALERT_TASKS.add(task)
+            task.add_done_callback(ALERT_TASKS.discard)
+
+
+ALERT_TASKS: set = set()
+ALERT_GAP = timedelta(minutes=10)
+
+
+def app_origin(request: Request) -> Optional[str]:
+    # Only trust the browser's Origin when it is this same host, so email links always point at Tide.
+    origin = request.headers.get("origin") or ""
+    host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").split(",")[0].strip()
+    return origin if origin.startswith("https://") and host and urlparse(origin).netloc == host else None
+
+
+async def email_alert(recipient_id: str, actor_id: str, kind: str, reply_id: Optional[str], origin: Optional[str]) -> None:
+    try:
+        r = await db.users.find_one({"user_id": recipient_id}, {"_id": 0})
+        actor = await db.users.find_one({"user_id": actor_id}, {"_id": 0})
+        if not r or not actor or not r.get("email") or r.get("is_sample") or r.get("email_alerts") is False:
+            return
+        cutoff = (datetime.now(timezone.utc) - ALERT_GAP).isoformat()
+        claimed = await db.users.update_one(
+            {"user_id": recipient_id, "$or": [{"last_alert_at": {"$exists": False}}, {"last_alert_at": {"$lt": cutoff}}]},
+            {"$set": {"last_alert_at": now_iso()}})
+        if not claimed.modified_count:
+            return
+        name, handle = escape(actor.get("name") or "A sailor"), escape(actor.get("handle") or "")
+        if kind == "follow":
+            subject = f"{actor.get('name') or 'A sailor'} followed you on Tide"
+            line = f"<strong>{name}</strong> (@{handle}) started following you."
+            path = f"/u/{handle}"
+            extra = ""
+        else:
+            reply = await db.waves.find_one({"wave_id": reply_id}, {"_id": 0, "text": 1}) if reply_id else None
+            subject = f"{actor.get('name') or 'A sailor'} echoed your wave on Tide"
+            line = f"<strong>{name}</strong> (@{handle}) echoed your wave:"
+            path = f"/wave/{escape(reply_id or '')}"
+            extra = (f'<p style="margin:12px 0;padding:12px 14px;border-left:3px solid #38BDF8;background:#F0F9FF;color:#0B1724">'
+                     f'{escape((reply or {}).get("text", ""))[:280]}</p>')
+        button = (f'<p style="margin:20px 0"><a href="{origin}{path}" style="background:#FF6B6B;color:#ffffff;text-decoration:none;'
+                  f'padding:10px 18px;border-radius:999px;font-weight:bold">Open Tide</a></p>') if origin else ""
+        html = (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="padding:24px;font-family:Arial,sans-serif;color:#0B1724">'
+                f'<p style="font-size:20px;font-weight:bold;margin:0 0 16px">tide</p>'
+                f'<p>Hi {escape(r.get("name") or "there")},</p><p>{line}</p>{extra}{button}'
+                f'<p style="font-size:12px;color:#577390;margin-top:24px">Sent by Tide. You get at most one alert every 10 minutes. '
+                f'You can turn email alerts off on your Notifications page in Tide.</p></td></tr></table>')
+        await send_email(to=[r["email"]], subject=subject, html=html, idempotency_key=f"alert-{recipient_id}-{kind}-{actor_id}-{reply_id}")
+    except Exception as exc:  # alerts must never break the action that triggered them
+        logger.warning("email alert skipped: %s", exc)
 
 
 @api.get("/notifications")

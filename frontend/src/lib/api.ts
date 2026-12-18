@@ -16,6 +16,7 @@ export interface User {
 }
 export interface Me extends User {
   email: string;
+  email_alerts: boolean;
 }
 export interface Profile extends User {
   waves_count: number;

@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { formatDistanceToNowStrict } from "date-fns";
-import { MessageCircle, Shell, UserPlus } from "lucide-react";
-import { api, errMsg, NOTIFS_READ_EVENT, User } from "../lib/api";
+import { Mail, MessageCircle, Shell, UserPlus } from "lucide-react";
+import { toast } from "sonner";
+import { api, errMsg, Me, NOTIFS_READ_EVENT, User } from "../lib/api";
+import { useAuth } from "../lib/auth";
 import { Avatar } from "../components/Avatar";
 import { TideLoader } from "../components/TideLoader";
 
@@ -43,6 +45,33 @@ function NotifRow({ n }: { n: Notif }) {
   );
 }
 
+function EmailToggle() {
+  const { user, setUser } = useAuth();
+  const [busy, setBusy] = useState(false);
+  if (!user) return null;
+  const on = user.email_alerts !== false;
+  const flip = async () => {
+    setBusy(true);
+    try {
+      setUser(await api<Me>("/me", { method: "PATCH", json: { email_alerts: !on } }));
+      toast.success(on ? "Email alerts turned off" : "Email alerts turned on");
+    } catch (e) {
+      toast.error(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <button data-testid="email-alerts-toggle" role="switch" aria-checked={on} onClick={flip} disabled={busy}
+      className="flex items-center gap-2 text-xs text-[#8BA2B9] disabled:opacity-60" title="Email me when someone follows me or echoes my wave">
+      <Mail size={15} /> Email alerts
+      <span className={`relative inline-block h-5 w-9 shrink-0 rounded-full transition-colors ${on ? "bg-[#14B8A6]" : "bg-[#1E3A57]"}`}>
+        <span className={`absolute left-0 top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${on ? "translate-x-[18px]" : "translate-x-0.5"}`} />
+      </span>
+    </button>
+  );
+}
+
 export default function NotificationsPage() {
   const [items, setItems] = useState<Notif[] | null>(null);
   const [error, setError] = useState("");
@@ -59,8 +88,9 @@ export default function NotificationsPage() {
 
   return (
     <div data-testid="notifications-page">
-      <div className="sticky top-0 z-30 border-b border-[#1E3A57] bg-[#070F18]/85 px-4 py-4 backdrop-blur-md max-sm:top-[57px]">
+      <div className="sticky top-0 z-30 flex items-center justify-between border-b border-[#1E3A57] bg-[#070F18]/85 px-4 py-4 backdrop-blur-md max-sm:top-[57px]">
         <h1 className="font-display text-xl font-semibold">Notifications</h1>
+        <EmailToggle />
       </div>
       {error && <p className="p-8 text-center text-sm text-[#FF6B6B]">{error}</p>}
       {!items && !error && <TideLoader label="Checking the tide line" />}

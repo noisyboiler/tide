@@ -5,10 +5,10 @@ import { signInWithGoogle, useAuth } from "../lib/auth";
 const HERO = "https://images.unsplash.com/photo-1508624217470-5ef0f947d8be?auto=format&fit=crop&w=2000&q=80";
 
 const FEATURES = [
-  { icon: Waves, title: "Waves", text: "Say it in 280 characters, add a photo from the deck." },
-  { icon: Shell, title: "Shells", text: "Collect the waves you love." },
-  { icon: Repeat2, title: "Ripples", text: "Pass a good wave along to your crew." },
-  { icon: Anchor, title: "My Harbor", text: "A calm feed of the sailors you follow." },
+  { icon: Waves, title: "waves", text: "say it in 280 characters, add a photo from the deck" },
+  { icon: Shell, title: "shells", text: "collect the waves you love" },
+  { icon: Repeat2, title: "ripples", text: "pass a good wave along to your crew" },
+  { icon: Anchor, title: "my harbor", text: "a calm feed of the sailors you follow" },
 ];
 
 function GoogleIcon() {
@@ -32,19 +32,19 @@ export default function Landing() {
       <div className="relative z-10 mx-auto flex min-h-screen max-w-6xl flex-col px-6 py-8 sm:px-10">
         <Logo />
         <div className="flex flex-1 flex-col justify-center py-16">
-          <p className="tide-rise mb-5 font-mono text-xs uppercase tracking-[0.3em] text-[#38BDF8]">the social sea for everyone</p>
+          <p className="tide-rise mb-5 font-mono text-xs tracking-[0.3em] text-[#38BDF8]">the social sea</p>
           <h1 className="tide-rise max-w-3xl font-display text-5xl font-bold leading-[1.02] tracking-tight sm:text-6xl lg:text-7xl" style={{ animationDelay: "80ms" }}>
-            The sea is talking.
-            {!user && (<><br /><span className="text-[#FF6B6B]" data-testid="join-the-tide">join the tide.</span></>)}
+            the sea is talking
+            {!user && (<><br /><span className="text-[#FF6B6B]" data-testid="join-the-tide">join the tide</span></>)}
           </h1>
           <p className="tide-rise mt-6 max-w-lg text-base text-[#C9DCEC] sm:text-lg" style={{ animationDelay: "160ms" }}>
-            Short posts, quick replies and a feed of the people you follow, made for sailors, surfers, divers and anyone who loves the coast.
+            short posts, quick replies and a feed of the people you follow, made for sailors, surfers, divers and anyone who loves the coast
           </p>
           <div className="tide-rise mt-10 flex flex-col items-start gap-3" style={{ animationDelay: "240ms" }}>
             <button data-testid="google-signin-btn" onClick={signInWithGoogle} className="tide-btn flex items-center gap-3 rounded-full bg-[#F0F9FF] px-7 py-3.5 text-base font-semibold text-[#070F18] shadow-[0_0_40px_rgba(56,189,248,0.25)] hover:bg-white">
-              <GoogleIcon /> Continue with Google
+              <GoogleIcon /> continue with google
             </button>
-            <p className="text-xs text-[#8BA2B9]">One tap to join. No passwords to remember.</p>
+            <p className="text-xs text-[#8BA2B9]">one tap to join, no passwords to remember</p>
           </div>
         </div>
         <div className="grid gap-px overflow-hidden rounded-2xl border border-[#1E3A57]/70 bg-[#1E3A57]/50 sm:grid-cols-4">

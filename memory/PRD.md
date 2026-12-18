@@ -26,6 +26,9 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Dec 18 2026: Share to Tide (Instagram post → Wave with photo + caption), Instagram badge on profiles, Notifications page (follow/shell/echo, unread badge, polled every 30s), Trending Currents (top hashtags last 24h; sidebar + Search page on mobile), "for juliette" top-right text
 - Security: all POST/PATCH/DELETE /api calls need header X-Tide-Client: web (blocks cross-site form posts); Instagram callback must match the signed-in user; Instagram expiry returns 409 (not 401)
 
+- Email alerts (Dec 18 2026): Emergent managed email (backend/emailer.py + email_guard.py), sender 'Tide'; sent on new follow or echo, max one per recipient per 10 min, skipped for sample accounts; on/off switch on Notifications page (users.email_alerts). Links only when request Origin matches the app host.
+- Landing page: all text lowercase, no full stops ("the social sea", "the sea is talking", "join the tide")
+
 ## Backlog
 - P1: Notifications, bookmarks, trending hashtags, quote-ripples, edit handle
 - P1 (from review): hide Echoes of sunk waves, restrict unpublished/deleted photo access, thread navigation race, OAuth state check
