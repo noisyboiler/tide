@@ -61,3 +61,5 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Live Echo/Ripple/Shell counts: lists refresh counts every 10s via public POST /api/waves/counts (max 100 ids)
 - Signed-in layout: full-screen backdrop of the user's chosen cover (fallback: Cover of the Week), social panel (nav+feed+sidebar) glass panel on the right; nav icons-only below 2xl, sidebar from xl
 - Landing map click opens photo info card (PhotoInfoCard.tsx)
+- Signed-in panel default = slim 10vw MiniRail (nav icons, compose, mini Open Sea feed, 20s refresh); edge chevron or any click expands to full panel (nav+480px feed; sidebar only >=1800px); state in localStorage tide:panel-full
+- Change scene button (bottom-left) picks random catalog photo -> PATCH /me coastal_banner

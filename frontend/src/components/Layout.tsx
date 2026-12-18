@@ -2,7 +2,7 @@ import { ReactNode, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import * as Dialog from "@radix-ui/react-dialog";
 import { toast } from "sonner";
-import { Anchor, Bell, Compass, Gem, Globe2, Instagram, LogOut, PenLine, User as UserIcon, Waves, X } from "lucide-react";
+import { Anchor, Bell, ChevronLeft, ChevronRight, Compass, Gem, Globe2, Instagram, LogOut, PenLine, User as UserIcon, Waves, X } from "lucide-react";
 import { InstagramDialog } from "./InstagramDialog";
 import { useAuth } from "../lib/auth";
 import { api, NEW_WAVE_EVENT, NOTIFS_READ_EVENT, Wave } from "../lib/api";
@@ -11,6 +11,7 @@ import { Avatar } from "./Avatar";
 import { Composer } from "./Composer";
 import { RightSidebar } from "./RightSidebar";
 import { SceneryBackdrop } from "./SceneryBackdrop";
+import { MiniRail } from "./MiniRail";
 
 function Badge({ n }: { n: number }) {
   if (n <= 0) return null;
@@ -64,38 +65,38 @@ function LeftNav({ onCompose, onInstagram, unread }: { onCompose: () => void; on
   const { user, logout } = useAuth();
   const nav = useNav();
   return (
-    <header className="sticky top-0 z-40 hidden h-screen w-20 shrink-0 flex-col justify-between border-r border-[#1E3A57]/60 px-2 py-4 sm:flex 2xl:w-64 2xl:px-4">
+    <header className="sticky top-0 z-40 hidden h-screen w-20 shrink-0 flex-col justify-between border-r border-[#1E3A57]/60 px-2 py-4 sm:flex min-[1800px]:w-64 min-[1800px]:px-4">
       <div className="flex flex-col gap-1">
-        <Link to="/home" className="mb-4 px-3 py-2" data-testid="nav-logo"><span className="2xl:hidden"><Logo withText={false} /></span><span className="hidden 2xl:inline"><Logo /></span></Link>
+        <Link to="/home" className="mb-4 px-3 py-2" data-testid="nav-logo"><span className="min-[1800px]:hidden"><Logo withText={false} /></span><span className="hidden min-[1800px]:inline"><Logo /></span></Link>
         {nav.map(({ to, label, icon: Icon, id, active }) => (
           <Link key={id} to={to} data-testid={id} aria-label={label} className={`group flex items-center gap-4 rounded-full px-3 py-3 text-lg transition-colors hover:bg-[#102235] ${active ? "font-bold text-[#F0F9FF]" : "text-[#C9DCEC]"}`}>
             <span className="relative">
               <Icon size={24} className={`transition-transform group-hover:-translate-y-0.5 ${active ? "text-[#38BDF8]" : ""}`} strokeWidth={active ? 2.4 : 1.8} />
               {id === "nav-notifications" && <Badge n={unread} />}
             </span>
-            <span className="hidden 2xl:inline">{label}</span>
+            <span className="hidden min-[1800px]:inline">{label}</span>
           </Link>
         ))}
         <button data-testid="nav-instagram-btn" onClick={onInstagram} aria-label="Instagram" className="group flex items-center gap-4 rounded-full px-3 py-3 text-lg text-[#C9DCEC] transition-colors hover:bg-[#102235]">
           <Instagram size={24} strokeWidth={1.8} className="transition-transform group-hover:-translate-y-0.5" />
-          <span className="hidden 2xl:inline">Instagram</span>
+          <span className="hidden min-[1800px]:inline">Instagram</span>
         </button>
-        <button data-testid="nav-cast-wave-btn" onClick={onCompose} className="tide-btn mt-4 flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#FF6B6B] to-[#FF8E72] p-3 font-bold text-white hover:shadow-[0_0_24px_rgba(255,107,107,0.45)] 2xl:px-4">
-          <PenLine size={20} /><span className="hidden 2xl:inline">Cast Wave</span>
+        <button data-testid="nav-cast-wave-btn" onClick={onCompose} className="tide-btn mt-4 flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#FF6B6B] to-[#FF8E72] p-3 font-bold text-white hover:shadow-[0_0_24px_rgba(255,107,107,0.45)] min-[1800px]:px-4">
+          <PenLine size={20} /><span className="hidden min-[1800px]:inline">Cast Wave</span>
         </button>
       </div>
       {user && (
-        <div className="flex items-center gap-3 rounded-full p-2 2xl:rounded-2xl 2xl:border 2xl:border-[#1E3A57]/60">
+        <div className="flex items-center gap-3 rounded-full p-2 min-[1800px]:rounded-2xl min-[1800px]:border min-[1800px]:border-[#1E3A57]/60">
           <Link to={`/u/${user.handle}`} data-testid="nav-user-bubble"><Avatar user={user} className="w-10 h-10" /></Link>
-          <div className="hidden min-w-0 flex-1 2xl:block">
+          <div className="hidden min-w-0 flex-1 min-[1800px]:block">
             <p className="truncate text-sm font-semibold">{user.name}</p>
             <p className="truncate text-xs text-[#8BA2B9]">@{user.handle}</p>
           </div>
-          <button data-testid="logout-btn" onClick={logout} aria-label="Sign out" title="Sign out" className="hidden rounded-full p-2 text-[#8BA2B9] hover:bg-[#102235] hover:text-[#FF6B6B] 2xl:block"><LogOut size={18} /></button>
+          <button data-testid="logout-btn" onClick={logout} aria-label="Sign out" title="Sign out" className="hidden rounded-full p-2 text-[#8BA2B9] hover:bg-[#102235] hover:text-[#FF6B6B] min-[1800px]:block"><LogOut size={18} /></button>
         </div>
       )}
       {user && (
-        <button data-testid="logout-btn-compact" onClick={logout} aria-label="Sign out" title="Sign out" className="mx-auto mt-2 rounded-full p-3 text-[#8BA2B9] hover:bg-[#102235] hover:text-[#FF6B6B] 2xl:hidden"><LogOut size={20} /></button>
+        <button data-testid="logout-btn-compact" onClick={logout} aria-label="Sign out" title="Sign out" className="mx-auto mt-2 rounded-full p-3 text-[#8BA2B9] hover:bg-[#102235] hover:text-[#FF6B6B] min-[1800px]:hidden"><LogOut size={20} /></button>
       )}
     </header>
   );
@@ -133,6 +134,12 @@ export default function Layout({ children }: { children: ReactNode }) {
   const igResult = params.get("instagram");
   const { pathname } = useLocation();
   const [unread, setUnread] = useState(0);
+  const nav = useNav();
+  const [full, setFullState] = useState(() => localStorage.getItem("tide:panel-full") === "1");
+  const setFull = (v: boolean) => {
+    localStorage.setItem("tide:panel-full", v ? "1" : "0");
+    setFullState(v);
+  };
 
   useEffect(() => {
     const load = () => api<{ count: number }>("/notifications/unread_count").then((r) => setUnread(r.count)).catch(() => {});
@@ -158,13 +165,26 @@ export default function Layout({ children }: { children: ReactNode }) {
   return (
     <div className="relative min-h-screen text-[#F0F9FF]">
       <SceneryBackdrop />
-      <div data-testid="social-panel" className="relative z-10 ml-auto flex min-h-screen w-full bg-[#070F18]/80 shadow-[-30px_0_60px_rgba(2,8,18,0.45)] backdrop-blur-md sm:w-fit sm:border-l sm:border-[#1E3A57]/50">
-        <LeftNav onCompose={() => setOpen(true)} onInstagram={() => setIgOpen(true)} unread={unread} />
-        <main className="min-h-screen min-w-0 flex-1 border-r sm:w-[600px] sm:flex-none border-[#1E3A57]/60 pb-24 sm:pb-8">
-          <MobileChrome onCompose={() => setOpen(true)} onInstagram={() => setIgOpen(true)} unread={unread} />
-          {children}
-        </main>
-        <RightSidebar />
+      <div data-testid="social-panel" data-full={full} className="relative z-10 ml-auto flex min-h-screen w-full bg-[#070F18]/80 shadow-[-30px_0_60px_rgba(2,8,18,0.45)] backdrop-blur-md sm:w-fit sm:border-l sm:border-[#1E3A57]/50">
+        <div className="absolute inset-y-0 left-0 hidden w-7 -translate-x-full sm:block">
+          <button data-testid="panel-toggle-btn" onClick={() => setFull(!full)} aria-label={full ? "Shrink the feed" : "Open the full feed"} title={full ? "shrink the feed" : "open the full feed"}
+            className="sticky top-[46vh] flex h-16 w-7 items-center justify-center rounded-l-xl border border-r-0 border-[#1E3A57]/60 bg-[#070F18]/75 text-[#7DD3FC] backdrop-blur-md transition-colors hover:bg-[#102235]">
+            {full ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
+          </button>
+        </div>
+        {!full && (
+          <div className="hidden sm:block">
+            <MiniRail nav={nav} onCompose={() => setOpen(true)} onOpen={() => setFull(true)} unread={unread} />
+          </div>
+        )}
+        <div className={`flex w-full ${full ? "" : "sm:hidden"}`}>
+          <LeftNav onCompose={() => setOpen(true)} onInstagram={() => setIgOpen(true)} unread={unread} />
+          <main className="min-h-screen min-w-0 flex-1 border-r sm:w-[480px] sm:flex-none border-[#1E3A57]/60 pb-24 sm:pb-8">
+            <MobileChrome onCompose={() => setOpen(true)} onInstagram={() => setIgOpen(true)} unread={unread} />
+            {children}
+          </main>
+          <RightSidebar />
+        </div>
       </div>
       <ComposeDialog open={open} setOpen={setOpen} />
       <InstagramDialog open={igOpen} setOpen={setIgOpen} />

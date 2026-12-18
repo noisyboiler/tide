@@ -72,7 +72,7 @@ export function RightSidebar() {
   }, []);
 
   return (
-    <aside className="sticky top-0 hidden h-screen w-[320px] shrink-0 space-y-4 overflow-y-auto p-4 xl:block">
+    <aside className="sticky top-0 hidden h-screen w-[320px] shrink-0 space-y-4 overflow-y-auto p-4 min-[1800px]:block">
       <SearchBar />
       <section data-testid="who-to-follow-card" className="rounded-2xl border border-[#1E3A57]/60 bg-[#0B1724]/70 p-4">
         <h2 className="mb-2 font-display text-lg font-semibold">Sailors to follow</h2>
