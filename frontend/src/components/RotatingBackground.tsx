@@ -6,6 +6,7 @@ import { PhotoInfoCard } from "./PhotoInfoCard";
 import { TideCurve } from "./TideCurve";
 import { LocationPrompt } from "./LocationPrompt";
 import { NearestBeachButton } from "./NearestBeachButton";
+import { TideSearch } from "./TideSearch";
 import { Dismissible } from "./Dismissible";
 
 export interface Bg {
@@ -128,6 +129,7 @@ export function NextViewButton({ onNext, bg, total }: Controls) {
               className="mt-1.5 rounded-lg bg-[#070F18]/55 px-2 py-1.5 text-[#C9DCEC] backdrop-blur-md" />
           </Dismissible>
         )}
+      <TideSearch />
       <NearestBeachButton />
       <button data-testid="next-background-btn" onClick={onNext} disabled={!total} aria-label="Show the next coastal view" title="next view"
         className="tide-btn cursor-tide-logo flex h-12 w-12 items-center justify-center rounded-full bg-[#38BDF8] text-[#070F18] shadow-[0_0_24px_rgba(56,189,248,0.35)] hover:bg-[#7DD3FC] disabled:opacity-40">

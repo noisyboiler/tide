@@ -84,3 +84,4 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Nearest beach: GET /api/nearest-beach (Photon komoot, natural:beach, nearest by haversine, cached) + NearestBeachButton popover with directions; landing + signed-in
 - Close X on floating features via Dismissible (lib/hidden.ts, localStorage tide:hidden); 'show hidden (n)' in landing footer + MiniRail; location line now just place name
 - Sunrise/sunset in /api/tides (Open-Meteo forecast daily) shown with icons on main tide curves; beach card shows water temp, wave height/period (Open-Meteo marine current), beach cache per hour
+- Tide times search: GET /api/places?q (Open-Meteo geocoding, cached) + TideSearch.tsx popover (debounced search, pick place -> TideCurve with tides/sun/moon, inland message); landing + signed-in controls

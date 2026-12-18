@@ -10,6 +10,7 @@ import { CalmClock } from "./CalmClock";
 import { TideCurve } from "./TideCurve";
 import { LocationPrompt } from "./LocationPrompt";
 import { NearestBeachButton } from "./NearestBeachButton";
+import { TideSearch } from "./TideSearch";
 import { Dismissible } from "./Dismissible";
 import { FavouritesStrip, SceneGreeting, ShareSceneButton } from "./SceneExtras";
 
@@ -59,6 +60,7 @@ function SceneControls({ current, bg, busy, setCover, onCalm, sound, toggleSound
             <TideCurve lat={bg.lat} lon={bg.lon} testId="scene-tides" moon className="w-40 rounded-lg bg-[#070F18]/55 px-2 py-1.5 text-[#C9DCEC] backdrop-blur-md" />
           </Dismissible>
         )}
+        <TideSearch align="start" />
         <NearestBeachButton align="start" />
         <button data-testid="change-scene-btn" onClick={swap} disabled={busy} aria-label={cycleFavs ? "Next favourite scene" : "Change scene"} title={cycleFavs ? `next favourite (${favs.length})` : "next view"}
           className="tide-btn cursor-tide-logo flex h-12 w-12 items-center justify-center rounded-full bg-[#38BDF8] text-[#070F18] shadow-[0_0_24px_rgba(56,189,248,0.35)] hover:bg-[#7DD3FC] disabled:opacity-60">

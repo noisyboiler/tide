@@ -1094,6 +1094,29 @@ async def nearest_beach(lat: float = Query(ge=-90, le=90), lon: float = Query(ge
     return result
 
 
+PLACE_CACHE: dict = {}
+
+
+@api.get("/places")
+async def search_places(q: str = Query(min_length=2, max_length=80)):
+    key = q.strip().lower()
+    if key in PLACE_CACHE:
+        return PLACE_CACHE[key]
+    try:
+        async with httpx.AsyncClient(timeout=8) as client:
+            r = await client.get("https://geocoding-api.open-meteo.com/v1/search", params={"name": q.strip(), "count": 8, "language": "en", "format": "json"})
+        r.raise_for_status()
+        rows = r.json().get("results") or []
+    except (httpx.HTTPError, ValueError):
+        raise HTTPException(502, "Place search is out of reach right now")
+    out = [{"name": p["name"], "area": ", ".join(x for x in dict.fromkeys([p.get("admin1"), p.get("country")]) if x),
+            "lat": p["latitude"], "lon": p["longitude"]} for p in rows if "latitude" in p]
+    if len(PLACE_CACHE) > 2000:
+        PLACE_CACHE.clear()
+    PLACE_CACHE[key] = out
+    return out
+
+
 @api.get("/me/scene-of-the-day")
 async def scene_of_the_day(day: str = Query(pattern=r"^\d{4}-\d{2}-\d{2}$"), user: dict = Depends(member)):
     n = int(hashlib.sha256(f"{user['user_id']}:{day}".encode()).hexdigest(), 16)
