@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Droplets, MapPin, Waves } from "lucide-react";
 import { api, mediaUrl, Scene } from "../lib/api";
@@ -12,6 +12,8 @@ import { TideCurve } from "../components/TideCurve";
 import { BestSwimTime } from "../components/BestSwimTime";
 import { BeachWaves } from "../components/BeachWaves";
 import { TideLoader } from "../components/TideLoader";
+import { ShareBeachButton } from "../components/ShareBeachButton";
+import { track } from "../lib/track";
 import { tidyTitle } from "../components/PhotoInfoCard";
 
 interface BeachData {
@@ -100,6 +102,12 @@ export default function BeachPage() {
     b ? `Tide times for ${b.name}${b.area ? `, ${b.area}` : ""}: 7 days of high and low tides, sunrise and sunset, sea temperature, wave height and the best time to swim today.` : undefined,
     `/beach/${slug}`);
   useBeachLd(b || null);
+  const viewed = useRef("");
+  useEffect(() => {
+    if (!b || viewed.current === b.slug) return;
+    viewed.current = b.slug;
+    track("beach_page_view", { beach_name: b.name, beach_area: b.area, beach_slug: b.slug, country: b.area.split(",").pop()?.trim() || "" });
+  }, [b]);
   if (b === undefined) return <TideLoader full label="Finding the beach" />;
   if (b === null) return (
     <div data-testid="beach-page-missing" className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#070F18] text-[#C9DCEC]">
@@ -116,7 +124,7 @@ export default function BeachPage() {
           <Link to="/" aria-label="Back to Tide" data-testid="beach-page-home"><Logo /></Link>
           <Link to="/beaches" data-testid="beach-page-all" className="flex items-center gap-1.5 font-mono text-xs text-[#C9DCEC] hover:text-white"><ArrowLeft size={13} /> all beaches</Link>
         </div>
-        <div className="mt-24 flex flex-wrap items-end justify-between gap-6">
+        <div className="relative z-20 mt-24 flex flex-wrap items-end justify-between gap-6">
           <div className="tide-rise">
             <p className="font-mono text-xs tracking-[0.3em] text-[#38BDF8]">tide times</p>
             <h1 data-testid="beach-page-name" className="mt-2 font-display text-4xl font-bold tracking-tight sm:text-5xl lg:text-6xl">{b.name}</h1>
@@ -124,6 +132,7 @@ export default function BeachPage() {
           </div>
           <div className="flex items-end gap-3">
             <PhotoMap lat={b.lat} lon={b.lon} className="w-40" testId="beach-page-map" />
+            <ShareBeachButton name={b.name} area={b.area} slug={b.slug} />
             <button data-testid="beach-page-show-btn" onClick={() => { setFocusPlace({ name: b.name, area: b.area, lat: b.lat, lon: b.lon, slug: b.slug }); navigate(user ? "/home" : "/"); }}
               className="tide-btn rounded-full bg-[#38BDF8] px-5 py-2.5 text-sm font-semibold text-[#070F18] hover:bg-[#7DD3FC]">see it on the sea</button>
           </div>

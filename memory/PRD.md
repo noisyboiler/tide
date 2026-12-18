@@ -102,3 +102,4 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Google Tag Manager GTM-NDHFZL8Z installed in public/index.html (official head snippet + gtag stub + body noscript iframe); verified container loads in preview. No cookie consent banner yet.
 - Analytics events to GTM dataLayer via lib/track.ts: beach_search {search_term, results_count}, beach_select {beach_name, beach_area}, sign_up {method} (onboarding complete), share_tide_card {beach_name}; no personal data sent
 - Privacy policy updated: Google Tag Manager/analytics cookies, tracked moments, beach searches create public beach pages, Open-Meteo/OpenStreetMap; removed 'no tracking cookies' claim
+- Beach pages: beach_page_view {beach_name, beach_area, beach_slug, country} once per beach; ShareBeachButton (native share on touch devices, else menu WhatsApp/X/Facebook/Email/Copy link) fires share_beach_page {beach_name, beach_slug, method}; privacy policy mentions these
