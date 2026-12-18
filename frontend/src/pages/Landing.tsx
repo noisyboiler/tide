@@ -71,7 +71,7 @@ export default function Landing() {
             short posts, quick replies and a feed of the people you follow, made for sailors, surfers, divers and anyone who loves the coast
           </p>
           <div className="tide-rise mt-10 flex flex-col items-start gap-3" style={{ animationDelay: "240ms" }}>
-            <button data-testid="google-signin-btn" onClick={signInWithGoogle} className="tide-btn flex items-center gap-3 rounded-full bg-[#F0F9FF] px-7 py-3.5 text-base font-semibold text-[#070F18] shadow-[0_0_40px_rgba(56,189,248,0.25)] hover:bg-white">
+            <button data-testid="google-signin-btn" onClick={signInWithGoogle} className="tide-btn cursor-blue-tick flex items-center gap-3 rounded-full bg-[#F0F9FF] px-7 py-3.5 text-base font-semibold text-[#070F18] shadow-[0_0_40px_rgba(56,189,248,0.25)] hover:bg-white">
               <GoogleIcon /> continue with google
             </button>
             {fbReady && (

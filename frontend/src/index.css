@@ -184,3 +184,7 @@ body {
 .cursor-blue-cross {
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M5 5l6 6M11 5l-6 6' stroke='%23070F18' stroke-opacity='0.45' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M5 5l6 6M11 5l-6 6' stroke='%237DD3FC' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") 8 8, not-allowed;
 }
+
+.cursor-blue-tick {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5l2.8 2.8L12 5.5' fill='none' stroke='%23070F18' stroke-opacity='0.45' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M4 8.5l2.8 2.8L12 5.5' fill='none' stroke='%237DD3FC' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") 8 8, pointer;
+}
