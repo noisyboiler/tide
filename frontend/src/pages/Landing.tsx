@@ -80,7 +80,7 @@ export default function Landing() {
             {!user && (<><br /><span className="text-[#FF6B6B]" data-testid="join-the-tide">follow the tide</span></>)}
           </h1>
           <p className="tide-rise mt-6 max-w-lg text-base text-[#C9DCEC] sm:text-lg" style={{ animationDelay: "160ms" }}>
-            short posts, quick replies and a feed of the people you follow, made for sailors, surfers, divers and anyone who loves the coast
+            tide times, short posts and lovely beaches
           </p>
           <div className="tide-rise mt-10 flex flex-col items-start gap-3" style={{ animationDelay: "240ms" }}>
             <button data-testid="google-signin-btn" onClick={signInWithGoogle} className="tide-btn flex items-center gap-3 rounded-full bg-[#F0F9FF] px-7 py-3.5 text-base font-semibold text-[#070F18] shadow-[0_0_40px_rgba(56,189,248,0.25)] hover:bg-white">
