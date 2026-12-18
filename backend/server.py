@@ -1011,16 +1011,19 @@ async def send_weekly_digests(origin: Optional[str]) -> None:
 
 
 @api.get("/files/{path:path}")
-async def download(path: str, user: dict = Depends(get_current_user)):
+async def download(path: str, request: Request):
     record = await db.files.find_one({"storage_path": path, "is_deleted": False}, {"_id": 0})
     if not record:
         raise HTTPException(404, "File not found")
+    shared = await db.coastal_photos.find_one({"storage_path": path, "is_deleted": False}, {"_id": 0, "photo_id": 1})
+    if not shared:
+        await get_current_user(request)
     try:
         data, content_type = await run_in_threadpool(get_object, path)
     except requests.HTTPError:
         raise HTTPException(502, "Could not load the photo")
     return Response(content=data, media_type=record.get("content_type", content_type),
-                    headers={"Cache-Control": "private, max-age=86400"})
+                    headers={"Cache-Control": f"{'public' if shared else 'private'}, max-age=86400"})
 
 
 # ---------- coastal backgrounds (Wikimedia Commons, credited) ----------
