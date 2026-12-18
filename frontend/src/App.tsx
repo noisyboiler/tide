@@ -2,7 +2,6 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-route
 import { Toaster } from "sonner";
 import { AuthProvider, useAuth } from "./lib/auth";
 import { TideLoader } from "./components/TideLoader";
-import AuthCallback from "./pages/AuthCallback";
 import Landing from "./pages/Landing";
 import Onboarding from "./pages/Onboarding";
 import Layout from "./components/Layout";
@@ -21,7 +20,6 @@ import { DataDeletionPage, PrivacyPage } from "./pages/Legal";
 function Gate() {
   const location = useLocation();
   const { user } = useAuth();
-  if (location.hash.includes("session_id=")) return <AuthCallback />;
   if (location.pathname === "/privacy") return <PrivacyPage />;
   if (location.pathname === "/data-deletion") return <DataDeletionPage />;
   if (location.pathname === "/map") return <ExploreMap />;

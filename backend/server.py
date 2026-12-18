@@ -188,7 +188,12 @@ async def serialize_waves(waves: list[dict], viewer_id: str) -> list[dict]:
 
 
 # ---------- auth ----------
+SIGN_IN_CLOSED = True
+
+
 async def get_current_user(request: Request) -> dict:
+    if SIGN_IN_CLOSED:
+        raise HTTPException(401, "Sign-in is closed")
     token = request.cookies.get("session_token")
     if not token:
         header = request.headers.get("Authorization", "")
@@ -224,6 +229,8 @@ class SessionIn(BaseModel):
 
 @api.post("/auth/session")
 async def create_session(body: SessionIn, response: Response):
+    if SIGN_IN_CLOSED:
+        raise HTTPException(410, "Sign-in is closed")
     async with httpx.AsyncClient(timeout=15) as http:
         r = await http.get("https://api.emergent.sh/auth/v1/env/oauth/session-data",
                            headers={"X-Session-ID": body.session_id})
@@ -926,6 +933,8 @@ async def cron_weekly_digest(request: Request):
     auth = request.headers.get("authorization", "")
     if not secret or not auth.startswith("Bearer ") or not hmac.compare_digest(auth[7:].encode(), secret.encode()):
         return JSONResponse({"detail": "Unauthorized"}, status_code=401)
+    if SIGN_IN_CLOSED:
+        return {"status": "skipped", "reason": "sign-in is closed"}
     try:
         envelope = await request.json()
     except ValueError:
@@ -1288,7 +1297,7 @@ FAMOUS_BEACHES = [("Fistral Beach, Newquay", "fistral"), ("Porthcurno Beach", "p
 
 
 async def seed_famous_beaches() -> None:
-    if await db.beaches.count_documents({}) >= len(FAMOUS_BEACHES):
+    if await db.beaches.count_documents({}) >= len(FAMOUS_BEACHES) // 2:
         return
     for q, must, *area in FAMOUS_BEACHES:
         try:
@@ -1546,9 +1555,6 @@ async def seed_samples() -> None:
 
 
 from instagram import build_router as instagram_router  # noqa: E402
-from facebook_auth import build_router as facebook_router  # noqa: E402
-
-api.include_router(facebook_router(db))
 
 api.include_router(instagram_router(db, member, publish_image_wave))
 app.include_router(api)

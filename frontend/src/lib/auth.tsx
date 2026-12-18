@@ -14,7 +14,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     setUnauthorizedHandler(() => setUser(null));
-    if (window.location.hash.includes("session_id=")) return;
     api<Me>("/auth/me")
       .then(setUser)
       .catch(() => setUser(null));
@@ -37,14 +36,4 @@ export function useAuth(): AuthCtx {
   const ctx = useContext(Ctx);
   if (!ctx) throw new Error("useAuth outside AuthProvider");
   return ctx;
-}
-
-export function signInWithFacebook() {
-  window.location.href = `${process.env.REACT_APP_BACKEND_URL}/api/auth/facebook/start`;
-}
-
-export function signInWithGoogle() {
-  // REMINDER: DO NOT HARDCODE THE URL, OR ADD ANY FALLBACKS OR REDIRECT URLS, THIS BREAKS THE AUTH
-  const redirectUrl = window.location.origin + "/home";
-  window.location.href = `https://auth.emergentagent.com/?redirect=${encodeURIComponent(redirectUrl)}`;
 }
