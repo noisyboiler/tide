@@ -63,3 +63,5 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Landing map click opens photo info card (PhotoInfoCard.tsx)
 - Signed-in panel default = slim 10vw MiniRail (nav icons, compose, mini Open Sea feed, 20s refresh); edge chevron or any click expands to full panel (nav+480px feed; sidebar only >=1800px); state in localStorage tide:panel-full
 - Change scene button (bottom-left) picks random catalog photo -> PATCH /me coastal_banner
+- Favourite scenes: users.fav_scenes (max 50, validated coastal urls); POST /api/me/fav-scenes and /remove; change scene cycles favourites when any besides current
+- Scene credit opens PhotoInfoCard (title, story, coords map); Instagram button in MiniRail

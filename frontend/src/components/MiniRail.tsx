@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { PenLine } from "lucide-react";
+import { Instagram, PenLine } from "lucide-react";
 import { api, FeedItem, FeedPage, mediaUrl } from "../lib/api";
 import { Avatar } from "./Avatar";
 import { Logo } from "./Logo";
 
 interface NavItem { to: string; label: string; icon: React.ComponentType<{ size?: number; className?: string }>; id: string; active: boolean }
 
-export function MiniRail({ nav, onCompose, onOpen, unread }: { nav: NavItem[]; onCompose: () => void; onOpen: () => void; unread: number }) {
+export function MiniRail({ nav, onCompose, onInstagram, onOpen, unread }: { nav: NavItem[]; onCompose: () => void; onInstagram: () => void; onOpen: () => void; unread: number }) {
   const navigate = useNavigate();
   const [items, setItems] = useState<FeedItem[] | null>(null);
 
@@ -34,6 +34,8 @@ export function MiniRail({ nav, onCompose, onOpen, unread }: { nav: NavItem[]; o
             {id === "nav-notifications" && unread > 0 && <span className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-[#FF6B6B]" data-testid="mini-unread-dot" />}
           </button>
         ))}
+        <button onClick={onInstagram} data-testid="mini-instagram-btn" aria-label="Instagram" title="Instagram"
+          className="rounded-full p-1.5 text-[#C9DCEC] transition-colors hover:bg-[#102235] hover:text-[#F472B6]"><Instagram size={17} /></button>
         <button onClick={onCompose} data-testid="mini-compose-btn" aria-label="Cast wave" title="Cast wave"
           className="rounded-full bg-gradient-to-r from-[#FF6B6B] to-[#FF8E72] p-1.5 text-white transition-transform hover:scale-110"><PenLine size={15} /></button>
       </div>

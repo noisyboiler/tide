@@ -174,7 +174,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         </div>
         {!full && (
           <div className="hidden sm:block">
-            <MiniRail nav={nav} onCompose={() => setOpen(true)} onOpen={() => setFull(true)} unread={unread} />
+            <MiniRail nav={nav} onCompose={() => setOpen(true)} onInstagram={() => setIgOpen(true)} onOpen={() => setFull(true)} unread={unread} />
           </div>
         )}
         <div className={`flex w-full ${full ? "" : "sm:hidden"}`}>

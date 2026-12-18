@@ -139,7 +139,7 @@ def public_user(u: dict) -> dict:
 
 def me_user(u: dict) -> dict:
     return {**public_user(u), "email": u.get("email", ""), "email_alerts": u.get("email_alerts", True),
-            "weekly_digest": u.get("weekly_digest", True)}
+            "weekly_digest": u.get("weekly_digest", True), "fav_scenes": u.get("fav_scenes", [])}
 
 
 async def serialize_waves(waves: list[dict], viewer_id: str) -> list[dict]:
@@ -333,7 +333,7 @@ async def delete_account(user: dict = Depends(get_current_user)):
     await db.users.update_one({"user_id": uid}, {
         "$set": {"is_deleted": True, "deleted_at": now_iso(), "name": "Deleted sailor", "bio": ""},
         "$unset": {k: "" for k in ("email", "picture", "handle", "avatar_path", "banner_path", "banner_url", "facebook_id",
-                                   "last_alert_at", "digest_week", "email_alerts", "weekly_digest")}})
+                                   "last_alert_at", "digest_week", "email_alerts", "weekly_digest", "fav_scenes")}})
     response = JSONResponse({"ok": True})
     response.delete_cookie("session_token", path="/", secure=True, samesite="none")
     return response
@@ -386,6 +386,35 @@ async def delete_note(note_id: str, user: dict = Depends(member)):
     return {"ok": True}
 
 
+async def is_coastal_photo(url: str) -> bool:
+    if url in BG_CREDITS:
+        return True
+    return bool(url.startswith("/api/files/") and await db.coastal_photos.find_one(
+        {"storage_path": url.removeprefix("/api/files/"), "is_deleted": False}, {"_id": 0, "photo_id": 1}))
+
+
+class SceneIn(BaseModel):
+    url: str = Field(min_length=1, max_length=2000)
+
+
+@api.post("/me/fav-scenes")
+async def add_fav_scene(body: SceneIn, user: dict = Depends(member)):
+    if not await is_coastal_photo(body.url):
+        raise HTTPException(400, "Pick one of the coastal photos")
+    await db.users.update_one({"user_id": user["user_id"], "fav_scenes.49": {"$exists": False}}, {"$addToSet": {"fav_scenes": body.url}})
+    u = await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0, "fav_scenes": 1})
+    if body.url not in u.get("fav_scenes", []):
+        raise HTTPException(400, "You can keep up to 50 favourite scenes")
+    return {"fav_scenes": u["fav_scenes"]}
+
+
+@api.post("/me/fav-scenes/remove")
+async def remove_fav_scene(body: SceneIn, user: dict = Depends(member)):
+    await db.users.update_one({"user_id": user["user_id"]}, {"$pull": {"fav_scenes": body.url}})
+    u = await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0, "fav_scenes": 1})
+    return {"fav_scenes": u.get("fav_scenes", [])}
+
+
 @api.patch("/me")
 async def update_me(body: ProfileIn, user: dict = Depends(member)):
     update: dict = {}
@@ -403,9 +432,7 @@ async def update_me(body: ProfileIn, user: dict = Depends(member)):
         update["banner_path"] = await owned_file(body.banner_path, user["user_id"])
     unset: dict = {}
     if body.coastal_banner:
-        shared = body.coastal_banner.startswith("/api/files/") and await db.coastal_photos.find_one(
-            {"storage_path": body.coastal_banner.removeprefix("/api/files/"), "is_deleted": False}, {"_id": 0, "photo_id": 1})
-        if body.coastal_banner not in BG_CREDITS and not shared:
+        if not await is_coastal_photo(body.coastal_banner):
             raise HTTPException(400, "Pick one of the coastal photos")
         update["banner_url"] = body.coastal_banner
         unset["banner_path"] = ""

@@ -19,6 +19,7 @@ export interface Me extends User {
   email: string;
   email_alerts: boolean;
   weekly_digest: boolean;
+  fav_scenes: string[];
 }
 export interface Profile extends User {
   waves_count: number;
