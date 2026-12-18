@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Loader2, Search, TreePalm, X } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
-import { api } from "../lib/api";
+import { thumbOf } from "./RotatingBackground";
+import { api, mediaUrl } from "../lib/api";
 import { FocusPlace, setFocusPlace, useFocusPlace } from "../lib/focusPlace";
 import { useMyLocation } from "../lib/location";
 import { track } from "../lib/track";
@@ -50,8 +51,10 @@ export function BeachSearch({ className = "", go = false }: { className?: string
           {results.length === 0 && <li className="px-3 py-2.5 text-xs text-[#8BA2B9]">no beaches found, try another name</li>}
           {results.map((b, i) => (
             <li key={`${b.lat},${b.lon}`}>
-              <button data-testid={`beach-search-result-${i}`} onClick={() => pick(b)} className="flex w-full items-start gap-2.5 rounded-xl px-3 py-2 text-left hover:bg-[#102235]">
-                <TreePalm size={14} className="mt-0.5 shrink-0 text-[#38BDF8]" />
+              <button data-testid={`beach-search-result-${i}`} onClick={() => pick(b)} className="flex w-full items-center gap-3 rounded-xl px-2 py-1.5 text-left hover:bg-[#102235]">
+                {b.photo
+                  ? <img src={thumbOf(mediaUrl(b.photo))} alt="" loading="lazy" data-testid={`beach-search-thumb-${i}`} className="h-11 w-14 shrink-0 rounded-lg object-cover" />
+                  : <span className="flex h-11 w-14 shrink-0 items-center justify-center rounded-lg bg-[#102235]"><TreePalm size={15} className="text-[#38BDF8]" /></span>}
                 <span><span className="block text-sm text-[#F0F9FF]">{b.name}</span><span className="block text-[11px] text-[#8BA2B9]">{b.area}</span></span>
               </button>
             </li>

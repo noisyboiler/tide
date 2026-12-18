@@ -1920,9 +1920,13 @@ async def search_beaches(q: str = Query(min_length=2, max_length=80), lat: Optio
             seen.add((row["name"], row["area"]))
             out.append(row)
     out = list({r["slug"]: r for r in reversed(known + await remember_beaches(out[:10 - len(known)]))}.values())[::-1]
+    for r in out:
+        cover = await beach_cover(r)
+        r["photo"] = cover["url"] if cover else None
     if len(BEACH_SEARCH_CACHE) > 2000:
         BEACH_SEARCH_CACHE.clear()
-    BEACH_SEARCH_CACHE[key] = out
+    if all(r["photo"] for r in out):
+        BEACH_SEARCH_CACHE[key] = out
     return out
 
 

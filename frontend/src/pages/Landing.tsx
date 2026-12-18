@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Map, TreePalm } from "lucide-react";
 import { Logo } from "../components/Logo";
@@ -7,16 +7,46 @@ import { Dismissible, ShowHiddenLink } from "../components/Dismissible";
 import { BeachSearch } from "../components/BeachSearch";
 import { BeachOfTheDay } from "../components/BeachOfTheDay";
 import { CalmestNearMe } from "../components/CalmestNearMe";
-import { useFocusPlace } from "../lib/focusPlace";
+import { FocusPlace, useFocusPlace } from "../lib/focusPlace";
+import { api, mediaUrl } from "../lib/api";
 import { nearestPhoto } from "../lib/geo";
-import { loadBackgrounds, NextViewButton, RotatingBackground, useBackgrounds } from "../components/RotatingBackground";
+import { Bg, loadBackgrounds, NextViewButton, RotatingBackground, useBackgrounds } from "../components/RotatingBackground";
 import { usePageMeta } from "../lib/seo";
+
+const SLIDE_MS = 8000;
+
+function useBeachSlides(focus: FocusPlace | null) {
+  const [slides, setSlides] = useState<Bg[]>([]);
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    setSlides([]);
+    setI(0);
+    if (!focus?.slug) return;
+    let alive = true;
+    const load = (retry: boolean) => api<{ photos: { url: string; title: string; artist?: string; license?: string; page?: string; km?: number }[] }>(`/beach-pages/${focus.slug}`)
+      .then((b) => {
+        if (!alive) return;
+        const own = b.photos.filter((p) => (p.km ?? 0) <= 5).map((p) => ({ url: mediaUrl(p.url), title: p.title, artist: p.artist || "", license: p.license || "", page: p.page || "" }));
+        if (own.length) setSlides(own);
+        else if (retry) setTimeout(() => load(false), 8000);
+      }).catch(() => {});
+    load(true);
+    return () => { alive = false; };
+  }, [focus?.slug]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (slides.length < 2) return;
+    const t = setTimeout(() => setI((n) => (n + 1) % slides.length), SLIDE_MS);
+    return () => clearTimeout(t);
+  }, [slides, i]);
+  return slides[i] || null;
+}
 
 export default function Landing() {
   usePageMeta("Tide · tide times and beautiful beaches", "Free tide times, high and low tides, sunrise, sunset, sea temperature, wave height and the best time to swim at beaches worldwide, with photos of beautiful beaches.", "/");
   const { user } = useAuth();
   const focus = useFocusPlace();
   const { current, next, goTo, total } = useBackgrounds(!!focus);
+  const beachBg = useBeachSlides(focus);
   useEffect(() => {
     if (!focus) return;
     loadBackgrounds().then((list) => {
@@ -26,7 +56,7 @@ export default function Landing() {
   }, [focus, goTo]);
   return (
     <div className="relative min-h-screen overflow-hidden bg-[#070F18] text-[#F0F9FF]" data-testid="landing-page">
-      <RotatingBackground bg={current} />
+      <RotatingBackground bg={beachBg || current} />
       <div className="absolute inset-0 bg-gradient-to-r from-[#070F18] via-[#070F18]/85 to-[#070F18]/30" />
       <div className="grain absolute inset-0" />
       <div className="relative z-10 mx-auto flex min-h-screen max-w-6xl flex-col px-6 pb-32 pt-8 sm:px-10 sm:pb-44">
