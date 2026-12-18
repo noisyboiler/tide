@@ -64,7 +64,7 @@ export default function BeachesIndex() {
       <div className="mx-auto max-w-4xl">
         <Link to="/" aria-label="Back to Tide"><Logo /></Link>
         <h1 className="mt-12 font-display text-4xl font-bold tracking-tight sm:text-5xl">beaches</h1>
-        <p className="mt-3 text-sm text-[#C9DCEC]">tide times, sea temperature and the best time to swim. search for any beach on <Link to="/" className="text-[#7DD3FC] hover:underline">tide</Link> to add it here · <Link to="/sitemap" data-testid="beaches-sitemap-link" className="text-[#7DD3FC] hover:underline">site map</Link></p>
+        <p className="mt-3 text-sm text-[#C9DCEC]">tide times, sea temperature and the best time to swim. search for any beach on <Link to="/" className="text-[#7DD3FC] hover:underline">tide</Link> to add it here · <Link to="/tidal-walks" data-testid="beaches-tidal-walks-link" className="text-[#7DD3FC] hover:underline">tidal walks</Link> · <Link to="/sitemap" data-testid="beaches-sitemap-link" className="text-[#7DD3FC] hover:underline">site map</Link></p>
         {popular.length > 0 && (
           <section data-testid="popular-beaches" className="mt-10">
             <h2 className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.25em] text-[#FF6B6B]"><Flame size={13} /> most visited</h2>

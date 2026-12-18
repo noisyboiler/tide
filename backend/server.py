@@ -100,6 +100,7 @@ INDEXES: dict[str, list[IndexModel]] = {
     ],
     "beach_of_day": [IndexModel([("day", ASCENDING)], name="day", unique=True)],
     "beach_photos": [IndexModel([("slug", ASCENDING)], name="slug", unique=True)],
+    "tide_cache": [IndexModel([("cid", ASCENDING)], name="cid", unique=True)],
     "notifications": [
         IndexModel([("user_id", ASCENDING), ("actor_id", ASCENDING), ("type", ASCENDING), ("wave_id", ASCENDING), ("ref_id", ASCENDING)], name="dedupe", unique=True),
         IndexModel([("user_id", ASCENDING), ("created_at", DESCENDING)], name="user_created"),
@@ -1038,6 +1039,32 @@ async def backgrounds():
 
 
 TIDE_CACHE: dict = {}
+INFLIGHT: dict = {}
+
+
+async def once(key, factory):
+    if key not in INFLIGHT:
+        INFLIGHT[key] = asyncio.ensure_future(factory())
+        INFLIGHT[key].add_done_callback(lambda _: INFLIGHT.pop(key, None))
+    return await asyncio.shield(INFLIGHT[key])
+
+
+async def week_tides_cached(lat: float, lon: float, today: str) -> dict:
+    cid = f"{lat:.2f},{lon:.2f}"
+    doc = await db.tide_cache.find_one({"cid": cid}, {"_id": 0})
+    if doc and doc["date"] == today:
+        return doc["week"]
+    try:
+        week = await fetch_week_tides(lat, lon)
+    except HTTPException:
+        if not doc:
+            raise
+        week = {**doc["week"], "days": [d for d in doc["week"]["days"] if d["date"] >= today]}
+        if not week["days"]:
+            raise
+        return week
+    await db.tide_cache.update_one({"cid": cid}, {"$set": {"cid": cid, "date": today, "week": week}}, upsert=True)
+    return week
 
 
 def tide_events(times: list[str], levels: list) -> list[dict]:
@@ -1069,7 +1096,7 @@ async def sea_conditions(client: httpx.AsyncClient, lat: float, lon: float) -> O
 async def tides(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180), day: int = Query(default=0, ge=0, le=6)):
     key = (round(lat, 2), round(lon, 2), datetime.now(timezone.utc).strftime("%Y-%m-%d"))
     if key not in TIDE_CACHE:
-        week = await fetch_week_tides(key[0], key[1])
+        week = await once(("tides", *key), lambda: week_tides_cached(key[0], key[1], key[2]))
         if len(TIDE_CACHE) > 2000:
             TIDE_CACHE.clear()
         TIDE_CACHE[key] = week
@@ -1077,6 +1104,20 @@ async def tides(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, l
     days = week["days"]
     picked = days[day] if day < len(days) else {"date": None, "levels": [], "events": [], "sunrise": None, "sunset": None}
     return {"timezone": week["timezone"], "utc_offset_seconds": week["utc_offset_seconds"], "dates": [d["date"] for d in days], **picked}
+
+
+def solar_times(lat: float, lon: float, iso: str, offset_s: int) -> tuple:
+    n = datetime.fromisoformat(iso).timetuple().tm_yday
+    g = 2 * math.pi / 365 * (n - 1)
+    eqt = 229.18 * (0.000075 + 0.001868 * math.cos(g) - 0.032077 * math.sin(g) - 0.014615 * math.cos(2 * g) - 0.040849 * math.sin(2 * g))
+    decl = 0.006918 - 0.399912 * math.cos(g) + 0.070257 * math.sin(g) - 0.006758 * math.cos(2 * g) + 0.000907 * math.sin(2 * g)
+    x = (math.cos(math.radians(90.833)) / (math.cos(math.radians(lat)) * math.cos(decl))) - math.tan(math.radians(lat)) * math.tan(decl)
+    if abs(x) > 1:
+        return None, None
+    ha = math.degrees(math.acos(x))
+    fmt = lambda m: f"{int(m // 60) % 24:02d}:{int(m % 60):02d}"
+    noon = 720 - 4 * lon - eqt + offset_s / 60
+    return fmt(noon - 4 * ha), fmt(noon + 4 * ha)
 
 
 async def fetch_week_tides(lat: float, lon: float) -> dict:
@@ -1111,7 +1152,7 @@ async def fetch_week_tides(lat: float, lon: float) -> dict:
             by_date[e["date"]]["events"].append({k: e[k] for k in ("type", "time", "height")})
     days = []
     for date, item in by_date.items():
-        rise, set_ = suns.get(date, (None, None))
+        rise, set_ = suns.get(date) or solar_times(lat, lon, date, d.get("utc_offset_seconds") or 0)
         days.append({**item, "sunrise": rise, "sunset": set_})
     return {"timezone": d.get("timezone_abbreviation") or d.get("timezone") or "", "utc_offset_seconds": d.get("utc_offset_seconds") or 0, "days": days}
 
@@ -1367,8 +1408,12 @@ BOX_SEEDS = {
     "cornwall-coves-2026-12b": (tiles(49.94, 50.95, -5.76, -4.15), ("cornwall",), "cove"),
     "devon-2026-12": (tiles(50.19, 51.25, -4.70, -2.88), ("devon",)),
     "devon-coves-2026-12": (tiles(50.19, 51.25, -4.70, -2.88), ("devon",), "cove"),
+    "dorset-2026-12": (tiles(50.50, 50.85, -2.97, -1.68), ("dorset",)),
+    "dorset-coves-2026-12": (tiles(50.50, 50.85, -2.97, -1.68), ("dorset",), "cove"),
+    "somerset-2026-12": (tiles(51.10, 51.50, -3.85, -2.90), ("somerset",)),
+    "somerset-coves-2026-12": (tiles(51.10, 51.50, -3.85, -2.90), ("somerset",), "cove"),
 }
-RELABEL = [("Cornwall", -6.5, -4.5), ("Devon", -4.5, -2.95)]
+RELABEL = [("Somerset", 51.1, 51.6, -3.78, -2.85), ("Dorset", 50.4, 50.85, -2.95, -1.68), ("Devon", 50.1, 51.3, -4.5, -2.95), ("Cornwall", 49.8, 51.0, -6.5, -4.5)]
 
 
 OVERPASS_URLS = ("https://maps.mail.ru/osm/tools/overpass/api/interpreter", "https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter")
@@ -1430,8 +1475,8 @@ async def nominatim_box(box: tuple, q: str = "beach") -> list[dict]:
     for r in rows:
         if q not in r["name"].lower():
             continue
-        for region, lo, hi in RELABEL:
-            if region.lower() not in r["area"].lower() and "england" in r["area"].lower() and lo <= r["lon"] < hi:
+        for region, la0, la1, lo, hi in RELABEL:
+            if region.lower() not in r["area"].lower() and "england" in r["area"].lower() and la0 <= r["lat"] < la1 and lo <= r["lon"] < hi:
                 r["area"] = ", ".join([x.strip() for x in r["area"].split(",")[:1] if x.strip() not in ("England", "United Kingdom")] + [region, "United Kingdom"])
         out.append(r)
     return out
@@ -1601,12 +1646,24 @@ async def beach_sitemap():
 CONDITIONS_CACHE: dict = {}
 
 
+def sea_cell(lat: float, lon: float) -> tuple:
+    return round(lat * 20) / 20, round(lon * 20) / 20
+
+
+def slot() -> str:
+    now = datetime.now(timezone.utc)
+    return f"{now:%Y-%m-%d}T{now.hour // 3}"
+
+
 async def cached_conditions(client: httpx.AsyncClient, lat: float, lon: float) -> Optional[dict]:
-    key = (round(lat, 2), round(lon, 2), datetime.now(timezone.utc).strftime("%Y-%m-%dT%H"))
+    key = (*sea_cell(lat, lon), slot())
     if key not in CONDITIONS_CACHE:
+        found = await once(("cond", *key), lambda: sea_conditions(client, key[0], key[1]))
+        if found is None:
+            return None
         if len(CONDITIONS_CACHE) > 5000:
             CONDITIONS_CACHE.clear()
-        CONDITIONS_CACHE[key] = await sea_conditions(client, key[0], key[1])
+        CONDITIONS_CACHE[key] = found
     return CONDITIONS_CACHE[key]
 
 
@@ -1635,7 +1692,7 @@ async def beach_temps():
     hour = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H")
     if hour in TEMPS_CACHE:
         return TEMPS_CACHE[hour]
-    docs = await db.beaches.find({}, {"_id": 0, "slug": 1, "lat": 1, "lon": 1}).limit(500).to_list(500)
+    docs = await db.beaches.find({}, {"_id": 0, "slug": 1, "lat": 1, "lon": 1}).limit(5000).to_list(5000)
     sem = asyncio.Semaphore(8)
     async with httpx.AsyncClient(timeout=8) as client:
         async def one(d):
@@ -1666,7 +1723,7 @@ def swim_score(temp: float, wave: float, light: float) -> dict:
 @api.get("/swim-scores")
 async def swim_scores():
     temps = (await beach_temps())["temps"]
-    docs = await db.beaches.find({"slug": {"$in": list(temps)}}, {"_id": 0, "slug": 1, "lat": 1, "lon": 1}).to_list(500)
+    docs = await db.beaches.find({"slug": {"$in": list(temps)}}, {"_id": 0, "slug": 1, "lat": 1, "lon": 1}).to_list(5000)
     now = datetime.now(timezone.utc)
     out = {}
     async with httpx.AsyncClient(timeout=8) as client:
@@ -1735,19 +1792,24 @@ def daytime_means(h: dict, field: str) -> dict:
 
 
 async def week_forecast(client: httpx.AsyncClient, lat: float, lon: float) -> dict:
-    key = (round(lat, 2), round(lon, 2), datetime.now(timezone.utc).strftime("%Y-%m-%dT%H"))
-    if key not in WEEKEND_CACHE:
-        try:
-            r = await client.get("https://marine-api.open-meteo.com/v1/marine", params={
-                "latitude": key[0], "longitude": key[1], "hourly": "wave_height,sea_surface_temperature", "forecast_days": 7, "timezone": "auto"})
-            r.raise_for_status()
-            h = r.json().get("hourly") or {}
-            WEEKEND_CACHE[key] = {"waves": daytime_means(h, "wave_height"), "temps": daytime_means(h, "sea_surface_temperature")}
-        except (httpx.HTTPError, ValueError):
-            WEEKEND_CACHE[key] = {"waves": {}, "temps": {}}
-        if len(WEEKEND_CACHE) > 5000:
-            WEEKEND_CACHE.clear()
-    return WEEKEND_CACHE[key]
+    key = (*sea_cell(lat, lon), slot())
+    if key in WEEKEND_CACHE:
+        return WEEKEND_CACHE[key]
+
+    async def fetch():
+        r = await client.get("https://marine-api.open-meteo.com/v1/marine", params={
+            "latitude": key[0], "longitude": key[1], "hourly": "wave_height,sea_surface_temperature", "forecast_days": 7, "timezone": "auto"})
+        r.raise_for_status()
+        h = r.json().get("hourly") or {}
+        return {"waves": daytime_means(h, "wave_height"), "temps": daytime_means(h, "sea_surface_temperature")}
+    try:
+        week = await once(("week", *key), fetch)
+    except (httpx.HTTPError, ValueError):
+        return {"waves": {}, "temps": {}}
+    if len(WEEKEND_CACHE) > 5000:
+        WEEKEND_CACHE.clear()
+    WEEKEND_CACHE[key] = week
+    return week
 
 
 async def weekend_waves(client: httpx.AsyncClient, lat: float, lon: float) -> dict:

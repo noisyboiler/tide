@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { api } from "../lib/api";
+import { scoreColour, SwimScore } from "./SwimScore";
 
 interface Pin { slug: string; name: string; lat: number; lon: number }
+const LEGEND: [string, string][] = [["#34D399", "75+"], ["#FBBF24", "50–74"], ["#FB923C", "25–49"], ["#FF6B6B", "under 25"]];
 
 const TILE = 256;
 const project = (lat: number, lon: number, z: number) => {
@@ -10,6 +13,8 @@ const project = (lat: number, lon: number, z: number) => {
 };
 
 export function RegionMap({ pins, height = 320 }: { pins: Pin[]; height?: number }) {
+  const [scores, setScores] = useState<Record<string, SwimScore>>({});
+  useEffect(() => { api<{ scores: Record<string, SwimScore> }>("/swim-scores").then((r) => setScores(r.scores)).catch(() => {}); }, []);
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   useEffect(() => {
@@ -41,14 +46,20 @@ export function RegionMap({ pins, height = 320 }: { pins: Pin[]; height?: number
       ))}
       {width > 0 && pins.map((p) => {
         const q = project(p.lat, p.lon, z);
+        const sc = scores[p.slug]?.score;
+        const col = sc === undefined ? "#8BA2B9" : scoreColour(sc);
         return (
-          <Link key={p.slug} to={`/beach/${p.slug}`} data-testid={`region-map-pin-${p.slug}`} aria-label={`${p.name} beach page`}
+          <Link key={p.slug} to={`/beach/${p.slug}`} data-testid={`region-map-pin-${p.slug}`} data-score={sc ?? ""} aria-label={`${p.name} beach page${sc !== undefined ? `, swim score ${sc}` : ""}`}
             className="group absolute -translate-x-1/2 -translate-y-1/2" style={{ left: q.x - ox, top: q.y - oy }}>
-            <span className="block h-3 w-3 rounded-full border-2 border-white bg-[#FF6B6B] shadow-[0_0_8px_rgba(255,107,107,0.8)] transition-transform group-hover:scale-150" />
-            <span className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-md bg-[#0B1724]/95 px-2 py-0.5 text-[11px] opacity-0 transition-opacity group-hover:opacity-100">{p.name}</span>
+            <span className="block h-3 w-3 rounded-full border-2 border-white transition-transform group-hover:scale-150" style={{ background: col, boxShadow: `0 0 8px ${col}cc` }} />
+            <span className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-md bg-[#0B1724]/95 px-2 py-0.5 text-[11px] opacity-0 transition-opacity group-hover:opacity-100">{p.name}{sc !== undefined && <span className="ml-1.5 font-mono" style={{ color: col }}>{sc}</span>}</span>
           </Link>
         );
       })}
+      <div data-testid="region-map-legend" className="absolute left-2 top-2 rounded-lg bg-[#0B1724]/85 px-2.5 py-1.5 backdrop-blur-md">
+        <p className="font-mono text-[9px] uppercase tracking-[0.2em] text-[#8BA2B9]">swim score now</p>
+        <div className="mt-1 flex gap-2.5">{LEGEND.map(([c, l]) => <span key={l} className="flex items-center gap-1 font-mono text-[10px] text-[#C9DCEC]"><span className="h-2 w-2 rounded-full" style={{ background: c }} />{l}</span>)}</div>
+      </div>
       <p className="absolute bottom-1 right-2 font-mono text-[9px] text-[#8BA2B9]">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="hover:underline">OpenStreetMap</a> contributors</p>
     </div>
   );

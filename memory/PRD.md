@@ -143,3 +143,9 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Low tide walks: GET /api/beach-pages/{slug}/low-tide -> Overpass bbox (~3km) query for tidal=yes paths + named rocks/reefs/islets/islands, cached permanently in beaches.low_tide (failures not cached); OVERPASS_URLS fallback (maps.mail.ru first; overpass-api.de unreachable from preview). LowTideWalks.tsx card shows only if tidal paths or 7-day max range >= 4m; lists places, lowest low of the week, safety warning
 - RegionMap.tsx: dependency-free web-mercator tile map (OSM standard tiles with CSS dark filter, attribution) with pins on region pages. CARTO tiles now need an API key. OSM tile policy: fine for light use; for heavy traffic switch to a paid tile provider
 - 'for juliette' (App.tsx) now always on top: z-[2147483647], light #E0F2FE/90 with dark text-shadow; Lightbox top controls moved to top-7/top-8 to clear it
+- Dorset (27) + Somerset (5 + North Somerset 3) via BOX_SEEDS dorset/somerset (+coves); RELABEL now (region, lat0, lat1, lon0, lon1)
+- Region map pins coloured by swim score (+legend)
+- Famous tidal walks: lib/tidalWalks.ts (St Michael's Mount, Elizabeth Castle, Seymour Tower, Burgh Island, Lihou; each_side hours + official links), components/TidalWalks.tsx (7-day windows from model low tides, dark flag from sunrise/sunset), page /tidal-walks, cards on beach pages within 4km
+- solar_times() fallback when Open-Meteo sunrise fetch fails (was caching None)
+- API budget: cached_conditions/week_forecast keyed by sea_cell (0.05deg) + 3-hour slot -> ~1.5k Open-Meteo calls/day instead of ~12k (free limit 10k/day)
+- Upstream protection: once(key, factory) shares in-flight fetches (tides, sea conditions, week forecast); failures not cached; tides week persisted in db.tide_cache (cid unique) and stale week served (future days only) if Open-Meteo errors/429. Seen 429s in preview after heavy testing/seeding.

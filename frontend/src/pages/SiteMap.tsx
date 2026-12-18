@@ -7,7 +7,7 @@ import { countryOf, countrySlug, regionOf } from "./CountryBeaches";
 
 interface Item { slug: string; name: string; area: string }
 
-const PAGES: [string, string][] = [["/", "home"], ["/beaches", "all beaches"], ["/map", "coast map"], ["/privacy", "privacy policy"], ["/data-deletion", "delete your data"]];
+const PAGES: [string, string][] = [["/", "home"], ["/beaches", "all beaches"], ["/map", "coast map"], ["/tidal-walks", "tidal walks"], ["/privacy", "privacy policy"], ["/data-deletion", "delete your data"]];
 const link = "hover:text-[#7DD3FC] hover:underline";
 
 export default function SiteMap() {
