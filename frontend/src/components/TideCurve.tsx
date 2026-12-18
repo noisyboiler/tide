@@ -25,13 +25,13 @@ function curve(t: Tides) {
   return { d, area: `${d} L${W},${H} L0,${H} Z`, now: [(idx / Math.max(1, hs.length - 1)) * W, y] as const };
 }
 
-export function TideCurve({ lat, lon, className = "", testId = "tide-curve", showEvents = true, label, moon = false }: { lat?: number; lon?: number; className?: string; testId?: string; showEvents?: boolean; label?: string; moon?: boolean }) {
+export function TideCurve({ lat, lon, className = "", testId = "tide-curve", showEvents = true, label, moon = false, day = 0 }: { lat?: number; lon?: number; className?: string; testId?: string; showEvents?: boolean; label?: string; moon?: boolean; day?: number }) {
   const [tides, setTides] = useState<Tides | null>(null);
   const has = typeof lat === "number" && typeof lon === "number";
   useEffect(() => {
     setTides(null);
-    if (has) tidesFor(lat as number, lon as number).then(setTides);
-  }, [has, lat, lon]);
+    if (has) tidesFor(lat as number, lon as number, day).then(setTides);
+  }, [has, lat, lon, day]);
   if (!tides || tides.levels.length < 6) return null;
   const { d, area, now } = curve(tides);
   const labelOffset = label ? 19 : 0;
@@ -48,8 +48,8 @@ export function TideCurve({ lat, lon, className = "", testId = "tide-curve", sho
         <path d={area} fill={`url(#${testId}-fill)`} />
         <path d={d} fill="none" stroke="#7DD3FC" strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
       </svg>
-      <span data-testid={`${testId}-now`} title="now" className="absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white bg-[#FF6B6B] shadow-[0_0_8px_#FF6B6B]"
-        style={{ left: `${(now[0] / W) * 100}%`, top: `${(labelOffset + (now[1] / H) * 44)}px` }} />
+      {day === 0 && <span data-testid={`${testId}-now`} title="now" className="absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white bg-[#FF6B6B] shadow-[0_0_8px_#FF6B6B]"
+        style={{ left: `${(now[0] / W) * 100}%`, top: `${(labelOffset + (now[1] / H) * 44)}px` }} />}
       {showEvents && (
         <p className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-[10px]">
           {tides.events.map((e) => (
@@ -65,7 +65,7 @@ export function TideCurve({ lat, lon, className = "", testId = "tide-curve", sho
               <Sunset size={10} className="ml-1 text-[#FB923C]" /> {tides.sunset}
             </span>
           )}
-          {moon && <MoonPhase className="opacity-80" />}
+          {moon && <MoonPhase className="opacity-80" date={tides.date ? new Date(`${tides.date}T12:00:00`) : undefined} />}
         </p>
       )}
     </div>

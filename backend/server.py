@@ -141,7 +141,7 @@ def public_user(u: dict) -> dict:
 
 def me_user(u: dict) -> dict:
     return {**public_user(u), "email": u.get("email", ""), "email_alerts": u.get("email_alerts", True),
-            "weekly_digest": u.get("weekly_digest", True), "fav_scenes": u.get("fav_scenes", [])}
+            "weekly_digest": u.get("weekly_digest", True), "fav_scenes": u.get("fav_scenes", []), "tide_spots": u.get("tide_spots", [])}
 
 
 async def serialize_waves(waves: list[dict], viewer_id: str) -> list[dict]:
@@ -342,7 +342,7 @@ async def erase_account(uid: str) -> None:
     await db.users.update_one({"user_id": uid}, {
         "$set": {"is_deleted": True, "deleted_at": now_iso(), "name": "Deleted sailor", "bio": ""},
         "$unset": {k: "" for k in ("email", "picture", "handle", "avatar_path", "banner_path", "banner_url", "facebook_id",
-                                   "last_alert_at", "digest_week", "email_alerts", "weekly_digest", "fav_scenes")}})
+                                   "last_alert_at", "digest_week", "email_alerts", "weekly_digest", "fav_scenes", "tide_spots")}})
 
 
 # Owner-requested removal of the two QA accounts; matched by their exact ids/emails only.
@@ -430,6 +430,38 @@ async def remove_fav_scene(body: SceneIn, user: dict = Depends(member)):
     await db.users.update_one({"user_id": user["user_id"]}, {"$pull": {"fav_scenes": body.url}})
     u = await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0, "fav_scenes": 1})
     return {"fav_scenes": u.get("fav_scenes", [])}
+
+
+class TideSpotIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    area: str = Field(default="", max_length=200)
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
+
+
+class SpotRef(BaseModel):
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
+
+
+@api.post("/me/tide-spots")
+async def add_tide_spot(body: TideSpotIn, user: dict = Depends(member)):
+    spot = {"name": body.name.strip(), "area": body.area.strip(), "lat": round(body.lat, 4), "lon": round(body.lon, 4)}
+    await db.users.update_one(
+        {"user_id": user["user_id"], "tide_spots.11": {"$exists": False}, "tide_spots": {"$not": {"$elemMatch": {"lat": spot["lat"], "lon": spot["lon"]}}}},
+        {"$push": {"tide_spots": spot}})
+    u = await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0, "tide_spots": 1})
+    spots = u.get("tide_spots", [])
+    if not any(s["lat"] == spot["lat"] and s["lon"] == spot["lon"] for s in spots):
+        raise HTTPException(400, "You can pin up to 12 tide spots")
+    return {"tide_spots": spots}
+
+
+@api.post("/me/tide-spots/remove")
+async def remove_tide_spot(body: SpotRef, user: dict = Depends(member)):
+    await db.users.update_one({"user_id": user["user_id"]}, {"$pull": {"tide_spots": {"lat": round(body.lat, 4), "lon": round(body.lon, 4)}}})
+    u = await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0, "tide_spots": 1})
+    return {"tide_spots": u.get("tide_spots", [])}
 
 
 @api.patch("/me")
@@ -997,16 +1029,8 @@ def tide_events(times: list[str], levels: list) -> list[dict]:
         denom = a - 2 * b + c
         shift = 0.5 * (a - c) / denom if denom else 0.0
         t = datetime.fromisoformat(times[i]) + timedelta(hours=max(-0.5, min(0.5, shift)))
-        out.append({"type": "high" if b > a else "low", "time": t.strftime("%H:%M"), "height": round(b, 2)})
+        out.append({"type": "high" if b > a else "low", "time": t.strftime("%H:%M"), "date": t.strftime("%Y-%m-%d"), "height": round(b, 2)})
     return out
-
-
-def sun_times(resp) -> dict:
-    try:
-        daily = resp.json()["daily"]
-        return {"sunrise": daily["sunrise"][0][11:16], "sunset": daily["sunset"][0][11:16]}
-    except (AttributeError, KeyError, IndexError, TypeError, ValueError):
-        return {"sunrise": None, "sunset": None}
 
 
 async def sea_conditions(client: httpx.AsyncClient, lat: float, lon: float) -> Optional[dict]:
@@ -1022,17 +1046,27 @@ async def sea_conditions(client: httpx.AsyncClient, lat: float, lon: float) -> O
 
 
 @api.get("/tides")
-async def tides(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180)):
+async def tides(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180), day: int = Query(default=0, ge=0, le=6)):
     key = (round(lat, 2), round(lon, 2), datetime.now(timezone.utc).strftime("%Y-%m-%d"))
-    if key in TIDE_CACHE:
-        return TIDE_CACHE[key]
+    if key not in TIDE_CACHE:
+        week = await fetch_week_tides(key[0], key[1])
+        if len(TIDE_CACHE) > 2000:
+            TIDE_CACHE.clear()
+        TIDE_CACHE[key] = week
+    week = TIDE_CACHE[key]
+    days = week["days"]
+    picked = days[day] if day < len(days) else {"date": None, "levels": [], "events": [], "sunrise": None, "sunset": None}
+    return {"timezone": week["timezone"], "utc_offset_seconds": week["utc_offset_seconds"], "dates": [d["date"] for d in days], **picked}
+
+
+async def fetch_week_tides(lat: float, lon: float) -> dict:
     try:
         async with httpx.AsyncClient(timeout=8) as client:
             r, sun = await asyncio.gather(
                 client.get("https://marine-api.open-meteo.com/v1/marine", params={
-                    "latitude": key[0], "longitude": key[1], "hourly": "sea_level_height_msl", "timezone": "auto", "forecast_days": 1}),
+                    "latitude": lat, "longitude": lon, "hourly": "sea_level_height_msl", "timezone": "auto", "forecast_days": 7}),
                 client.get("https://api.open-meteo.com/v1/forecast", params={
-                    "latitude": key[0], "longitude": key[1], "daily": "sunrise,sunset", "timezone": "auto", "forecast_days": 1}),
+                    "latitude": lat, "longitude": lon, "daily": "sunrise,sunset", "timezone": "auto", "forecast_days": 7}),
                 return_exceptions=True)
         if isinstance(r, Exception):
             raise r
@@ -1040,16 +1074,26 @@ async def tides(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, l
         d = r.json()
     except (httpx.HTTPError, ValueError):
         raise HTTPException(502, "Tide times are out of reach right now")
+    try:
+        daily = sun.json()["daily"]
+        suns = {t: (rise[11:16], set_[11:16]) for t, rise, set_ in zip(daily["time"], daily["sunrise"], daily["sunset"])}
+    except (AttributeError, KeyError, TypeError, ValueError):
+        suns = {}
     hourly = d.get("hourly") or {}
     times, levels = hourly.get("time") or [], hourly.get("sea_level_height_msl") or []
-    result = {"timezone": d.get("timezone_abbreviation") or d.get("timezone") or "",
-              "utc_offset_seconds": d.get("utc_offset_seconds") or 0,
-              "levels": [{"time": t[11:16], "height": round(h, 2)} for t, h in zip(times, levels) if h is not None],
-              "events": tide_events(times, levels), **sun_times(sun)}
-    if len(TIDE_CACHE) > 2000:
-        TIDE_CACHE.clear()
-    TIDE_CACHE[key] = result
-    return result
+    events = tide_events(times, levels)
+    by_date: dict = {}
+    for t, h in zip(times, levels):
+        if h is not None:
+            by_date.setdefault(t[:10], {"date": t[:10], "levels": [], "events": []})["levels"].append({"time": t[11:16], "height": round(h, 2)})
+    for e in events:
+        if e["date"] in by_date:
+            by_date[e["date"]]["events"].append({k: e[k] for k in ("type", "time", "height")})
+    days = []
+    for date, item in by_date.items():
+        rise, set_ = suns.get(date, (None, None))
+        days.append({**item, "sunrise": rise, "sunset": set_})
+    return {"timezone": d.get("timezone_abbreviation") or d.get("timezone") or "", "utc_offset_seconds": d.get("utc_offset_seconds") or 0, "days": days}
 
 
 BEACH_CACHE: dict = {}

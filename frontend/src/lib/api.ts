@@ -20,7 +20,9 @@ export interface Me extends User {
   email_alerts: boolean;
   weekly_digest: boolean;
   fav_scenes: string[];
+  tide_spots: TideSpot[];
 }
+export interface TideSpot { name: string; area: string; lat: number; lon: number }
 export interface Profile extends User {
   waves_count: number;
   followers_count: number;

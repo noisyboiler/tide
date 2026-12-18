@@ -85,3 +85,6 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Close X on floating features via Dismissible (lib/hidden.ts, localStorage tide:hidden); 'show hidden (n)' in landing footer + MiniRail; location line now just place name
 - Sunrise/sunset in /api/tides (Open-Meteo forecast daily) shown with icons on main tide curves; beach card shows water temp, wave height/period (Open-Meteo marine current), beach cache per hour
 - Tide times search: GET /api/places?q (Open-Meteo geocoding, cached) + TideSearch.tsx popover (debounced search, pick place -> TideCurve with tides/sun/moon, inland message); landing + signed-in controls
+- Week-ahead tides: /api/tides?day=0..6 (7-day Open-Meteo fetch cached per day, per-day events + sunrise/sunset + dates); TideSearch day chips, arrows, swipe; now-dot only today; moon per day with narrower phase names
+- Saved tide spots: users.tide_spots (max 12) POST /api/me/tide-spots and /remove; guests in localStorage tide:spots; pin in TideSearch result, pinned chips when search empty
+- Swim rating on beach card: <0.5m calm, <1.25m choppy, else rough

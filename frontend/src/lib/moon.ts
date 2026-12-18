@@ -8,7 +8,10 @@ export function moonTonight(date = new Date()) {
   const days = (evening.getTime() - NEW_MOON_2000) / 86400000;
   const phase = (((days % SYNODIC) + SYNODIC) % SYNODIC) / SYNODIC;
   const lit = (1 - Math.cos(2 * Math.PI * phase)) / 2;
-  return { phase, lit, name: NAMES[Math.round(phase * 8) % 8] };
+  const near = (x: number) => Math.abs(phase - x) < 0.034 || Math.abs(phase - x - 1) < 0.034;
+  const name = near(0) ? NAMES[0] : near(0.25) ? NAMES[2] : near(0.5) ? NAMES[4] : near(0.75) ? NAMES[6]
+    : phase < 0.25 ? NAMES[1] : phase < 0.5 ? NAMES[3] : phase < 0.75 ? NAMES[5] : NAMES[7];
+  return { phase, lit, name };
 }
 
 export function moonPath(phase: number, r = 5, c = 6) {
