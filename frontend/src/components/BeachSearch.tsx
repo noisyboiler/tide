@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import { FocusPlace, setFocusPlace, useFocusPlace } from "../lib/focusPlace";
 import { useMyLocation } from "../lib/location";
+import { track } from "../lib/track";
 
 export function BeachSearch({ className = "" }: { className?: string }) {
   const [q, setQ] = useState("");
@@ -20,12 +21,15 @@ export function BeachSearch({ className = "" }: { className?: string }) {
     const bias = me.lat !== undefined && me.lon !== undefined ? `&lat=${me.lat}&lon=${me.lon}` : "";
     timer.current = setTimeout(() => {
       setBusy(true);
-      api<FocusPlace[]>(`/beaches?q=${encodeURIComponent(q.trim())}${bias}`).then(setResults).catch(() => setResults([])).finally(() => setBusy(false));
+      api<FocusPlace[]>(`/beaches?q=${encodeURIComponent(q.trim())}${bias}`)
+        .then((r) => { setResults(r); track("beach_search", { search_term: q.trim(), results_count: r.length }); })
+        .catch(() => setResults([])).finally(() => setBusy(false));
     }, 350);
     return () => clearTimeout(timer.current);
   }, [q, me.lat, me.lon]);
 
   const pick = (b: FocusPlace) => {
+    track("beach_select", { beach_name: b.name, beach_area: b.area });
     setFocusPlace(b);
     setQ("");
   };

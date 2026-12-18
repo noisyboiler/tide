@@ -3,6 +3,7 @@ import { Send } from "lucide-react";
 import { toast } from "sonner";
 import { api, errMsg, NEW_WAVE_EVENT, Wave } from "../lib/api";
 import { FocusPlace } from "../lib/focusPlace";
+import { track } from "../lib/track";
 
 export function ShareTideCardButton({ place }: { place: FocusPlace }) {
   const [busy, setBusy] = useState(false);
@@ -11,6 +12,7 @@ export function ShareTideCardButton({ place }: { place: FocusPlace }) {
     try {
       const w = await api<Wave>("/waves/tide-card", { method: "POST", json: place });
       window.dispatchEvent(new CustomEvent<Wave>(NEW_WAVE_EVENT, { detail: w }));
+      track("share_tide_card", { beach_name: place.name });
       toast.success(`Tides at ${place.name} shared as a Wave`);
     } catch (e) {
       toast.error(errMsg(e));

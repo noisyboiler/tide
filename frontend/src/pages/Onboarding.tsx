@@ -5,6 +5,7 @@ import { useAuth } from "../lib/auth";
 import { Logo } from "../components/Logo";
 import { Avatar } from "../components/Avatar";
 import { ImagePicker } from "../components/ImagePicker";
+import { track } from "../lib/track";
 
 export default function Onboarding() {
   const { user, setUser, logout } = useAuth();
@@ -30,6 +31,7 @@ export default function Onboarding() {
     setBusy(true);
     try {
       const me = await api<Me>("/me/onboard", { method: "POST", json: { handle, name, bio, avatar_path: avatarPath } });
+      track("sign_up", { method: "google" });
       toast.success(`Welcome aboard, @${me.handle}`);
       setUser(me);
     } catch (err) {
