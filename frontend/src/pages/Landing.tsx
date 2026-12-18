@@ -43,7 +43,7 @@ function FacebookIcon() {
 
 export default function Landing() {
   const { user } = useAuth();
-  const { current, next, shuffle, paused, togglePause, position, total } = useBackgrounds();
+  const { current, next, total } = useBackgrounds();
   const [fbReady, setFbReady] = useState(false);
 
   useEffect(() => {
@@ -92,7 +92,7 @@ export default function Landing() {
           ))}
         </div>
       </div>
-      <NextViewButton onNext={next} onShuffle={shuffle} onTogglePause={togglePause} paused={paused} bg={current} position={position} total={total} />
+      <NextViewButton onNext={next} bg={current} total={total} />
       <nav className="fixed bottom-1.5 left-6 z-20 flex gap-4 font-mono text-[10px] text-[#8BA2B9] sm:bottom-8 sm:left-10" data-testid="landing-footer-links">
         <Link to="/map" data-testid="landing-map-link" className="hover:text-[#F0F9FF]">coast map</Link>
         <Link to="/privacy" data-testid="landing-privacy-link" className="hover:text-[#F0F9FF]">privacy</Link>

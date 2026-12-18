@@ -41,7 +41,19 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Meta (Facebook) login (Dec 18 2026): backend/facebook_auth.py server-side code flow (state cookie + one-time oauth_states, debug_token app check, appsecret_proof), links by facebook_id then email, issues same session_token cookie; needs separate Consumer Meta app keys META_APP_ID / META_APP_SECRET; button hidden until configured; landing shows auth_error toasts
 - 'join the tide' -> 'follow the tide'
 
+- Privacy policy (/privacy), data deletion page (/data-deletion) with self-serve 'Delete my account' (DELETE /api/me: removes personal data, soft-deletes waves/files), footer links on landing + sidebar
+- Coast map (/map): full-screen equirectangular map, dot per located photo, zoom 1-4x, random, photo panel with story/credit
+- Regional coastal photos: curated Dorset/Jersey/Cornwall sets (location-verified by bounding box) in coastal_images.json 'region'; signed-in uploads via POST /api/coastal-photos (region + place required, optional GPS); GET /api/coastal-photos?region=; cover picker filters All / Near me (geolocation, sorted by km) / hover Region menu; shared uploads usable as anyone's cover
+
 ## Backlog
 - P1: Notifications, bookmarks, trending hashtags, quote-ripples, edit handle
 - P1 (from review): hide Echoes of sunk waves, restrict unpublished/deleted photo access, thread navigation race, OAuth state check
 - P2: DMs, Reefs (communities), moderation/reporting, admin area
+
+## Dec 18 2026 — Live waves, sharing, My Space, map restored
+- Open Sea checks for new Waves every ~12s and shows a "new waves rolling in" pill
+- Share menu on each Wave (copy link, X, Facebook, WhatsApp, Telegram, LinkedIn, Reddit, email, native share); reposts (Ripples) kept
+- Photo reply button on Waves for signed-in sailors
+- My Space tab: private notes visible only to their owner (checked: other users get 0 notes and 404 on delete)
+- Landing location map restored next to the arrow; coordinates added to photo credit
+- Not yet run through the full testing agent

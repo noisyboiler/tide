@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ImagePlus, X } from "lucide-react";
 import { toast } from "sonner";
 import { api, errMsg, uploadImage, Wave } from "../lib/api";
@@ -13,6 +13,7 @@ interface Props {
   autoFocus?: boolean;
   onPosted?: (w: Wave) => void;
   testPrefix?: string;
+  pickPhoto?: boolean;
 }
 
 function Ring({ used }: { used: number }) {
@@ -30,7 +31,7 @@ function Ring({ used }: { used: number }) {
   );
 }
 
-export function Composer({ parentId, placeholder = "What's stirring at sea?", autoFocus, onPosted, testPrefix = "compose" }: Props) {
+export function Composer({ parentId, placeholder = "What's stirring at sea?", autoFocus, onPosted, testPrefix = "compose", pickPhoto }: Props) {
   const { user } = useAuth();
   const [text, setText] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -39,6 +40,10 @@ export function Composer({ parentId, placeholder = "What's stirring at sea?", au
   const input = useRef<HTMLInputElement>(null);
   const used = text.length;
   const canPost = !busy && used <= LIMIT && (text.trim().length > 0 || !!file);
+
+  useEffect(() => {
+    if (pickPhoto) input.current?.click();
+  }, [pickPhoto]);
 
   const pick = (f?: File) => {
     if (!f) return;

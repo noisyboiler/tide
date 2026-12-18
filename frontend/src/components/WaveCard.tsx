@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { formatDistanceToNowStrict } from "date-fns";
-import { Gem, MessageCircle, Repeat2, Shell, Trash2 } from "lucide-react";
+import { Gem, ImagePlus, MessageCircle, Repeat2, Shell, Trash2 } from "lucide-react";
+import { ShareMenu } from "./ShareMenu";
 import { toast } from "sonner";
 import { api, errMsg, mediaUrl, User, Wave } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -133,11 +134,17 @@ export function WaveCard({ wave, rippledBy, onDeleted, onUnsaved, large }: Props
               <motion.span animate={{ rotate: ripple.on ? 180 : 0 }} transition={{ duration: 0.4 }} className="rounded-full p-2 group-hover/a:bg-[#14B8A6]/10"><Repeat2 size={18} /></motion.span>
               <span data-testid="ripple-count">{ripple.n}</span>
             </button>
+            <ShareMenu wave={wave} />
             <button data-testid="shell-action-btn" onClick={(e) => toggle("shell", e)} className={`group/a flex items-center gap-1.5 text-xs transition hover:text-[#FF6B6B] ${shell.on ? "text-[#FF6B6B]" : ""}`}>
               <motion.span key={String(shell.on)} animate={shell.on ? { scale: [1, 1.4, 1] } : {}} transition={{ duration: 0.35 }} className="rounded-full p-2 group-hover/a:bg-[#FF6B6B]/10">
                 <Shell size={17} fill={shell.on ? "#FF6B6B" : "none"} />
               </motion.span>
               <span data-testid="shell-count">{shell.n}</span>
+            </button>
+            <button data-testid="photo-reply-btn" aria-label="Reply with a photo" title="Reply with a photo"
+              onClick={(e) => { stop(e); navigate(`/wave/${wave.wave_id}`, { state: { reply: true, photo: true } }); }}
+              className="group/a flex items-center text-xs transition hover:text-[#14B8A6]">
+              <span className="rounded-full p-2 group-hover/a:bg-[#14B8A6]/10"><ImagePlus size={17} /></span>
             </button>
             <button data-testid="save-action-btn" aria-label={saved ? "Remove from Treasure Chest" : "Save to Treasure Chest"} aria-pressed={saved} onClick={toggleSave}
               className={`group/a flex items-center text-xs transition hover:text-[#F59E0B] ${saved ? "text-[#F59E0B]" : ""}`}>

@@ -112,6 +112,8 @@ export function DataDeletionPage() {
         <li>You are signed out everywhere.</li>
       </ul>
       <p>Deletion takes effect immediately and can't be undone. If you sign in again later, a brand-new empty account is created.</p>
+      <ConfirmDialog open={confirm} onOpenChange={setConfirm} title="Delete your Tide account?"
+        body="Your profile, Waves, photos, follows and settings will be removed straight away. This can't be undone." confirmLabel="Delete my account" onConfirm={remove} />
       <H>Facebook and Instagram</H>
       <p>Deleting your Tide account also removes the Facebook and Instagram links stored by Tide. To also remove Tide from your Facebook or Instagram settings, go to Facebook → Settings → <b>Apps and websites</b> (or Instagram → Settings → <b>Apps and websites</b>) and remove Tide.</p>
     </LegalShell>

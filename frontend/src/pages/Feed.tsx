@@ -3,12 +3,14 @@ import { Link, useSearchParams } from "react-router-dom";
 import { FeedItem, NEW_WAVE_EVENT, Wave } from "../lib/api";
 import { Composer } from "../components/Composer";
 import { WaveList } from "../components/WaveList";
+import { MySpace } from "../components/MySpace";
 
 const toItem = (w: Wave): FeedItem => ({ id: `wave_${w.wave_id}`, type: "wave", ts: w.created_at, wave: w, rippled_by: null });
 
 export default function Feed() {
   const [params] = useSearchParams();
-  const tab = params.get("tab") === "harbor" ? "harbor" : "open";
+  const raw = params.get("tab");
+  const tab = raw === "harbor" || raw === "space" ? raw : "open";
   const [fresh, setFresh] = useState<FeedItem[]>([]);
 
   useEffect(() => setFresh([]), [tab]);
@@ -32,11 +34,18 @@ export default function Feed() {
           My Harbor
           {tab === "harbor" && <span className="absolute bottom-0 left-1/3 right-1/3 h-1 rounded-full bg-[#38BDF8] shadow-[0_0_10px_#38BDF8]" />}
         </Link>
+        <Link to="/home?tab=space" data-testid="tab-my-space" className={tabCls(tab === "space")}>
+          My Space
+          {tab === "space" && <span className="absolute bottom-0 left-1/3 right-1/3 h-1 rounded-full bg-[#38BDF8] shadow-[0_0_10px_#38BDF8]" />}
+        </Link>
       </div>
+      {tab === "space" ? <MySpace /> : (
+        <>
       <Composer onPosted={(w) => setFresh((cur) => [toItem(w), ...cur])} />
       <WaveList
         key={tab}
         path={`/feed?tab=${tab}`}
+        live={tab === "open"}
         prepend={fresh}
         empty={
           <div className="px-8 py-16">
@@ -47,6 +56,8 @@ export default function Feed() {
           </div>
         }
       />
+        </>
+      )}
     </div>
   );
 }

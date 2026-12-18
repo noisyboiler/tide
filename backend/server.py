@@ -77,6 +77,8 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("user_id", ASCENDING), ("created_at", DESCENDING)], name="user_created"),
     ],
     "cron_runs": [IndexModel([("run_id", ASCENDING)], name="run_id", unique=True)],
+    "notes": [IndexModel([("user_id", ASCENDING), ("created_at", DESCENDING)], name="user_created"),
+              IndexModel([("note_id", ASCENDING)], name="note_id", unique=True)],
     "coastal_photos": [
         IndexModel([("photo_id", ASCENDING)], name="photo_id", unique=True),
         IndexModel([("storage_path", ASCENDING)], name="path", unique=True),
@@ -324,7 +326,7 @@ async def delete_account(user: dict = Depends(get_current_user)):
     await db.waves.update_many({"author_id": uid}, {"$set": {"is_deleted": True}})
     await db.files.update_many({"owner_id": uid}, {"$set": {"is_deleted": True}})
     await db.coastal_photos.update_many({"owner_id": uid}, {"$set": {"is_deleted": True}})
-    for coll, field in (("shells", "user_id"), ("ripples", "user_id"), ("bookmarks", "user_id"), ("instagram_accounts", "user_id"),
+    for coll, field in (("shells", "user_id"), ("ripples", "user_id"), ("bookmarks", "user_id"), ("instagram_accounts", "user_id"), ("notes", "user_id"),
                         ("user_sessions", "user_id"), ("notifications", "user_id"), ("notifications", "actor_id"),
                         ("follows", "follower_id"), ("follows", "followee_id")):
         await db[coll].delete_many({field: uid})
@@ -335,6 +337,30 @@ async def delete_account(user: dict = Depends(get_current_user)):
     response = JSONResponse({"ok": True})
     response.delete_cookie("session_token", path="/", secure=True, samesite="none")
     return response
+
+
+@api.get("/notes")
+async def list_notes(user: dict = Depends(member)):
+    return await db.notes.find({"user_id": user["user_id"]}, {"_id": 0, "user_id": 0}).sort("created_at", -1).limit(200).to_list(200)
+
+
+class NoteIn(BaseModel):
+    text: str = Field(min_length=1, max_length=1000)
+
+
+@api.post("/notes")
+async def add_note(body: NoteIn, user: dict = Depends(member)):
+    doc = {"note_id": f"note_{uuid.uuid4().hex[:12]}", "user_id": user["user_id"], "text": body.text.strip(), "created_at": now_iso()}
+    await db.notes.insert_one(doc.copy())
+    return {k: v for k, v in doc.items() if k != "user_id"}
+
+
+@api.delete("/notes/{note_id}")
+async def delete_note(note_id: str, user: dict = Depends(member)):
+    res = await db.notes.delete_one({"note_id": note_id, "user_id": user["user_id"]})
+    if not res.deleted_count:
+        raise HTTPException(404, "Note not found")
+    return {"ok": True}
 
 
 @api.patch("/me")
@@ -988,10 +1014,13 @@ async def require_app_header(request: Request, call_next):
 
 
 origins = os.environ.get('CORS_ORIGINS', '*').split(',')
+# Tide's own hosts (preview, emergent.host, tide.cool) may call the API cross-origin with the session cookie.
+TIDE_ORIGINS = r"https://((www\.)?tide\.cool|c-social[A-Za-z0-9.-]*\.(emergent\.host|emergentagent\.com))"
 app.add_middleware(
     CORSMiddleware,
-    allow_credentials=origins != ['*'],
-    allow_origins=origins,
+    allow_credentials=True,
+    allow_origins=[] if origins == ['*'] else origins,
+    allow_origin_regex=TIDE_ORIGINS,
     allow_methods=["*"],
     allow_headers=["*"],
 )
