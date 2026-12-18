@@ -6,6 +6,8 @@ import { PhotoInfoCard } from "./PhotoInfoCard";
 import { TideCurve } from "./TideCurve";
 import { LocationPrompt } from "./LocationPrompt";
 import { NearestSceneButton } from "./NearestSceneButton";
+import { NearestBeachButton } from "./NearestBeachButton";
+import { Dismissible } from "./Dismissible";
 
 export interface Bg {
   url: string;
@@ -119,15 +121,16 @@ interface Controls {
 export function NextViewButton({ onNext, onPick, bg, total }: Controls) {
   return (
     <div className="fixed bottom-6 right-6 z-20 flex flex-col items-end gap-2 sm:bottom-8 sm:right-10">
-      <LocationPrompt className="hidden max-w-[300px] sm:flex" />
+      <Dismissible id="landing-location" label="your location" className="hidden sm:block"><LocationPrompt className="max-w-[300px]" /></Dismissible>
       <div className="flex items-end gap-3">
         {bg.page && (
-          <div className="hidden w-36 sm:block">
+          <Dismissible id="landing-scene-map" label="the map and tides" className="hidden w-36 sm:block">
             <PhotoInfoCard key={bg.url} bg={bg} />
             <TideCurve lat={bg.lat} lon={bg.lon} testId="landing-tides" moon
               className="mt-1.5 rounded-lg bg-[#070F18]/55 px-2 py-1.5 text-[#C9DCEC] backdrop-blur-md" />
-          </div>
+          </Dismissible>
         )}
+      <NearestBeachButton />
       <NearestSceneButton onPick={onPick} className="h-12 w-12" />
       <button data-testid="next-background-btn" onClick={onNext} disabled={!total} aria-label="Show the next coastal view" title="next view"
         className="tide-btn cursor-tide-logo flex h-12 w-12 items-center justify-center rounded-full bg-[#38BDF8] text-[#070F18] shadow-[0_0_24px_rgba(56,189,248,0.35)] hover:bg-[#7DD3FC] disabled:opacity-40">

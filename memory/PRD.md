@@ -81,3 +81,5 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Moon phase (lib/moon.ts, MoonPhase.tsx) beside tide times on main tide curves; Nearest scene button (NearestSceneButton.tsx) on landing + signed-in controls, needs location
 - Sign out button added to bottom of MiniRail (mini-logout-btn)
 - Location spelled out: lib/place.ts reverse-geocodes via BigDataCloud client API (browser, ~1km rounding for names); 'you're in Town, Region, Country' via LocationPrompt (landing above buttons, signed-in controls); photo card shows spelled place (looked up only when card opens); privacy updated
+- Nearest beach: GET /api/nearest-beach (Photon komoot, natural:beach, nearest by haversine, cached) + NearestBeachButton popover with directions; landing + signed-in
+- Close X on floating features via Dismissible (lib/hidden.ts, localStorage tide:hidden); 'show hidden (n)' in landing footer + MiniRail; location line now just place name

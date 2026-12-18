@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import json
 import logging
+import math
 import os
 import re
 import uuid
@@ -1022,6 +1023,44 @@ async def tides(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, l
     if len(TIDE_CACHE) > 2000:
         TIDE_CACHE.clear()
     TIDE_CACHE[key] = result
+    return result
+
+
+BEACH_CACHE: dict = {}
+
+
+def km_between(a: tuple, b: tuple) -> float:
+    la1, lo1, la2, lo2 = map(math.radians, (a[0], a[1], b[0], b[1]))
+    h = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
+    return 12742 * math.asin(math.sqrt(h))
+
+
+@api.get("/nearest-beach")
+async def nearest_beach(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180)):
+    here = (round(lat, 2), round(lon, 2))
+    if here in BEACH_CACHE:
+        return BEACH_CACHE[here]
+    try:
+        async with httpx.AsyncClient(timeout=10, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool)"}) as client:
+            r = await client.get("https://photon.komoot.io/api/", params={
+                "q": "beach", "lat": here[0], "lon": here[1], "osm_tag": "natural:beach", "limit": 20, "lang": "en"})
+        r.raise_for_status()
+        feats = r.json().get("features") or []
+    except (httpx.HTTPError, ValueError):
+        raise HTTPException(502, "Couldn't reach the beach finder right now")
+    best = None
+    for f in feats:
+        p, (blon, blat) = f.get("properties") or {}, (f.get("geometry") or {}).get("coordinates") or (None, None)
+        if not p.get("name") or p["name"].strip().lower() in ("beach", "strand", "plage", "playa", "spiaggia") or blat is None:
+            continue
+        d = km_between(here, (blat, blon))
+        if not best or d < best["km"]:
+            area = ", ".join(x for x in dict.fromkeys([p.get("city") or p.get("district"), p.get("county") or p.get("state"), p.get("country")]) if x)
+            best = {"name": p["name"], "area": area, "lat": blat, "lon": blon, "km": round(d, 1)}
+    result = {"beach": best}
+    if len(BEACH_CACHE) > 2000:
+        BEACH_CACHE.clear()
+    BEACH_CACHE[here] = result
     return result
 
 

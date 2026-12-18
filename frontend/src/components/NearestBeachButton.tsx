@@ -1,0 +1,53 @@
+import { useState } from "react";
+import * as Popover from "@radix-ui/react-popover";
+import { ExternalLink, MapPin, TreePalm } from "lucide-react";
+import { api } from "../lib/api";
+import { useMyLocation } from "../lib/location";
+
+interface Beach { name: string; area: string; lat: number; lon: number; km: number }
+
+export function NearestBeachButton({ align = "end" }: { align?: "start" | "end" }) {
+  const me = useMyLocation();
+  const [beach, setBeach] = useState<Beach | null | undefined>(undefined);
+  const [error, setError] = useState("");
+  if (me.status !== "granted" || me.nameLat === undefined || me.nameLon === undefined) return null;
+
+  const find = () => {
+    if (beach !== undefined) return;
+    setError("");
+    api<{ beach: Beach | null }>(`/nearest-beach?lat=${me.nameLat}&lon=${me.nameLon}`)
+      .then((r) => setBeach(r.beach))
+      .catch(() => setError("The beach finder is out of reach, try again soon"));
+  };
+  const dist = beach ? (beach.km < 10 ? beach.km.toFixed(1) : Math.round(beach.km)) : "";
+
+  return (
+    <Popover.Root onOpenChange={(o) => o && find()}>
+      <Popover.Trigger asChild>
+        <button data-testid="nearest-beach-btn" aria-label="Find the nearest beach"
+          className="tide-btn flex h-12 items-center gap-1.5 rounded-full border border-[#7DD3FC]/30 bg-[#070F18]/55 px-4 text-xs font-semibold text-[#E0F2FE] backdrop-blur-md transition-colors hover:bg-[#070F18]/80">
+          <TreePalm size={15} className="text-[#7DD3FC]" /> nearest beach
+        </button>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content side="top" align={align} sideOffset={10} data-testid="nearest-beach-card"
+          className="tide-pop z-50 w-64 rounded-2xl border border-[#1E3A57] bg-[#0B1724]/95 p-4 text-[#F0F9FF] shadow-2xl backdrop-blur-xl">
+          {error ? <p className="text-xs text-[#FF6B6B]">{error}</p>
+            : beach === undefined ? <p className="text-xs text-[#8BA2B9]">looking along the coast…</p>
+            : beach === null ? <p data-testid="nearest-beach-none" className="text-xs text-[#8BA2B9]">no named beach close by, the sea is a little further away</p>
+            : (
+              <>
+                <p data-testid="nearest-beach-name" className="font-display text-base font-bold leading-snug">{beach.name}</p>
+                <p className="mt-1 flex items-center gap-1.5 font-mono text-[11px] text-[#38BDF8]"><MapPin size={12} /> {dist} km away</p>
+                {beach.area && <p className="mt-0.5 pl-[18px] text-xs text-[#C9DCEC]">{beach.area}</p>}
+                <a data-testid="nearest-beach-directions" href={`https://www.google.com/maps/dir/?api=1&destination=${beach.lat},${beach.lon}`} target="_blank" rel="noopener noreferrer"
+                  className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#7DD3FC] hover:underline">directions <ExternalLink size={11} /></a>
+              </>
+            )}
+          <p className="mt-3 border-t border-[#1E3A57] pt-2 font-mono text-[9px] text-[#577390]">beach data © OpenStreetMap contributors</p>
+          <Popover.Arrow className="fill-[#1E3A57]" />
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}

@@ -9,7 +9,7 @@ export function LocationPrompt({ className = "" }: { className?: string }) {
     return (
       <p data-testid="my-location-name" title="your approximate location, only kept in your browser"
         className={`flex items-start gap-1.5 rounded-lg bg-[#070F18]/55 px-2.5 py-1 font-mono text-[10px] leading-snug text-[#C9DCEC] backdrop-blur-md ${className}`}>
-        <Navigation size={10} className="mt-0.5 shrink-0 text-[#38BDF8]" /> <span>you're in {place}</span>
+        <Navigation size={10} className="mt-0.5 shrink-0 text-[#38BDF8]" /> <span>{place}</span>
       </p>
     );
   }

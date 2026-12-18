@@ -10,6 +10,8 @@ import { CalmClock } from "./CalmClock";
 import { TideCurve } from "./TideCurve";
 import { LocationPrompt } from "./LocationPrompt";
 import { NearestSceneButton } from "./NearestSceneButton";
+import { NearestBeachButton } from "./NearestBeachButton";
+import { Dismissible } from "./Dismissible";
 import { FavouritesStrip, SceneGreeting, ShareSceneButton } from "./SceneExtras";
 
 const SOTD_KEY = "tide:sotd";
@@ -49,16 +51,17 @@ function SceneControls({ current, bg, busy, setCover, onCalm, sound, toggleSound
 
   return (
     <div className="calm-hide absolute bottom-14 left-6 z-10 hidden flex-col items-start gap-2 sm:flex">
-      <FavouritesStrip favs={favs} current={current} onPick={setCover} />
-      <LocationPrompt />
+      <Dismissible id="favourites" label="favourite scenes"><FavouritesStrip favs={favs} current={current} onPick={setCover} /></Dismissible>
+      <Dismissible id="location" label="your location"><LocationPrompt /></Dismissible>
       <div className="flex items-end gap-3">
         {bg && (
-          <div className="flex items-end gap-2">
+          <Dismissible id="scene-map" label="the map and tides" className="flex items-end gap-2">
             <PhotoInfoCard key={bg.url} bg={bg} align="start" />
             <TideCurve lat={bg.lat} lon={bg.lon} testId="scene-tides" moon className="w-40 rounded-lg bg-[#070F18]/55 px-2 py-1.5 text-[#C9DCEC] backdrop-blur-md" />
-          </div>
+          </Dismissible>
         )}
         <NearestSceneButton onPick={setCover} className="h-12 w-12" />
+        <NearestBeachButton align="start" />
         <button data-testid="change-scene-btn" onClick={swap} disabled={busy} aria-label={cycleFavs ? "Next favourite scene" : "Change scene"} title={cycleFavs ? `next favourite (${favs.length})` : "next view"}
           className="tide-btn cursor-tide-logo flex h-12 w-12 items-center justify-center rounded-full bg-[#38BDF8] text-[#070F18] shadow-[0_0_24px_rgba(56,189,248,0.35)] hover:bg-[#7DD3FC] disabled:opacity-60">
           <span className={`nudge-right flex ${busy ? "animate-pulse" : ""}`}><ArrowRight size={22} strokeWidth={2.5} /></span>

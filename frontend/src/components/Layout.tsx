@@ -14,6 +14,7 @@ import { SceneryBackdrop } from "./SceneryBackdrop";
 import { MiniRail } from "./MiniRail";
 import { LeftFeeder } from "./LeftFeeder";
 import { LeftLinks } from "./LeftLinks";
+import { Dismissible } from "./Dismissible";
 
 function Badge({ n }: { n: number }) {
   if (n <= 0) return null;
@@ -193,8 +194,8 @@ export default function Layout({ children }: { children: ReactNode }) {
     <div className="relative min-h-screen text-[#F0F9FF]" data-calm={calm} data-testid="app-shell">
       <SceneryBackdrop calm={calm} onCalm={() => setCalm(true)} />
       <div data-testid="left-column" className="calm-hide fixed left-6 top-36 z-10 hidden w-64 space-y-3 lg:block">
-        <LeftLinks onOpen={() => setFull(true)} />
-        <LeftFeeder onOpen={() => setFull(true)} />
+        <Dismissible id="left-links" label="the quick links"><LeftLinks onOpen={() => setFull(true)} /></Dismissible>
+        <Dismissible id="left-feeder" label="latest waves"><LeftFeeder onOpen={() => setFull(true)} /></Dismissible>
       </div>
       <div data-testid="social-panel" data-full={full} className="calm-hide relative z-10 ml-auto flex min-h-screen w-full bg-[#070F18]/80 shadow-[-30px_0_60px_rgba(2,8,18,0.45)] backdrop-blur-md sm:w-fit sm:border-l sm:border-[#1E3A57]/50">
         <div className="absolute inset-y-0 left-0 hidden w-7 -translate-x-full sm:block">

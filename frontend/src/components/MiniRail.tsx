@@ -5,6 +5,7 @@ import { useAuth } from "../lib/auth";
 import { api, FeedItem, FeedPage, mediaUrl } from "../lib/api";
 import { Avatar } from "./Avatar";
 import { Logo } from "./Logo";
+import { ShowHiddenLink } from "./Dismissible";
 
 interface NavItem { to: string; label: string; icon: React.ComponentType<{ size?: number; className?: string }>; id: string; active: boolean }
 
@@ -56,6 +57,7 @@ export function MiniRail({ nav, onCompose, onInstagram, onOpen, unread }: { nav:
         ))}
         {items?.length === 0 && <p className="px-1 text-[11px] text-[#577390]">the sea is calm</p>}
       </div>
+      <ShowHiddenLink className="px-1.5 text-left text-[11px] text-[#7DD3FC] hover:underline" />
       <button data-testid="mini-logout-btn" onClick={logout} aria-label="Sign out"
         className="flex items-center gap-1.5 rounded-lg px-1.5 py-1 text-[11px] text-[#8BA2B9] transition-colors hover:bg-[#102235] hover:text-[#FF6B6B]">
         <LogOut size={13} /> sign out

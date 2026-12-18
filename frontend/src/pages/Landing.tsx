@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Logo } from "../components/Logo";
 import { api } from "../lib/api";
 import { signInWithFacebook, signInWithGoogle, useAuth } from "../lib/auth";
+import { Dismissible, ShowHiddenLink } from "../components/Dismissible";
 import { NextViewButton, RotatingBackground, useBackgrounds } from "../components/RotatingBackground";
 
 const FEATURES = [
@@ -82,6 +83,7 @@ export default function Landing() {
             <p className="text-xs text-[#8BA2B9]">one tap to join, no passwords to remember</p>
           </div>
         </div>
+        <Dismissible id="landing-features" label="the feature boxes">
         <div className="grid gap-px overflow-hidden rounded-2xl border border-[#1E3A57]/70 bg-[#1E3A57]/50 sm:mr-44 sm:grid-cols-4 2xl:mr-0">
           {FEATURES.map(({ icon: Icon, title, text }, i) => (
             <div key={title} data-testid={`landing-feature-${title.replace(" ", "-")}`}
@@ -96,6 +98,7 @@ export default function Landing() {
             </div>
           ))}
         </div>
+        </Dismissible>
       </div>
       <NextViewButton onNext={next} onPick={goTo} bg={current} total={total} />
       <nav className="fixed bottom-1.5 left-6 z-20 flex gap-4 font-mono text-[10px] text-[#8BA2B9] opacity-30 transition-opacity duration-300 hover:opacity-100 focus-within:opacity-100 sm:bottom-8 sm:left-10" data-testid="landing-footer-links">
@@ -103,6 +106,7 @@ export default function Landing() {
         <Link to="/privacy" data-testid="landing-privacy-link" className="hover:text-[#F0F9FF]">privacy</Link>
         <Link to="/data-deletion" data-testid="landing-data-deletion-link" className="hover:text-[#F0F9FF]">data deletion</Link>
         <a href="https://eigengrau.life/" target="_blank" rel="noopener noreferrer" data-testid="landing-eigengrau-link" className="hover:text-[#F0F9FF]">eigengrau</a>
+        <ShowHiddenLink className="hover:text-[#F0F9FF]" />
       </nav>
     </div>
   );
