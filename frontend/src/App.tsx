@@ -47,7 +47,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <span data-testid="for-juliette" className="pointer-events-none fixed left-3 top-1 z-[60] select-none font-mono text-[10px] lowercase tracking-wider text-[#577390]/80">
+        <span data-testid="for-juliette" className="pointer-events-none fixed right-3 top-1 z-[60] select-none font-mono text-[10px] lowercase tracking-wider text-[#577390]/80">
           for juliette
         </span>
         <Gate />
