@@ -16,6 +16,7 @@ import ExploreMap from "./pages/ExploreMap";
 import BeachPage from "./pages/BeachPage";
 import BeachesIndex from "./pages/BeachesIndex";
 import CountryBeaches from "./pages/CountryBeaches";
+import SiteMap from "./pages/SiteMap";
 import { DataDeletionPage, PrivacyPage } from "./pages/Legal";
 
 function Gate() {
@@ -25,6 +26,7 @@ function Gate() {
   if (location.pathname === "/data-deletion") return <DataDeletionPage />;
   if (location.pathname === "/map") return <ExploreMap />;
   if (location.pathname === "/beaches") return <BeachesIndex />;
+  if (location.pathname === "/sitemap") return <SiteMap />;
   if (location.pathname.startsWith("/beaches/")) return <Routes><Route path="/beaches/:country" element={<CountryBeaches />} /><Route path="/beaches/:country/:region" element={<CountryBeaches />} /></Routes>;
   if (location.pathname.startsWith("/beach/")) return <Routes><Route path="/beach/:slug" element={<BeachPage />} /></Routes>;
   if (user === undefined) return <TideLoader full label="Checking the tides" />;

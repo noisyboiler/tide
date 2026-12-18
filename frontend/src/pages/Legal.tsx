@@ -18,6 +18,7 @@ function LegalShell({ title, children, testId }: { title: string; children: Reac
           <Link to="/privacy" className="hover:text-[#F0F9FF]">Privacy policy</Link>
           <Link to="/data-deletion" className="hover:text-[#F0F9FF]">Data deletion</Link>
           <Link to="/" className="hover:text-[#F0F9FF]">Back to Tide</Link>
+          <Link to="/sitemap" data-testid="legal-sitemap-link" className="hover:text-[#F0F9FF]">Site map</Link>
           <a href="mailto:noisyboiler@googlemail.com" data-testid="legal-contact-link" className="hover:text-[#F0F9FF]">contact: noisyboiler@googlemail.com</a>
         </p>
       </div>

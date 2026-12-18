@@ -11,4 +11,3 @@ Disallow: /ripples
 Disallow: /search
 
 Sitemap: https://tide.cool/sitemap.xml
-Sitemap: https://tide.cool/api/sitemap-beaches.xml
