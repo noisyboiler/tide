@@ -60,6 +60,7 @@ export default function Landing() {
         <Link to="/beaches" data-testid="landing-beaches-link" className="hover:text-[#F0F9FF]">beaches</Link>
         <Link to="/privacy" data-testid="landing-privacy-link" className="hover:text-[#F0F9FF]">privacy</Link>
         <Link to="/data-deletion" data-testid="landing-data-deletion-link" className="hover:text-[#F0F9FF]">data deletion</Link>
+        <a href="mailto:noisyboiler@googlemail.com" data-testid="landing-contact-link" className="hover:text-[#F0F9FF]">contact: noisyboiler@googlemail.com</a>
         <a href="https://eigengrau.life/" target="_blank" rel="noopener noreferrer" data-testid="landing-eigengrau-link" className="hover:text-[#F0F9FF]">eigengrau</a>
         <ShowHiddenLink className="hover:text-[#F0F9FF]" />
       </nav>

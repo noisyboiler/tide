@@ -1,12 +1,36 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, MapPin, Minus, Plus, Shuffle, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Loader2, MapPin, Minus, Plus, Shuffle, TreePalm, X } from "lucide-react";
+import { api } from "../lib/api";
 import { Bg, loadBackgrounds } from "../components/RotatingBackground";
 import { formatCoords } from "../components/PhotoMap";
 import { usePageMeta } from "../lib/seo";
 
 type Placed = Bg & { lat: number; lon: number; i: number };
 const ZOOMS = [1, 2, 3, 4];
+
+interface NearBeach { name: string; area: string; slug?: string; km: number }
+
+function BeachLink({ lat, lon }: { lat: number; lon: number }) {
+  const [beach, setBeach] = useState<NearBeach | null | undefined>(undefined);
+  useEffect(() => {
+    setBeach(undefined);
+    api<{ beach: NearBeach | null }>(`/nearest-beach?lat=${lat.toFixed(2)}&lon=${lon.toFixed(2)}`).then((r) => setBeach(r.beach)).catch(() => setBeach(null));
+  }, [lat, lon]);
+  if (beach === undefined) return <p data-testid="map-beach-loading" className="flex items-center gap-2 text-xs text-[#8BA2B9]"><Loader2 size={13} className="animate-spin" /> finding the nearest beach…</p>;
+  if (!beach?.slug) return <p data-testid="map-beach-none" className="text-xs text-[#8BA2B9]">no named beach close to this photo</p>;
+  return (
+    <Link to={`/beach/${beach.slug}`} data-testid="map-beach-link"
+      className="group flex items-center gap-3 rounded-xl border border-[#1E3A57] bg-[#070F18]/70 px-3 py-2.5 transition-colors hover:border-[#38BDF8]">
+      <TreePalm size={16} className="shrink-0 text-[#38BDF8]" />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-semibold group-hover:text-[#7DD3FC]">{beach.name}</span>
+        <span className="block truncate text-[11px] text-[#8BA2B9]">{beach.km.toFixed(1)} km away · tides, swim times and photos</span>
+      </span>
+      <ArrowRight size={15} className="shrink-0 text-[#7DD3FC] transition-transform group-hover:translate-x-0.5" />
+    </Link>
+  );
+}
 
 function PhotoPanel({ p, onClose }: { p: Placed; onClose: () => void }) {
   return (
@@ -18,6 +42,7 @@ function PhotoPanel({ p, onClose }: { p: Placed; onClose: () => void }) {
       <div className="space-y-3 p-4">
         <h2 className="font-display text-lg font-semibold leading-snug" data-testid="map-photo-title">{p.title.split(" -- ")[0].replace(/_/g, " ")}</h2>
         <p className="flex items-center gap-1.5 font-mono text-xs text-[#8BA2B9]"><MapPin size={13} className="text-[#FF6B6B]" />{formatCoords(p.lat, p.lon)}</p>
+        <BeachLink lat={p.lat} lon={p.lon} />
         {p.description && <p className="text-sm leading-relaxed text-[#C9DCEC]">{p.description}</p>}
         <a href={p.page} target="_blank" rel="noreferrer" className="block font-mono text-[10px] text-[#577390] hover:text-[#8BA2B9]">
           Photo: {p.artist} · {p.license} · Wikimedia Commons
