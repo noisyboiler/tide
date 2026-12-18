@@ -182,5 +182,5 @@ body {
 }
 
 .cursor-blue-cross {
-  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M5 5l14 14M19 5L5 19' stroke='%23070F18' stroke-width='6' stroke-linecap='round'/%3E%3Cpath d='M5 5l14 14M19 5L5 19' stroke='%237DD3FC' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E") 12 12, not-allowed;
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M5 5l6 6M11 5l-6 6' stroke='%23070F18' stroke-opacity='0.45' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M5 5l6 6M11 5l-6 6' stroke='%237DD3FC' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") 8 8, not-allowed;
 }
