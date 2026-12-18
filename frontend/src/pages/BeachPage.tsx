@@ -15,6 +15,7 @@ import { Lightbox } from "../components/Lightbox";
 import { NearbyBeaches } from "../components/NearbyBeaches";
 import { BeachSwimScore } from "../components/SwimScore";
 import { TideRange } from "../components/TideRange";
+import { LowTideWalks } from "../components/LowTideWalks";
 import { countryOf, countrySlug, regionOf } from "./CountryBeaches";
 import { ShareBeachButton } from "../components/ShareBeachButton";
 import { track } from "../lib/track";
@@ -178,6 +179,7 @@ export default function BeachPage() {
           <Conditions b={b} />
         </div>
         <div className="mt-10"><Photos b={b} /></div>
+        <div className="mt-6"><LowTideWalks slug={b.slug} lat={b.lat} lon={b.lon} /></div>
         <NearbyBeaches slug={b.slug} />
         {user && <section className="mt-10 max-w-md rounded-3xl border border-[#1E3A57] bg-[#0B1724]/80 p-5 text-[#C9DCEC]"><BeachWaves lat={b.lat} lon={b.lon} /></section>}
         <p className="mt-14 font-mono text-[10px] text-[#577390]">tides and sea data: Open-Meteo · beach data © OpenStreetMap contributors</p>

@@ -7,6 +7,7 @@ import { Tides, tidesFor } from "../lib/tides";
 import { Logo } from "../components/Logo";
 import { TideLoader } from "../components/TideLoader";
 import { WeekendForecast } from "../components/WeekendForecast";
+import { RegionMap } from "../components/RegionMap";
 
 interface Item { slug: string; name: string; area: string; lat: number; lon: number }
 
@@ -93,6 +94,7 @@ export default function CountryBeaches() {
         <p className="mt-12 font-mono text-xs tracking-[0.3em] text-[#38BDF8]">tide times today</p>
         <h1 data-testid="country-name" className="mt-2 font-display text-4xl font-bold tracking-tight sm:text-5xl">beaches in {name}</h1>
         <p className="mt-3 text-sm text-[#8BA2B9]">{region && `${countryName} · `}{items.length} beaches · times are local to each beach</p>
+        {region && items.length > 0 && <RegionMap pins={items} />}
         {regions.length > 1 && (
           <nav data-testid="region-links" aria-label="Regions" className="mt-6 flex flex-wrap gap-2">
             {regions.map(([r, n]) => (

@@ -1365,7 +1365,60 @@ BOX_SEEDS = {
                                 ("guernsey", "sark", "herm", "alderney")),
     "cornwall-2026-12": (tiles(49.94, 50.95, -5.76, -4.15), ("cornwall",)),
     "cornwall-coves-2026-12b": (tiles(49.94, 50.95, -5.76, -4.15), ("cornwall",), "cove"),
+    "devon-2026-12": (tiles(50.19, 51.25, -4.70, -2.88), ("devon",)),
+    "devon-coves-2026-12": (tiles(50.19, 51.25, -4.70, -2.88), ("devon",), "cove"),
 }
+RELABEL = [("Cornwall", -6.5, -4.5), ("Devon", -4.5, -2.95)]
+
+
+OVERPASS_URLS = ("https://maps.mail.ru/osm/tools/overpass/api/interpreter", "https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter")
+
+
+async def overpass_low_tide(lat: float, lon: float) -> dict:
+    dlat, dlon = 0.027, 0.027 / max(math.cos(math.radians(lat)), 0.2)
+    box = f"{lat - dlat},{lon - dlon},{lat + dlat},{lon + dlon}"
+    parts = ['way["tidal"="yes"]["highway"]', 'way["tidal"="yes"]["man_made"]', 'node["natural"="rock"]["name"]', 'node["natural"="reef"]["name"]', 'way["natural"="reef"]["name"]',
+             'node["place"="islet"]["name"]', 'way["place"="islet"]["name"]', 'node["place"="island"]["name"]', 'way["place"="island"]["name"]']
+    q = "[out:json][timeout:25];(" + "".join(f"{p}({box});" for p in parts) + ");out tags center 40;"
+    r, last = None, None
+    async with httpx.AsyncClient(timeout=35, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool)"}) as client:
+        for url in OVERPASS_URLS:
+            try:
+                r = await client.post(url, data={"data": q})
+                r.raise_for_status()
+                elements = r.json().get("elements", [])
+                break
+            except (httpx.HTTPError, ValueError) as exc:
+                r, last = None, exc
+    if r is None:
+        raise last
+    paths, places = 0, {}
+    for el in elements:
+        t = el.get("tags", {})
+        if t.get("tidal") == "yes" and ("highway" in t or "man_made" in t):
+            paths += 1
+            if t.get("name"):
+                places.setdefault(t["name"], "path")
+        elif t.get("name"):
+            places.setdefault(t["name"], t.get("place") or t.get("natural") or "rock")
+    return {"tidal_paths": paths, "places": [{"name": n, "kind": k} for n, k in list(places.items())[:6]]}
+
+
+@api.get("/beach-pages/{slug}/low-tide")
+async def low_tide_walks(slug: str):
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "lat": 1, "lon": 1, "low_tide": 1})
+    if not b:
+        raise HTTPException(404, "Beach not found")
+    if "low_tide" not in b:
+        try:
+            found = await overpass_low_tide(b["lat"], b["lon"])
+        except (httpx.HTTPError, ValueError) as exc:
+            logger.info("overpass %s: %s", slug, exc)
+            return {"walks": None}
+        await db.beaches.update_one({"slug": slug}, {"$set": {"low_tide": found}})
+        b["low_tide"] = found
+    lt = b["low_tide"]
+    return {"walks": lt if lt["tidal_paths"] or lt["places"] else None}
 
 
 async def nominatim_box(box: tuple, q: str = "beach") -> list[dict]:
@@ -1377,8 +1430,9 @@ async def nominatim_box(box: tuple, q: str = "beach") -> list[dict]:
     for r in rows:
         if q not in r["name"].lower():
             continue
-        if "cornwall" not in r["area"].lower() and r["lon"] < -4.5:
-            r["area"] = ", ".join([x.strip() for x in r["area"].split(",")[:1] if x.strip() not in ("England", "United Kingdom")] + ["Cornwall", "United Kingdom"])
+        for region, lo, hi in RELABEL:
+            if region.lower() not in r["area"].lower() and "england" in r["area"].lower() and lo <= r["lon"] < hi:
+                r["area"] = ", ".join([x.strip() for x in r["area"].split(",")[:1] if x.strip() not in ("England", "United Kingdom")] + [region, "United Kingdom"])
         out.append(r)
     return out
 
