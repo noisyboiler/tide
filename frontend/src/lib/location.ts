@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 export type GeoStatus = "unknown" | "prompt" | "granted" | "denied" | "unsupported";
-interface GeoState { status: GeoStatus; lat?: number; lon?: number }
+interface GeoState { status: GeoStatus; lat?: number; lon?: number; nameLat?: number; nameLon?: number }
 
 const ASKED_KEY = "tide:geo-asked";
 let state: GeoState = { status: "unknown" };
@@ -15,7 +15,11 @@ export function requestLocation() {
   if (!("geolocation" in navigator)) return set({ status: "unsupported" });
   localStorage.setItem(ASKED_KEY, "1");
   navigator.geolocation.getCurrentPosition(
-    (p) => set({ status: "granted", lat: Math.round(p.coords.latitude * 10) / 10, lon: Math.round(p.coords.longitude * 10) / 10 }),
+    (p) => set({
+      status: "granted",
+      lat: Math.round(p.coords.latitude * 10) / 10, lon: Math.round(p.coords.longitude * 10) / 10,
+      nameLat: Math.round(p.coords.latitude * 100) / 100, nameLon: Math.round(p.coords.longitude * 100) / 100,
+    }),
     (e) => set({ status: e.code === e.PERMISSION_DENIED ? "denied" : "prompt" }),
     { maximumAge: 30 * 60 * 1000, timeout: 15000 },
   );

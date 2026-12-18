@@ -1,8 +1,9 @@
-import { ReactNode } from "react";
+import { ReactNode, useState } from "react";
 import { ExternalLink, MapPin } from "lucide-react";
 import * as Popover from "@radix-ui/react-popover";
 import { formatCoords, PhotoMap } from "./PhotoMap";
 import { TideCurve } from "./TideCurve";
+import { usePlaceName } from "../lib/place";
 import { NearYouTides } from "./NearYouTides";
 import type { Bg } from "./RotatingBackground";
 
@@ -10,10 +11,12 @@ export const tidyTitle = (t: string) => t.replace(/\s+-\s+geograph\.org\.uk.*$/i
 const clean = (s?: string) => (s || "").replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim();
 
 export function PhotoInfoCard({ bg, children, align = "end" }: { bg: Bg; children?: ReactNode; align?: "start" | "end" }) {
+  const [open, setOpen] = useState(false);
+  const place = usePlaceName(open ? bg.lat : undefined, open ? bg.lon : undefined);
   const has = typeof bg.lat === "number" && typeof bg.lon === "number";
   const about = clean(bg.description);
   return (
-    <Popover.Root>
+    <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger asChild>
         {children || <button data-testid="landing-map-btn" aria-label="About this photo and where it was taken"
           className="cursor-blue-magnifier block w-36 rounded-lg transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#38BDF8]">
@@ -29,6 +32,7 @@ export function PhotoInfoCard({ bg, children, align = "end" }: { bg: Bg; childre
           <MapPin size={12} />
           {[bg.region, has ? formatCoords(bg.lat as number, bg.lon as number) : "location unknown"].filter(Boolean).join(" · ")}
         </p>
+        {place && <p data-testid="photo-info-place" className="mt-0.5 pl-[18px] text-xs text-[#C9DCEC]">{place}</p>}
         <p data-testid="photo-info-description" className="mt-2 line-clamp-5 text-sm leading-relaxed text-[#C9DCEC]">
           {about || "a view from the coast, shared on Wikimedia Commons"}
         </p>

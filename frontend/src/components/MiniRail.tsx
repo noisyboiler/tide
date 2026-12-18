@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Instagram, PenLine } from "lucide-react";
+import { Instagram, LogOut, PenLine } from "lucide-react";
+import { useAuth } from "../lib/auth";
 import { api, FeedItem, FeedPage, mediaUrl } from "../lib/api";
 import { Avatar } from "./Avatar";
 import { Logo } from "./Logo";
@@ -9,6 +10,7 @@ interface NavItem { to: string; label: string; icon: React.ComponentType<{ size?
 
 export function MiniRail({ nav, onCompose, onInstagram, onOpen, unread }: { nav: NavItem[]; onCompose: () => void; onInstagram: () => void; onOpen: () => void; unread: number }) {
   const navigate = useNavigate();
+  const { logout } = useAuth();
   const [items, setItems] = useState<FeedItem[] | null>(null);
 
   useEffect(() => {
@@ -54,6 +56,10 @@ export function MiniRail({ nav, onCompose, onInstagram, onOpen, unread }: { nav:
         ))}
         {items?.length === 0 && <p className="px-1 text-[11px] text-[#577390]">the sea is calm</p>}
       </div>
+      <button data-testid="mini-logout-btn" onClick={logout} aria-label="Sign out"
+        className="flex items-center gap-1.5 rounded-lg px-1.5 py-1 text-[11px] text-[#8BA2B9] transition-colors hover:bg-[#102235] hover:text-[#FF6B6B]">
+        <LogOut size={13} /> sign out
+      </button>
       <a href="https://eigengrau.life/" target="_blank" rel="noopener noreferrer" data-testid="mini-eigengrau-link"
         className="px-1 font-mono text-[9px] text-[#577390]/70 transition-colors hover:text-[#C9DCEC]">eigengrau</a>
     </div>

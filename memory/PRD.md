@@ -79,3 +79,5 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Tide patterns for all visitors: /api/tides now public, returns hourly levels + events + utc offset; TideCurve.tsx sparkline with now-dot under landing map, signed-in scene map, photo info card and calm mode
 - Your location: lib/location.ts (permission query, auto-ask once via tide:geo-asked, ~10km rounding, memory only); blue you-dot on every PhotoMap; LocationPrompt (show my location / blocked) under landing tides + signed-in controls; NearYouTides in photo card + calm; privacy policy updated
 - Moon phase (lib/moon.ts, MoonPhase.tsx) beside tide times on main tide curves; Nearest scene button (NearestSceneButton.tsx) on landing + signed-in controls, needs location
+- Sign out button added to bottom of MiniRail (mini-logout-btn)
+- Location spelled out: lib/place.ts reverse-geocodes via BigDataCloud client API (browser, ~1km rounding for names); 'you're in Town, Region, Country' via LocationPrompt (landing above buttons, signed-in controls); photo card shows spelled place (looked up only when card opens); privacy updated

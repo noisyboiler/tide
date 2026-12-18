@@ -39,7 +39,7 @@ export function PrivacyPage() {
         <li><b>What you post and do</b>: your Waves (posts) and Echoes (replies), photos you upload, Shells (likes), Ripples (reposts), saved Waves, and who you follow.</li>
         <li><b>Instagram, if you connect it</b>: your Instagram username and an access token so Tide can show you your own Instagram posts. The token is stored encrypted and is only used to load your posts or share one when you ask.</li>
         <li><b>A sign-in cookie</b> that keeps you signed in for up to 7 days. Tide does not use advertising or tracking cookies. Your browser also remembers your landing-page photo position and pause choice on your own device.</li>
-        <li><b>Your location, only if you allow it</b>: your browser shares an approximate position (rounded to about 10 km) so Tide can show you on the map and find tides near you. It stays in your browser; Tide uses it only to look up tide times and never stores it.</li>
+        <li><b>Your location, only if you allow it</b>: your browser shares an approximate position (rounded to about 10 km for the map and tides, and about 1 km to spell out the name of your town) so Tide can show where you are and find tides near you. It stays in your browser and Tide never stores it. To look up tide times and spell out the place name, that rounded position is sent to Tide's server and, from your browser, to the free place-name service BigDataCloud.</li>
       </ul>
       <H>How we use it</H>
       <ul className="list-disc space-y-2 pl-5">

@@ -119,13 +119,13 @@ interface Controls {
 export function NextViewButton({ onNext, onPick, bg, total }: Controls) {
   return (
     <div className="fixed bottom-6 right-6 z-20 flex flex-col items-end gap-2 sm:bottom-8 sm:right-10">
+      <LocationPrompt className="hidden max-w-[300px] sm:flex" />
       <div className="flex items-end gap-3">
         {bg.page && (
           <div className="hidden w-36 sm:block">
             <PhotoInfoCard key={bg.url} bg={bg} />
             <TideCurve lat={bg.lat} lon={bg.lon} testId="landing-tides" moon
               className="mt-1.5 rounded-lg bg-[#070F18]/55 px-2 py-1.5 text-[#C9DCEC] backdrop-blur-md" />
-            <LocationPrompt className="mt-1.5" />
           </div>
         )}
       <NearestSceneButton onPick={onPick} className="h-12 w-12" />
