@@ -1423,6 +1423,7 @@ OSM_FILL = json.loads((ROOT_DIR / "osm_fill_cells.json").read_text())
 SCOTLAND = ("scotland", "aberdeen", "highland", "argyll", "fife", "shetland", "orkney", "na h-eileanan", "western isles", "moray", "angus", "ayrshire",
             "lothian", "dumfries", "galloway", "scottish borders", "inverclyde", "renfrewshire", "dunbartonshire", "dundee", "edinburgh", "falkirk", "stirling", "perth")
 BOX_SEEDS = {
+    "italy-osm-2026-12": ([tuple(b) for b in OSM_FILL["IT"]], ("italy",)),
     "channel-islands-2026-12": ([(49.40, 49.52, -2.69, -2.49), (49.40, 49.45, -2.40, -2.33, "Sark"), (49.45, 49.48, -2.47, -2.43, "Herm"), (49.69, 49.74, -2.25, -2.15, "Alderney")],
                                 ("guernsey", "sark", "herm", "alderney")),
     "cornwall-2026-12": (tiles(49.94, 50.95, -5.76, -4.15), ("cornwall",)),
@@ -1438,7 +1439,7 @@ BOX_SEEDS = {
     "france-osm-2026-12": ([tuple(b) for b in OSM_FILL["FR"]], ("france",)),
     "croatia-osm-2026-12": ([tuple(b) for b in OSM_FILL["HR"]], ("croatia",)),
 }
-SLOW_RUNS = {"france-osm-2026-12": 20, "croatia-osm-2026-12": 20}
+SLOW_RUNS = {"italy-osm-2026-12": 20, "france-osm-2026-12": 20, "croatia-osm-2026-12": 20}
 RELABEL = [("Somerset", 51.1, 51.6, -3.78, -2.85), ("Dorset", 50.4, 50.85, -2.95, -1.68), ("Devon", 50.1, 51.3, -4.5, -2.95), ("Cornwall", 49.8, 51.0, -6.5, -4.5)]
 
 
