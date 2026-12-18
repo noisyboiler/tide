@@ -85,6 +85,8 @@ export default function Landing() {
         <div className="grid gap-px overflow-hidden rounded-2xl border border-[#1E3A57]/70 bg-[#1E3A57]/50 sm:mr-44 sm:grid-cols-4 2xl:mr-0">
           {FEATURES.map(({ icon: Icon, title, text }, i) => (
             <div key={title} data-testid={`landing-feature-${title.replace(" ", "-")}`} title="sign in to use this"
+              role="button" tabIndex={0} aria-label={`${title}: sign in with google`} onClick={signInWithGoogle}
+              onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), signInWithGoogle())}
               className="tide-rise group cursor-blue-cross flex flex-col items-start justify-start bg-[#0B1724]/85 p-5 text-left backdrop-blur-md transition-colors duration-200 hover:bg-[#102235]/90" style={{ animationDelay: `${320 + i * 70}ms` }}>
               <span data-testid={`landing-feature-dim-${title.replace(" ", "-")}`} className="opacity-40 transition-opacity duration-200 group-hover:opacity-60">
                 <Icon size={20} className="text-[#38BDF8]" />
