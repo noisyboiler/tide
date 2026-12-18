@@ -23,7 +23,7 @@ function GoogleIcon() {
 
 export default function Landing() {
   const { user } = useAuth();
-  const { current, next, position, total } = useBackgrounds();
+  const { current, next, shuffle, paused, togglePause, position, total } = useBackgrounds();
   return (
     <div className="relative min-h-screen overflow-hidden bg-[#070F18] text-[#F0F9FF]" data-testid="landing-page">
       <RotatingBackground bg={current} />
@@ -57,7 +57,7 @@ export default function Landing() {
           ))}
         </div>
       </div>
-      <NextViewButton onNext={next} bg={current} position={position} total={total} />
+      <NextViewButton onNext={next} onShuffle={shuffle} onTogglePause={togglePause} paused={paused} bg={current} position={position} total={total} />
     </div>
   );
 }

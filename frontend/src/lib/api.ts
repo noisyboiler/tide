@@ -13,6 +13,7 @@ export interface User {
   banner: string;
   created_at: string;
   is_following?: boolean;
+  banner_credit?: { artist: string; license: string; page: string } | null;
 }
 export interface Me extends User {
   email: string;

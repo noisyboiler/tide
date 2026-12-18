@@ -33,6 +33,9 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Weekly digest: platform cron .emergent/crons.yml 'weekly-digest' Sundays 09:00 UTC -> POST /api/cron/weekly-digest (Bearer WEBHOOK_CRON_SECRET in backend/.env), top 3 waves + new followers + trending tags of the week, skips inactive users, one per ISO week, paced 65s per send; Weekly digest switch on Notifications page
 - Landing rotating background: 500 credited Wikimedia Commons coastal photos (backend/coastal_images.json, GET /api/backgrounds), 'next view' arrow button bottom-right, position remembered per browser
 
+- Landing background controls: shuffle (random of 500), auto-rotate every 20s with pause/resume (remembered per browser)
+- Coastal profile covers: Edit profile > 'Pick a coastal photo' grid of the 500 photos (+ Surprise me); PATCH /api/me coastal_banner validated against the list; photo credit shown on the profile cover
+
 ## Backlog
 - P1: Notifications, bookmarks, trending hashtags, quote-ripples, edit handle
 - P1 (from review): hide Echoes of sunk waves, restrict unpublished/deleted photo access, thread navigation race, OAuth state check

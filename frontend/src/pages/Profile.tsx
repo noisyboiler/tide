@@ -36,8 +36,14 @@ export default function ProfilePage() {
   return (
     <div data-testid="profile-page">
       <PageHeader title={p.name} sub={`${p.waves_count} waves`} />
-      <div className="h-44 w-full bg-gradient-to-r from-[#0E273F] via-[#103E5C] to-[#0A1A2E] sm:h-52">
+      <div className="relative h-44 w-full bg-gradient-to-r from-[#0E273F] via-[#103E5C] to-[#0A1A2E] sm:h-52">
         {p.banner && <img src={mediaUrl(p.banner)} alt="" className="h-full w-full object-cover" data-testid="profile-banner" />}
+        {p.banner_credit && (
+          <a href={p.banner_credit.page} target="_blank" rel="noreferrer" data-testid="profile-banner-credit"
+            className="absolute bottom-1.5 right-2 rounded bg-[#070F18]/60 px-1.5 py-0.5 font-mono text-[9px] text-[#C9DCEC] backdrop-blur-sm hover:text-white">
+            {p.banner_credit.artist} · {p.banner_credit.license}
+          </a>
+        )}
       </div>
       <div className="px-4">
         <div className="flex items-end justify-between">

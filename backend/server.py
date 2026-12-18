@@ -119,6 +119,7 @@ def public_user(u: dict) -> dict:
         "bio": u.get("bio") or "",
         "avatar": file_url(u.get("avatar_path")) or u.get("picture") or "",
         "banner": file_url(u.get("banner_path")) or u.get("banner_url") or "",
+        "banner_credit": None if u.get("banner_path") else BG_CREDITS.get(u.get("banner_url") or ""),
         "created_at": u.get("created_at", ""),
     }
 
@@ -292,6 +293,7 @@ class ProfileIn(BaseModel):
     bio: Optional[str] = Field(default=None, max_length=160)
     avatar_path: Optional[str] = None
     banner_path: Optional[str] = None
+    coastal_banner: Optional[str] = None
     email_alerts: Optional[bool] = None
     weekly_digest: Optional[bool] = None
 
@@ -311,8 +313,14 @@ async def update_me(body: ProfileIn, user: dict = Depends(member)):
         update["avatar_path"] = await owned_file(body.avatar_path, user["user_id"])
     if body.banner_path:
         update["banner_path"] = await owned_file(body.banner_path, user["user_id"])
+    unset: dict = {}
+    if body.coastal_banner:
+        if body.coastal_banner not in BG_CREDITS:
+            raise HTTPException(400, "Pick one of the coastal photos")
+        update["banner_url"] = body.coastal_banner
+        unset["banner_path"] = ""
     if update:
-        await db.users.update_one({"user_id": user["user_id"]}, {"$set": update})
+        await db.users.update_one({"user_id": user["user_id"]}, {"$set": update, **({"$unset": unset} if unset else {})})
     return me_user(await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0}))
 
 
@@ -821,6 +829,7 @@ async def download(path: str, user: dict = Depends(get_current_user)):
 
 # ---------- coastal backgrounds (Wikimedia Commons, credited) ----------
 BACKGROUNDS = json.loads((ROOT_DIR / "coastal_images.json").read_text())
+BG_CREDITS = {b["url"]: {"artist": b["artist"], "license": b["license"], "page": b["page"]} for b in BACKGROUNDS}
 
 
 @api.get("/backgrounds")
