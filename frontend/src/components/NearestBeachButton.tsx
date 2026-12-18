@@ -25,9 +25,9 @@ export function NearestBeachButton({ align = "end" }: { align?: "start" | "end" 
   return (
     <Popover.Root onOpenChange={(o) => o && find()}>
       <Popover.Trigger asChild>
-        <button data-testid="nearest-beach-btn" aria-label="Find the nearest beach"
+        <button data-testid="nearest-beach-btn" aria-label="Find your nearest beach"
           className="tide-btn flex h-12 items-center gap-1.5 rounded-full border border-[#7DD3FC]/30 bg-[#070F18]/55 px-4 text-xs font-semibold text-[#E0F2FE] backdrop-blur-md transition-colors hover:bg-[#070F18]/80">
-          <TreePalm size={15} className="text-[#7DD3FC]" /> nearest beach
+          <TreePalm size={15} className="text-[#7DD3FC]" /> your nearest beach
         </button>
       </Popover.Trigger>
       <Popover.Portal>
