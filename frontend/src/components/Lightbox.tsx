@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Minimize2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Minimize2, Pause, Play } from "lucide-react";
+
+const SLIDE_MS = 5000;
 
 export interface Slide { url: string; title: string; credit?: string }
 
@@ -7,12 +9,13 @@ export function Lightbox({ slides, start, onClose }: { slides: Slide[]; start: n
   const track = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(start);
   const lastWheel = useRef(0);
+  const [playing, setPlaying] = useState(false);
 
-  const go = (i: number) => {
+  const go = (i: number, jump = false) => {
     const el = track.current;
     if (!el) return;
     const next = Math.max(0, Math.min(slides.length - 1, i));
-    el.scrollTo({ left: next * el.clientWidth, behavior: "smooth" });
+    el.scrollTo({ left: next * el.clientWidth, behavior: jump ? "auto" : "smooth" });
   };
 
   useEffect(() => {
@@ -23,10 +26,17 @@ export function Lightbox({ slides, start, onClose }: { slides: Slide[]; start: n
   }, [start]);
 
   useEffect(() => {
+    if (!playing || slides.length < 2) return;
+    const t = setTimeout(() => (index + 1 < slides.length ? go(index + 1) : go(0, true)), SLIDE_MS);
+    return () => clearTimeout(t);
+  }, [playing, index, slides.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
       if (e.key === "ArrowRight") go(index + 1);
       if (e.key === "ArrowLeft") go(index - 1);
+      if (e.key === " ") { e.preventDefault(); setPlaying((v) => !v); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -51,10 +61,17 @@ export function Lightbox({ slides, start, onClose }: { slides: Slide[]; start: n
         {slides.map((p, i) => (
           <figure key={`${p.url}-${i}`} className="flex h-full w-full shrink-0 snap-center items-center justify-center">
             <img src={p.url} alt={p.title} loading={Math.abs(i - start) < 2 ? "eager" : "lazy"} draggable={false}
-              data-testid={`lightbox-image-${i}`} className="max-h-full max-w-full select-none object-contain" />
+              data-testid={`lightbox-image-${i}`} className={`max-h-full max-w-full select-none object-contain ${playing && i === index ? "lightbox-drift" : ""}`} />
           </figure>
         ))}
       </div>
+      {slides.length > 1 && (
+        <button data-testid="lightbox-play-btn" onClick={() => setPlaying(!playing)} aria-label={playing ? "Pause slideshow" : "Play slideshow"}
+          className="absolute right-[200px] top-4 flex items-center gap-2 rounded-full border border-white/15 bg-black/55 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-md transition-colors hover:bg-black/85">
+          {playing ? <Pause size={15} /> : <Play size={15} />} {playing ? "pause" : "play"}
+        </button>
+      )}
+      {playing && <span key={index} data-testid="lightbox-progress" className="lightbox-progress absolute inset-x-0 top-0 h-0.5 origin-left bg-[#38BDF8]" style={{ animationDuration: `${SLIDE_MS}ms` }} />}
       <button data-testid="lightbox-exit-btn" onClick={onClose} aria-label="Exit full screen"
         className="absolute right-4 top-4 flex items-center gap-2 rounded-full border border-white/15 bg-black/55 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-md transition-colors hover:bg-black/85">
         <Minimize2 size={15} /> exit full screen

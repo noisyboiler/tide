@@ -109,3 +109,4 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Coast map: photo panel shows nearest beach (via /api/nearest-beach, remembered with slug) linking to /beach/{slug}
 - Contact link 'contact: noisyboiler@googlemail.com' (mailto) in landing footer and legal page footers
 - Full-screen photo viewer (components/Lightbox.tsx): scroll-snap carousel with swipe/wheel/arrow keys/prev-next buttons, counter, caption + credit, 'exit full screen' button and Esc. Used on beach page photos and coast map panel photo (map viewer cycles through all map photos)
+- Lightbox slideshow: play/pause button (and Space), 5s per photo with progress bar and gentle zoom drift, loops (jumps back to first), respects reduced motion

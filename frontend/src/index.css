@@ -204,3 +204,9 @@ body {
   opacity: 0;
   pointer-events: none;
 }
+
+@keyframes lightbox-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.lightbox-progress { animation: lightbox-progress linear forwards; }
+@keyframes lightbox-drift { from { transform: scale(1); } to { transform: scale(1.06); } }
+.lightbox-drift { animation: lightbox-drift 5000ms ease-out forwards; }
+@media (prefers-reduced-motion: reduce) { .lightbox-drift, .lightbox-progress { animation: none; } }
