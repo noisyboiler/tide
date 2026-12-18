@@ -316,7 +316,13 @@ class ProfileIn(BaseModel):
 @api.delete("/me")
 async def delete_account(user: dict = Depends(get_current_user)):
     # Explicit, user-confirmed account deletion: remove personal data, soft-delete their waves and files.
-    uid = user["user_id"]
+    await erase_account(user["user_id"])
+    response = JSONResponse({"ok": True})
+    response.delete_cookie("session_token", path="/", secure=True, samesite="none")
+    return response
+
+
+async def erase_account(uid: str) -> None:
     shells = [d["wave_id"] async for d in db.shells.find({"user_id": uid}, {"_id": 0, "wave_id": 1})]
     ripples = [d["wave_id"] async for d in db.ripples.find({"user_id": uid}, {"_id": 0, "wave_id": 1})]
     if shells:
@@ -336,9 +342,17 @@ async def delete_account(user: dict = Depends(get_current_user)):
         "$set": {"is_deleted": True, "deleted_at": now_iso(), "name": "Deleted sailor", "bio": ""},
         "$unset": {k: "" for k in ("email", "picture", "handle", "avatar_path", "banner_path", "banner_url", "facebook_id",
                                    "last_alert_at", "digest_week", "email_alerts", "weekly_digest", "fav_scenes")}})
-    response = JSONResponse({"ok": True})
-    response.delete_cookie("session_token", path="/", secure=True, samesite="none")
-    return response
+
+
+# Owner-requested removal of the two QA accounts; matched by their exact ids/emails only.
+QA_ACCOUNTS = {"user_ids": ["user_test1", "user_test2"], "emails": ["test.user.1@example.com", "test.user.2@example.com"]}
+
+
+async def remove_qa_accounts() -> None:
+    q = {"is_deleted": {"$ne": True}, "$or": [{"user_id": {"$in": QA_ACCOUNTS["user_ids"]}}, {"email": {"$in": QA_ACCOUNTS["emails"]}}]}
+    async for u in db.users.find(q, {"_id": 0, "user_id": 1}):
+        await erase_account(u["user_id"])
+        logger.info("removed QA account %s", u["user_id"])
 
 
 @api.get("/notes")
@@ -1139,6 +1153,10 @@ async def startup():
         await seed_samples()
     except Exception as exc:
         logger.error("seed failed: %s", exc)
+    try:
+        await remove_qa_accounts()
+    except Exception as exc:
+        logger.error("QA account removal failed: %s", exc)
 
 
 @app.on_event("shutdown")
