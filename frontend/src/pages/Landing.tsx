@@ -47,7 +47,6 @@ export default function Landing() {
                 <Map size={18} className="text-[#7DD3FC]" /> coast map
               </Link>
             </div>
-            <p className="text-xs text-[#8BA2B9]">or search for any beach above, no account needed</p>
           </div>
         </div>
       </div>
