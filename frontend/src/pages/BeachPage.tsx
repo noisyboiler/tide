@@ -12,6 +12,7 @@ import { TideCurve } from "../components/TideCurve";
 import { BestSwimTime } from "../components/BestSwimTime";
 import { BeachWaves } from "../components/BeachWaves";
 import { TideLoader } from "../components/TideLoader";
+import { Lightbox } from "../components/Lightbox";
 import { ShareBeachButton } from "../components/ShareBeachButton";
 import { track } from "../lib/track";
 import { tidyTitle } from "../components/PhotoInfoCard";
@@ -73,14 +74,18 @@ function Conditions({ b }: { b: BeachData }) {
 }
 
 function Photos({ b }: { b: BeachData }) {
+  const [open, setOpen] = useState<number | null>(null);
   if (!b.photos.length) return null;
+  const slides = b.photos.map((p) => ({ url: mediaUrl(p.url), title: tidyTitle(p.title), credit: [p.artist, p.license].filter(Boolean).join(" · ") }));
   return (
     <section data-testid="beach-page-photos">
       <h2 className="font-display text-lg font-semibold">photos nearby</h2>
       <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
         {b.photos.map((p, i) => (
           <figure key={p.url} data-testid={`beach-page-photo-${i}`} className="overflow-hidden rounded-2xl border border-[#1E3A57]/70 bg-[#0B1724]">
-            <img src={mediaUrl(p.url)} alt={`${tidyTitle(p.title)} near ${b.name}`} loading="lazy" className="aspect-[4/3] w-full object-cover transition-transform duration-500 hover:scale-105" />
+            <button data-testid={`beach-page-photo-open-${i}`} onClick={() => setOpen(i)} aria-label={`Open ${tidyTitle(p.title)} full screen`} className="block w-full cursor-zoom-in overflow-hidden">
+              <img src={mediaUrl(p.url)} alt={`${tidyTitle(p.title)} near ${b.name}`} loading="lazy" className="aspect-[4/3] w-full object-cover transition-transform duration-500 hover:scale-105" />
+            </button>
             <figcaption className="p-2.5">
               <p className="truncate text-xs text-[#F0F9FF]">{tidyTitle(p.title)}</p>
               <p className="truncate font-mono text-[10px] text-[#577390]">{p.km != null ? `${p.km} km · ` : ""}{p.artist}{p.license ? ` · ${p.license}` : ""}</p>
@@ -88,6 +93,7 @@ function Photos({ b }: { b: BeachData }) {
           </figure>
         ))}
       </div>
+      {open !== null && <Lightbox slides={slides} start={open} onClose={() => setOpen(null)} />}
     </section>
   );
 }

@@ -108,3 +108,4 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Beach link previews: GET /api/share/beach/{slug} server-renders OG/Twitter tags (beach name, description, nearest catalog photo within 40km) then redirects to /beach/{slug}; ShareBeachButton shares this URL; robots allows /api/share/
 - Coast map: photo panel shows nearest beach (via /api/nearest-beach, remembered with slug) linking to /beach/{slug}
 - Contact link 'contact: noisyboiler@googlemail.com' (mailto) in landing footer and legal page footers
+- Full-screen photo viewer (components/Lightbox.tsx): scroll-snap carousel with swipe/wheel/arrow keys/prev-next buttons, counter, caption + credit, 'exit full screen' button and Esc. Used on beach page photos and coast map panel photo (map viewer cycles through all map photos)

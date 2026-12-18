@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Loader2, MapPin, Minus, Plus, Shuffle, TreePalm, X } from "lucide-react";
 import { api } from "../lib/api";
+import { Lightbox } from "../components/Lightbox";
 import { Bg, loadBackgrounds } from "../components/RotatingBackground";
 import { formatCoords } from "../components/PhotoMap";
 import { usePageMeta } from "../lib/seo";
@@ -32,15 +33,19 @@ function BeachLink({ lat, lon }: { lat: number; lon: number }) {
   );
 }
 
-function PhotoPanel({ p, onClose }: { p: Placed; onClose: () => void }) {
+const cleanTitle = (t: string) => t.split(" -- ")[0].replace(/_/g, " ");
+
+function PhotoPanel({ p, onClose, onFull }: { p: Placed; onClose: () => void; onFull: () => void }) {
   return (
     <aside data-testid="map-photo-panel" className="tide-rise absolute bottom-4 left-4 right-4 z-30 max-h-[70vh] overflow-y-auto rounded-2xl border border-[#1E3A57] bg-[#0B1724]/95 backdrop-blur-xl sm:bottom-auto sm:left-auto sm:right-6 sm:top-20 sm:w-[380px] sm:max-h-[calc(100vh-6rem)]">
       <div className="relative">
-        <img src={p.url.replace("/1920px-", "/960px-")} alt={p.title} className="aspect-[16/10] w-full object-cover" data-testid="map-photo-image" />
+        <button data-testid="map-photo-open-btn" onClick={onFull} aria-label="Show photo full screen" className="block w-full cursor-zoom-in">
+          <img src={p.url.replace("/1920px-", "/960px-")} alt={p.title} className="aspect-[16/10] w-full object-cover" data-testid="map-photo-image" />
+        </button>
         <button data-testid="map-photo-close-btn" onClick={onClose} aria-label="Close" className="absolute right-3 top-3 rounded-full bg-[#070F18]/70 p-1.5 backdrop-blur-md hover:bg-[#070F18]"><X size={16} /></button>
       </div>
       <div className="space-y-3 p-4">
-        <h2 className="font-display text-lg font-semibold leading-snug" data-testid="map-photo-title">{p.title.split(" -- ")[0].replace(/_/g, " ")}</h2>
+        <h2 className="font-display text-lg font-semibold leading-snug" data-testid="map-photo-title">{cleanTitle(p.title)}</h2>
         <p className="flex items-center gap-1.5 font-mono text-xs text-[#8BA2B9]"><MapPin size={13} className="text-[#FF6B6B]" />{formatCoords(p.lat, p.lon)}</p>
         <BeachLink lat={p.lat} lon={p.lon} />
         {p.description && <p className="text-sm leading-relaxed text-[#C9DCEC]">{p.description}</p>}
@@ -57,6 +62,7 @@ export default function ExploreMap() {
   const [list, setList] = useState<Bg[]>([]);
   const [zoom, setZoom] = useState(0);
   const [active, setActive] = useState<Placed | null>(null);
+  const [full, setFull] = useState<number | null>(null);
 
   useEffect(() => {
     loadBackgrounds().then(setList);
@@ -99,7 +105,11 @@ export default function ExploreMap() {
           })}
         </div>
       </div>
-      {active && <PhotoPanel p={active} onClose={() => setActive(null)} />}
+      {active && <PhotoPanel p={active} onClose={() => setActive(null)} onFull={() => setFull(placed.findIndex((x) => x.i === active.i))} />}
+      {full !== null && (
+        <Lightbox start={full} onClose={() => setFull(null)}
+          slides={placed.map((x) => ({ url: x.url, title: cleanTitle(x.title), credit: [x.artist, x.license].filter(Boolean).join(" · ") }))} />
+      )}
     </div>
   );
 }
