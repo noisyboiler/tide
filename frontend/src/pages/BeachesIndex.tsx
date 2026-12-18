@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Flame, TreePalm } from "lucide-react";
+import { Flame, Thermometer, TreePalm } from "lucide-react";
 import { api } from "../lib/api";
 import { usePageMeta } from "../lib/seo";
 import { Logo } from "../components/Logo";
@@ -12,10 +12,13 @@ interface Item { slug: string; name: string; area: string; views?: number }
 export default function BeachesIndex() {
   const [items, setItems] = useState<Item[] | null>(null);
   const [popular, setPopular] = useState<Item[]>([]);
+  const [temps, setTemps] = useState<Record<string, number>>({});
   useEffect(() => {
     api<{ items: Item[]; popular: Item[] }>("/beach-pages").then((r) => { setItems(r.items); setPopular(r.popular); }).catch(() => setItems([]));
+    api<{ temps: Record<string, number> }>("/beach-temps").then((r) => setTemps(r.temps)).catch(() => {});
   }, []);
   usePageMeta("Beach tide times around the world · Tide", "Tide times, sea temperature, waves and the best time to swim for beaches around the world.", "/beaches");
+  const warmest = (items || []).filter((b) => temps[b.slug] !== undefined).sort((a, b) => temps[b.slug] - temps[a.slug]).slice(0, 6);
   const groups = (items || []).reduce<Record<string, Item[]>>((acc, b) => ((acc[country(b.area)] ||= []).push(b), acc), {});
   return (
     <div data-testid="beaches-index" className="min-h-screen bg-[#070F18] px-6 py-10 text-[#F0F9FF]">
@@ -36,6 +39,26 @@ export default function BeachesIndex() {
                 </Link>
               ))}
             </div>
+          </section>
+        )}
+        {warmest.length > 0 && (
+          <section data-testid="warmest-beaches" className="mt-10">
+            <h2 className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.25em] text-[#FBBF24]"><Thermometer size={13} /> warmest water today</h2>
+            <ol className="mt-3 grid gap-3 sm:grid-cols-3">
+              {warmest.map((b, i) => (
+                <li key={b.slug}>
+                  <Link to={`/beach/${b.slug}`} data-testid={`warmest-beach-${b.slug}`} style={{ animationDelay: `${i * 60}ms` }}
+                    className="tide-rise group flex items-center gap-3 rounded-2xl border border-[#1E3A57] bg-[#0B1724]/80 p-4 transition-colors hover:border-[#FBBF24]">
+                    <span className="w-14 shrink-0 font-display text-2xl font-bold text-[#FBBF24]">{Math.round(temps[b.slug])}°</span>
+                    <span className="min-w-0">
+                      <span className="block truncate font-display font-semibold group-hover:text-[#FDE68A]">{b.name}</span>
+                      <span className="block truncate text-[11px] text-[#8BA2B9]">{b.area}</span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ol>
+            <p className="mt-2 font-mono text-[10px] text-[#577390]">sea surface temperature right now, updated hourly</p>
           </section>
         )}
         {items === null ? <p className="mt-10 text-sm text-[#8BA2B9]">looking along the coast…</p> : (
