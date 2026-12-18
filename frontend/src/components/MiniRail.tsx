@@ -54,6 +54,8 @@ export function MiniRail({ nav, onCompose, onInstagram, onOpen, unread }: { nav:
         ))}
         {items?.length === 0 && <p className="px-1 text-[11px] text-[#577390]">the sea is calm</p>}
       </div>
+      <a href="https://eigengrau.life/" target="_blank" rel="noopener noreferrer" data-testid="mini-eigengrau-link"
+        className="px-1 font-mono text-[9px] text-[#577390]/70 transition-colors hover:text-[#C9DCEC]">eigengrau</a>
     </div>
   );
 }

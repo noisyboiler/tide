@@ -102,6 +102,7 @@ export default function Landing() {
         <Link to="/map" data-testid="landing-map-link" className="hover:text-[#F0F9FF]">coast map</Link>
         <Link to="/privacy" data-testid="landing-privacy-link" className="hover:text-[#F0F9FF]">privacy</Link>
         <Link to="/data-deletion" data-testid="landing-data-deletion-link" className="hover:text-[#F0F9FF]">data deletion</Link>
+        <a href="https://eigengrau.life/" target="_blank" rel="noopener noreferrer" data-testid="landing-eigengrau-link" className="hover:text-[#F0F9FF]">eigengrau</a>
       </nav>
     </div>
   );
