@@ -6,6 +6,7 @@ import { api, errMsg, Me, mediaUrl } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { Bg, loadBackgrounds } from "./RotatingBackground";
 import { PhotoInfoCard, tidyTitle } from "./PhotoInfoCard";
+import { CalmClock } from "./CalmClock";
 import { FavouritesStrip, SceneGreeting, ShareSceneButton } from "./SceneExtras";
 
 const SOTD_KEY = "tide:sotd";
@@ -165,6 +166,7 @@ export function SceneryBackdrop({ calm, onCalm }: { calm: boolean; onCalm: () =>
       <img src={src} alt={scene.title || "Your coastal cover"} key={src} onLoad={() => { setLoadedUrl(src); setTimeout(() => setUnder(src), 1100); }} data-testid="scenery-image"
         className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-1000 ${loadedUrl === src ? "opacity-100" : "opacity-0"}`} />
       <div className="calm-hide absolute inset-0 bg-gradient-to-r from-transparent via-[#070F18]/10 to-[#070F18]/60" />
+      {user && <CalmClock calm={calm} scene={scene} />}
       {user && sotd && <div className="calm-hide"><SceneGreeting scene={sotd} name={user.name} onKeep={() => setCover(sotd.url)} onDismiss={dismiss} /></div>}
       {user && <SceneControls current={catalogued ? scene.url : ""} bg={catalogued ? scene : null} busy={busy} setCover={setCover} onCalm={onCalm} sound={sound} toggleSound={toggleSound} />}
       {scene.artist && (

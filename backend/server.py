@@ -984,6 +984,44 @@ async def backgrounds():
     return BACKGROUNDS
 
 
+TIDE_CACHE: dict = {}
+
+
+def tide_events(times: list[str], levels: list) -> list[dict]:
+    out = []
+    for i in range(1, len(levels) - 1):
+        a, b, c = levels[i - 1], levels[i], levels[i + 1]
+        if None in (a, b, c) or not ((b > a and b >= c) or (b < a and b <= c)):
+            continue
+        denom = a - 2 * b + c
+        shift = 0.5 * (a - c) / denom if denom else 0.0
+        t = datetime.fromisoformat(times[i]) + timedelta(hours=max(-0.5, min(0.5, shift)))
+        out.append({"type": "high" if b > a else "low", "time": t.strftime("%H:%M"), "height": round(b, 2)})
+    return out
+
+
+@api.get("/tides")
+async def tides(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180), user: dict = Depends(member)):
+    key = (round(lat, 2), round(lon, 2), datetime.now(timezone.utc).strftime("%Y-%m-%d"))
+    if key in TIDE_CACHE:
+        return TIDE_CACHE[key]
+    try:
+        async with httpx.AsyncClient(timeout=8) as client:
+            r = await client.get("https://marine-api.open-meteo.com/v1/marine", params={
+                "latitude": key[0], "longitude": key[1], "hourly": "sea_level_height_msl", "timezone": "auto", "forecast_days": 1})
+        r.raise_for_status()
+        d = r.json()
+    except (httpx.HTTPError, ValueError):
+        raise HTTPException(502, "Tide times are out of reach right now")
+    hourly = d.get("hourly") or {}
+    result = {"timezone": d.get("timezone_abbreviation") or d.get("timezone") or "",
+              "events": tide_events(hourly.get("time") or [], hourly.get("sea_level_height_msl") or [])}
+    if len(TIDE_CACHE) > 2000:
+        TIDE_CACHE.clear()
+    TIDE_CACHE[key] = result
+    return result
+
+
 @api.get("/me/scene-of-the-day")
 async def scene_of_the_day(day: str = Query(pattern=r"^\d{4}-\d{2}-\d{2}$"), user: dict = Depends(member)):
     n = int(hashlib.sha256(f"{user['user_id']}:{day}".encode()).hexdigest(), 16)
