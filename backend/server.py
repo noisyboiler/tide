@@ -1514,6 +1514,34 @@ async def beach_temps():
     return TEMPS_CACHE[hour]
 
 
+def daylight_hours(lat: float, day: datetime) -> float:
+    decl = math.radians(23.44) * math.sin(2 * math.pi * (284 + day.timetuple().tm_yday) / 365)
+    x = -math.tan(math.radians(lat)) * math.tan(decl)
+    return 24.0 if x <= -1 else 0.0 if x >= 1 else 2 * math.degrees(math.acos(x)) / 15
+
+
+def scale(v: float, lo: float, hi: float) -> float:
+    return max(0.0, min(1.0, (v - lo) / (hi - lo)))
+
+
+@api.get("/swim-scores")
+async def swim_scores():
+    temps = (await beach_temps())["temps"]
+    docs = await db.beaches.find({"slug": {"$in": list(temps)}}, {"_id": 0, "slug": 1, "lat": 1, "lon": 1}).to_list(500)
+    now = datetime.now(timezone.utc)
+    out = {}
+    async with httpx.AsyncClient(timeout=8) as client:
+        for d in docs:
+            c = await cached_conditions(client, d["lat"], d["lon"])
+            if not c or c.get("wave_height") is None or c.get("water_temp") is None:
+                continue
+            light = daylight_hours(d["lat"], now)
+            parts = {"warmth": scale(c["water_temp"], 10, 26), "waves": 1 - scale(c["wave_height"], 0.3, 2.5), "daylight": scale(light, 8, 14)}
+            score = round(100 * (0.4 * parts["warmth"] + 0.4 * parts["waves"] + 0.2 * parts["daylight"]))
+            out[d["slug"]] = {"score": score, "water_temp": round(c["water_temp"], 1), "wave_height": c["wave_height"], "daylight": round(light, 1)}
+    return {"scores": out}
+
+
 DRIVE_KM = 60
 NEAR_ME_CACHE: dict = {}
 

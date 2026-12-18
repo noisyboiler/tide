@@ -1,21 +1,63 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Flame, Thermometer, TreePalm } from "lucide-react";
+import { Flame, Sparkles, Thermometer, TreePalm } from "lucide-react";
 import { api } from "../lib/api";
 import { usePageMeta } from "../lib/seo";
 import { Logo } from "../components/Logo";
-import { countryOf as country, countrySlug } from "./CountryBeaches";
+import { countryOf as country, countrySlug, regionOf } from "./CountryBeaches";
 
 interface Item { slug: string; name: string; area: string; views?: number }
+interface Score { score: number; water_temp: number; wave_height: number; daylight: number }
+
+function topScored(items: Item[], scores: Record<string, Score>) {
+  const perRegion: Record<string, number> = {};
+  return items.filter((b) => scores[b.slug]).sort((a, b) => scores[b.slug].score - scores[a.slug].score).filter((b) => {
+    const r = `${country(b.area)}|${regionOf(b.area)}`;
+    perRegion[r] = (perRegion[r] || 0) + 1;
+    return perRegion[r] <= 2;
+  }).slice(0, 6);
+}
+
+const scoreColour = (n: number) => (n >= 75 ? "#34D399" : n >= 50 ? "#FBBF24" : n >= 25 ? "#FB923C" : "#FF6B6B");
+
+function SwimScores({ items, scores }: { items: Item[]; scores: Record<string, Score> }) {
+  const top = topScored(items, scores);
+  if (!top.length) return null;
+  return (
+    <section data-testid="swim-scores" className="mt-10">
+      <h2 className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.25em] text-[#34D399]"><Sparkles size={13} /> perfect swim score</h2>
+      <ol className="mt-3 grid gap-3 sm:grid-cols-2">
+        {top.map((b, i) => { const s = scores[b.slug]; const c = scoreColour(s.score); return (
+          <li key={b.slug}>
+            <Link to={`/beach/${b.slug}`} data-testid={`swim-score-${b.slug}`} style={{ animationDelay: `${i * 60}ms` }}
+              className="tide-rise group flex items-center gap-4 rounded-2xl border border-[#1E3A57] bg-[#0B1724]/80 p-4 transition-colors hover:border-[#34D399]">
+              <span className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-full" style={{ background: `conic-gradient(${c} ${s.score * 3.6}deg, #102235 0deg)` }}>
+                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#0B1724] font-display text-lg font-bold" style={{ color: c }}>{s.score}</span>
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate font-display font-semibold group-hover:text-[#A7F3D0]">{b.name}</span>
+                <span className="block truncate text-[11px] text-[#8BA2B9]">{b.area}</span>
+                <span className="mt-1 block font-mono text-[10px] text-[#C9DCEC]">sea {Math.round(s.water_temp)}°C · waves {s.wave_height.toFixed(1)} m · {s.daylight} h daylight</span>
+              </span>
+            </Link>
+          </li>
+        ); })}
+      </ol>
+      <p className="mt-2 font-mono text-[10px] text-[#577390]">out of 100: 40% warm water, 40% small waves, 20% daylight today · a forecast, not a safety check</p>
+    </section>
+  );
+}
 
 
 export default function BeachesIndex() {
   const [items, setItems] = useState<Item[] | null>(null);
   const [popular, setPopular] = useState<Item[]>([]);
   const [temps, setTemps] = useState<Record<string, number>>({});
+  const [scores, setScores] = useState<Record<string, Score>>({});
   useEffect(() => {
     api<{ items: Item[]; popular: Item[] }>("/beach-pages").then((r) => { setItems(r.items); setPopular(r.popular); }).catch(() => setItems([]));
     api<{ temps: Record<string, number> }>("/beach-temps").then((r) => setTemps(r.temps)).catch(() => {});
+    api<{ scores: Record<string, Score> }>("/swim-scores").then((r) => setScores(r.scores)).catch(() => {});
   }, []);
   usePageMeta("Beach tide times around the world · Tide", "Tide times, sea temperature, waves and the best time to swim for beaches around the world.", "/beaches");
   const warmest = (items || []).filter((b) => temps[b.slug] !== undefined).sort((a, b) => temps[b.slug] - temps[a.slug]).slice(0, 6);
@@ -41,6 +83,7 @@ export default function BeachesIndex() {
             </div>
           </section>
         )}
+        {items && <SwimScores items={items} scores={scores} />}
         {warmest.length > 0 && (
           <section data-testid="warmest-beaches" className="mt-10">
             <h2 className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.25em] text-[#FBBF24]"><Thermometer size={13} /> warmest water today</h2>
