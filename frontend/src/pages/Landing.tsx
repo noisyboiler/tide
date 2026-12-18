@@ -84,11 +84,12 @@ export default function Landing() {
         </div>
         <div className="grid gap-px overflow-hidden rounded-2xl border border-[#1E3A57]/70 bg-[#1E3A57]/50 sm:grid-cols-4">
           {FEATURES.map(({ icon: Icon, title, text }, i) => (
-            <div key={title} className="tide-rise bg-[#0B1724]/85 p-5 backdrop-blur-md" style={{ animationDelay: `${320 + i * 70}ms` }}>
-              <Icon size={20} className="text-[#38BDF8]" />
+            <button type="button" key={title} onClick={signInWithGoogle} data-testid={`landing-feature-${title.replace(" ", "-")}`} aria-label={`${title}: sign in to start`}
+              className="tide-rise group flex cursor-pointer flex-col items-start justify-start bg-[#0B1724]/85 p-5 text-left backdrop-blur-md transition-colors duration-200 hover:bg-[#102235]/90 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#38BDF8]" style={{ animationDelay: `${320 + i * 70}ms` }}>
+              <Icon size={20} className="text-[#38BDF8] transition-transform duration-200 group-hover:-translate-y-0.5" />
               <p className="mt-3 font-display font-semibold">{title}</p>
               <p className="mt-1 text-sm text-[#8BA2B9]">{text}</p>
-            </div>
+            </button>
           ))}
         </div>
       </div>
