@@ -1313,7 +1313,7 @@ async def seed_famous_beaches() -> None:
 
 @api.get("/beach-pages")
 async def beach_pages():
-    docs = await db.beaches.find({}, {"_id": 0, "slug": 1, "name": 1, "area": 1, "views": 1}).sort("name", 1).limit(2000).to_list(2000)
+    docs = await db.beaches.find({}, {"_id": 0, "slug": 1, "name": 1, "area": 1, "views": 1, "lat": 1, "lon": 1}).sort("name", 1).limit(2000).to_list(2000)
     popular = sorted((d for d in docs if d.get("views")), key=lambda d: -d["views"])[:6]
     return {"items": docs, "popular": popular}
 

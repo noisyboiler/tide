@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Minimize2, Pause, Play } from "lucide-react";
+import { ChevronLeft, ChevronRight, Minimize2, Pause, Play, Volume2, VolumeX } from "lucide-react";
+import { startSea, stopSea } from "../lib/seaSounds";
 
 const SLIDE_MS = 5000;
+const MUTE_KEY = "tide:slideshow-muted";
 
 export interface Slide { url: string; title: string; credit?: string }
 
@@ -10,6 +12,14 @@ export function Lightbox({ slides, start, onClose }: { slides: Slide[]; start: n
   const [index, setIndex] = useState(start);
   const lastWheel = useRef(0);
   const [playing, setPlaying] = useState(false);
+  const [muted, setMuted] = useState(() => localStorage.getItem(MUTE_KEY) === "1");
+  const toggleMute = () => { localStorage.setItem(MUTE_KEY, muted ? "0" : "1"); setMuted(!muted); };
+
+  useEffect(() => {
+    if (playing && !muted) startSea();
+    else stopSea();
+  }, [playing, muted]);
+  useEffect(() => stopSea, []);
 
   const go = (i: number, jump = false) => {
     const el = track.current;
@@ -37,6 +47,7 @@ export function Lightbox({ slides, start, onClose }: { slides: Slide[]; start: n
       if (e.key === "ArrowRight") go(index + 1);
       if (e.key === "ArrowLeft") go(index - 1);
       if (e.key === " ") { e.preventDefault(); setPlaying((v) => !v); }
+      if (e.key === "m") toggleMute();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -65,17 +76,23 @@ export function Lightbox({ slides, start, onClose }: { slides: Slide[]; start: n
           </figure>
         ))}
       </div>
-      {slides.length > 1 && (
-        <button data-testid="lightbox-play-btn" onClick={() => setPlaying(!playing)} aria-label={playing ? "Pause slideshow" : "Play slideshow"}
-          className="absolute right-[200px] top-4 flex items-center gap-2 rounded-full border border-white/15 bg-black/55 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-md transition-colors hover:bg-black/85">
-          {playing ? <Pause size={15} /> : <Play size={15} />} {playing ? "pause" : "play"}
-        </button>
-      )}
       {playing && <span key={index} data-testid="lightbox-progress" className="lightbox-progress absolute inset-x-0 top-0 h-0.5 origin-left bg-[#38BDF8]" style={{ animationDuration: `${SLIDE_MS}ms` }} />}
-      <button data-testid="lightbox-exit-btn" onClick={onClose} aria-label="Exit full screen"
-        className="absolute right-4 top-4 flex items-center gap-2 rounded-full border border-white/15 bg-black/55 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-md transition-colors hover:bg-black/85">
-        <Minimize2 size={15} /> exit full screen
-      </button>
+      <div className="absolute right-4 top-4 flex items-center gap-2">
+        {slides.length > 1 && (
+          <>
+            <button data-testid="lightbox-sound-btn" onClick={toggleMute} aria-label={muted ? "Turn sea sounds on" : "Mute sea sounds"} title={muted ? "sea sounds off" : "sea sounds on"}
+              className="flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-black/55 text-white backdrop-blur-md transition-colors hover:bg-black/85">
+              {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+            </button>
+            <button data-testid="lightbox-play-btn" onClick={() => setPlaying(!playing)} aria-label={playing ? "Pause slideshow" : "Play slideshow"} className="flex items-center gap-2 rounded-full border border-white/15 bg-black/55 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-md transition-colors hover:bg-black/85">
+              {playing ? <Pause size={15} /> : <Play size={15} />} {playing ? "pause" : "play"}
+            </button>
+          </>
+        )}
+        <button data-testid="lightbox-exit-btn" onClick={onClose} aria-label="Exit full screen" className="flex items-center gap-2 rounded-full border border-white/15 bg-black/55 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-md transition-colors hover:bg-black/85">
+          <Minimize2 size={15} /> exit full screen
+        </button>
+      </div>
       <p data-testid="lightbox-counter" className="absolute left-4 top-5 font-mono text-xs text-white/70">{index + 1} / {slides.length}</p>
       <button data-testid="lightbox-prev-btn" onClick={() => go(index - 1)} disabled={index === 0} aria-label="Previous photo" className={`${btn} absolute left-4 top-1/2 -translate-y-1/2`}><ChevronLeft size={22} /></button>
       <button data-testid="lightbox-next-btn" onClick={() => go(index + 1)} disabled={index === slides.length - 1} aria-label="Next photo" className={`${btn} absolute right-4 top-1/2 -translate-y-1/2`}><ChevronRight size={22} /></button>

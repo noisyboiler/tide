@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, Loader2, MapPin, Minus, Plus, Shuffle, TreePalm,
 import { api } from "../lib/api";
 import { kmBetween } from "../lib/geo";
 import { Lightbox } from "../components/Lightbox";
+import { tidyTitle } from "../components/PhotoInfoCard";
 import { Bg, loadBackgrounds } from "../components/RotatingBackground";
 import { formatCoords } from "../components/PhotoMap";
 import { usePageMeta } from "../lib/seo";
@@ -13,6 +14,7 @@ const ZOOMS = [1, 2, 3, 4];
 
 interface NearBeach { name: string; area: string; slug?: string; km: number; lat: number; lon: number }
 const BEACH_KM = 5;
+interface BeachPin { slug: string; name: string; lat: number; lon: number }
 
 function BeachLink({ lat, lon, onBeach }: { lat: number; lon: number; onBeach: (b: NearBeach | null) => void }) {
   const [beach, setBeach] = useState<NearBeach | null | undefined>(undefined);
@@ -35,7 +37,7 @@ function BeachLink({ lat, lon, onBeach }: { lat: number; lon: number; onBeach: (
   );
 }
 
-const cleanTitle = (t: string) => t.split(" -- ")[0].replace(/_/g, " ");
+const cleanTitle = (t: string) => tidyTitle(t.split(" -- ")[0].replace(/_/g, " "));
 
 function PhotoPanel({ p, onClose, onFull }: { p: Placed; onClose: () => void; onFull: (centre: [number, number]) => void }) {
   const [beach, setBeach] = useState<NearBeach | null>(null);
@@ -67,8 +69,10 @@ export default function ExploreMap() {
   const [active, setActive] = useState<Placed | null>(null);
   const [full, setFull] = useState<{ list: Placed[]; start: number } | null>(null);
 
+  const [beaches, setBeaches] = useState<BeachPin[]>([]);
   useEffect(() => {
     loadBackgrounds().then(setList);
+    api<{ items: BeachPin[] }>("/beach-pages").then((r) => setBeaches(r.items)).catch(() => {});
   }, []);
   const placed = useMemo(
     () => list.flatMap((b, i) => (typeof b.lat === "number" && typeof b.lon === "number" ? [{ ...b, lat: b.lat, lon: b.lon, i }] : [])),
@@ -84,7 +88,7 @@ export default function ExploreMap() {
           <Link to="/" data-testid="map-back-btn" aria-label="Back to Tide" className="rounded-full border border-[#1E3A57] bg-[#0B1724]/90 p-2 hover:border-[#38BDF8]"><ArrowLeft size={18} /></Link>
           <div>
             <h1 className="font-display text-lg font-semibold">Coast map</h1>
-            <p className="font-mono text-[10px] text-[#8BA2B9]" data-testid="map-count">{placed.length} coastal photos · tap a dot</p>
+            <p className="font-mono text-[10px] text-[#8BA2B9]" data-testid="map-count">{placed.length} coastal photos · {beaches.length} beaches · tap a dot or a pin</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -106,6 +110,16 @@ export default function ExploreMap() {
               </button>
             );
           })}
+          {beaches.map((b) => (
+            <Link key={b.slug} to={`/beach/${b.slug}`} data-testid={`map-beach-pin-${b.slug}`} aria-label={`${b.name} beach page`} title={`${b.name}: tides and photos`}
+              className="group absolute z-10 -translate-x-1/2 -translate-y-full"
+              style={{ left: `${((b.lon + 180) / 360) * 100}%`, top: `${((90 - b.lat) / 180) * 100}%` }}>
+              <span className="flex h-5 w-5 items-center justify-center rounded-full rounded-bl-none border border-white/80 bg-[#FF6B6B] shadow-[0_0_10px_rgba(255,107,107,0.6)] transition-transform -rotate-45 group-hover:scale-125">
+                <TreePalm size={10} className="rotate-45 text-white" />
+              </span>
+              <span className="pointer-events-none absolute bottom-full left-1/2 mb-1 -translate-x-1/2 whitespace-nowrap rounded-md bg-[#0B1724]/95 px-2 py-0.5 text-[10px] opacity-0 transition-opacity group-hover:opacity-100">{b.name}</span>
+            </Link>
+          ))}
         </div>
       </div>
       {active && <PhotoPanel p={active} onClose={() => setActive(null)} onFull={(c) => {

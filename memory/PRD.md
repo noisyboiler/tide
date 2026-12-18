@@ -111,3 +111,7 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Full-screen photo viewer (components/Lightbox.tsx): scroll-snap carousel with swipe/wheel/arrow keys/prev-next buttons, counter, caption + credit, 'exit full screen' button and Esc. Used on beach page photos and coast map panel photo (map viewer cycles through all map photos)
 - Lightbox slideshow: play/pause button (and Space), 5s per photo with progress bar and gentle zoom drift, loops (jumps back to first), respects reduced motion
 - Full-screen viewer now only scrolls through photos within 5km (BEACH_KM) of the selected beach (beach page: by backend km; coast map: around the nearest beach found for the tapped photo, else the photo), always including the tapped photo
+- More beach photos: backend/scripts/fetch_beach_photos.py pulls geotagged, freely-licensed (CC/PD) landscape JPEGs from Wikimedia Commons within 2.5km of each db.beaches entry; 82 curated added to coastal_images.json (542 -> 624). Backup of the old catalog was /tmp only.
+- Coast map beach pins (coral, from /api/beach-pages lat/lon) linking to /beach/{slug}
+- Lightbox slideshow sea sounds (lib/seaSounds startSea/stopSea) with mute button + 'm' key, remembered in localStorage tide:slideshow-muted
+- tidyTitle strips '- panoramio ...' and short '(n)' suffixes
