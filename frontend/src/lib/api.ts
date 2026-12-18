@@ -56,6 +56,20 @@ export interface Wave {
   rippled: boolean;
   saved: boolean;
   scene?: Scene | null;
+  tide_card?: TideCard | null;
+}
+export interface TideCard {
+  name: string;
+  area: string;
+  lat: number;
+  lon: number;
+  date: string;
+  timezone: string;
+  levels: { time: string; height: number }[];
+  events: { type: "high" | "low"; time: string; height: number }[];
+  sunrise: string | null;
+  sunset: string | null;
+  best: { day: string; time: string; wave_height: number; tide: string; rating: "calm" | "choppy" | "rough" } | null;
 }
 export interface FeedItem {
   id: string;

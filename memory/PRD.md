@@ -93,3 +93,5 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Landing feature grid lg:mr-[360px] to clear bottom-right controls
 - Beach photos: choosing a beach sets background to nearest catalog photo within 25km (landing goTo + rotation held while focused; signed-in temporary override, cover unchanged) via lib/geo.ts nearestPhoto
 - Best swim time: GET /api/swim-time (Open-Meteo hourly wave_height + cached tides; daylight hours, lowest waves + small low-tide penalty; tomorrow if none left) shown in FocusMap card + nearest beach card (BestSwimTime.tsx)
+- Beach Waves: GET /api/beach-waves?lat&lon (member) — latest 3 top-level Waves whose scene or tide_card is within 25km; shown in a small 'waves near here' card beside the chosen beach's tide card (signed-in, BeachWaves.tsx)
+- Share Tide Card: POST /api/waves/tide-card {name,area,lat,lon} stores a frozen snapshot (levels, highs/lows, sunrise/sunset, best swim) on the Wave as tide_card; rendered by TideCardAttachment.tsx in WaveCard; one-tap 'share as a wave' button (ShareTideCardButton.tsx)

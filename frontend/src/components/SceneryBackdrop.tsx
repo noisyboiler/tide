@@ -58,7 +58,7 @@ function SceneControls({ current, bg, busy, setCover, onCalm, sound, toggleSound
       <Dismissible id="favourites" label="favourite scenes"><FavouritesStrip favs={favs} current={current} onPick={setCover} /></Dismissible>
       <Dismissible id="location" label="your location"><LocationPrompt /></Dismissible>
       <div className="flex items-end gap-3">
-        <FocusMap row>
+        <FocusMap row tideClassName="w-44">
         {bg && (
           <Dismissible id="scene-map" label="the map and tides" className="flex items-end gap-2">
             <PhotoInfoCard key={bg.url} bg={bg} align="start" />

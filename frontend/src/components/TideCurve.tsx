@@ -6,7 +6,7 @@ import { MoonPhase } from "./MoonPhase";
 const W = 240;
 const H = 44;
 
-function curve(t: Tides) {
+export function curve(t: Pick<Tides, "levels" | "utc_offset_seconds">) {
   const hs = t.levels.map((l) => l.height);
   const min = Math.min(...hs);
   const span = Math.max(...hs) - min || 1;

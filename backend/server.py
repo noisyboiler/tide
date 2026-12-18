@@ -177,6 +177,7 @@ async def serialize_waves(waves: list[dict], viewer_id: str) -> list[dict]:
             "rippled": w["wave_id"] in rippled,
             "saved": w["wave_id"] in saved,
             "scene": w.get("scene"),
+            "tide_card": w.get("tide_card"),
         })
     return out
 
@@ -1321,6 +1322,46 @@ async def share_scene(body: ShareSceneIn, request: Request, user: dict = Depends
            "shell_count": 0, "ripple_count": 0, "echo_count": 0, "is_deleted": False}
     await db.waves.insert_one(doc.copy())
     return (await serialize_waves([doc], user["user_id"]))[0]
+
+
+class TideCardIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    area: str = Field(default="", max_length=200)
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
+
+
+@api.post("/waves/tide-card")
+async def share_tide_card(body: TideCardIn, user: dict = Depends(member)):
+    lat, lon = round(body.lat, 3), round(body.lon, 3)
+    t = await tides(lat, lon, 0)
+    if len(t.get("levels") or []) < 6:
+        raise HTTPException(400, "No tide data for this beach")
+    try:
+        best = (await best_swim_time(lat, lon))["best"]
+    except HTTPException:
+        best = None
+    card = {"name": body.name.strip(), "area": body.area.strip(), "lat": lat, "lon": lon, "date": t["date"], "timezone": t["timezone"],
+            "levels": t["levels"], "events": t["events"], "sunrise": t["sunrise"], "sunset": t["sunset"], "best": best}
+    doc = {"wave_id": f"wave_{uuid.uuid4().hex[:12]}", "author_id": user["user_id"], "text": f"tides at {card['name']}",
+           "image_path": None, "image_url": None, "parent_id": None, "created_at": now_iso(), "tide_card": card,
+           "shell_count": 0, "ripple_count": 0, "echo_count": 0, "is_deleted": False}
+    await db.waves.insert_one(doc.copy())
+    return (await serialize_waves([doc], user["user_id"]))[0]
+
+
+NEAR_KM = 25
+
+
+@api.get("/beach-waves")
+async def waves_near(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180), user: dict = Depends(member)):
+    dlat = NEAR_KM / 111
+    dlon = NEAR_KM / (111 * max(0.05, math.cos(math.radians(lat))))
+    box = lambda f: {f"{f}.lat": {"$gte": lat - dlat, "$lte": lat + dlat}, f"{f}.lon": {"$gte": lon - dlon, "$lte": lon + dlon}}
+    q = {"is_deleted": False, "parent_id": None, "$or": [box("scene"), box("tide_card")]}
+    docs = await db.waves.find(q, {"_id": 0}).sort("created_at", -1).limit(30).to_list(30)
+    near = [d for d in docs if km_between((lat, lon), ((d.get("scene") or d.get("tide_card"))["lat"], (d.get("scene") or d.get("tide_card"))["lon"])) <= NEAR_KM][:3]
+    return {"items": await serialize_waves(near, user["user_id"])}
 
 
 REGIONS = {"dorset", "jersey", "cornwall", "elsewhere"}

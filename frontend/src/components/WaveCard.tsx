@@ -10,6 +10,7 @@ import { useAuth } from "../lib/auth";
 import { Avatar } from "./Avatar";
 import { WaveText } from "./WaveText";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { TideCardAttachment } from "./TideCardAttachment";
 import { SceneAttachment } from "./SceneAttachment";
 
 interface Props {
@@ -124,7 +125,7 @@ export function WaveCard({ wave, rippledBy, onDeleted, onUnsaved, large }: Props
             </p>
           )}
           {wave.text && <WaveText text={wave.text} className={`mt-1 leading-relaxed text-[#E0F2FE] ${large ? "text-xl" : "text-[15px]"}`} />}
-          {wave.scene ? <SceneAttachment scene={wave.scene} /> : wave.image && (
+          {wave.tide_card ? <TideCardAttachment card={wave.tide_card} /> : wave.scene ? <SceneAttachment scene={wave.scene} /> : wave.image && (
             <img data-testid="wave-image" src={mediaUrl(wave.image)} alt="" loading="lazy" className="my-2.5 max-h-[420px] w-full rounded-2xl border border-[#1E3A57]/70 object-cover" />
           )}
           {large && <p className="mt-3 font-mono text-xs text-[#577390]">{new Date(wave.created_at).toLocaleString()}</p>}

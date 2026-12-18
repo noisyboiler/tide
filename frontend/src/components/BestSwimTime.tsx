@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { api } from "../lib/api";
+import { api, TideCard } from "../lib/api";
 
-interface Best { day: string; time: string; wave_height: number; tide: string; rating: "calm" | "choppy" | "rough" }
+type Best = NonNullable<TideCard["best"]>;
 const cache = new Map<string, Promise<Best | null>>();
 const TONE = { calm: "text-[#5EEAD4]", choppy: "text-[#FCD34D]", rough: "text-[#FCA5A5]" };
 
@@ -13,7 +13,10 @@ export function BestSwimTime({ lat, lon, className = "", testId = "best-swim" }:
     setBest(undefined);
     (cache.get(key) as Promise<Best | null>).then(setBest);
   }, [lat, lon]);
-  if (!best) return null;
+  return best ? <SwimLine best={best} className={className} testId={testId} /> : null;
+}
+
+export function SwimLine({ best, className = "", testId }: { best: Best; className?: string; testId?: string }) {
   const when = `${best.time}${best.day === "tomorrow" ? " tomorrow" : ""}`;
   return (
     <p data-testid={testId} className={`font-mono text-[10px] leading-snug ${className}`}>
