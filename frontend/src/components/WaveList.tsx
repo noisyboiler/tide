@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, errMsg, FeedItem, FeedPage } from "../lib/api";
+import { api, errMsg, FeedItem, FeedPage, Wave } from "../lib/api";
 import { WaveCard } from "./WaveCard";
 import { TideLoader } from "./TideLoader";
 
@@ -58,6 +58,22 @@ export function WaveList({ path, empty, prepend = [], dropUnsaved, live }: Props
     }, 12000);
     return () => clearInterval(poll);
   }, [live, items, prepend, path]);
+
+  const idKey = (items || []).slice(0, 100).map((i) => i.wave.wave_id).join(",");
+  useEffect(() => {
+    if (!idKey) return;
+    const tick = setInterval(() => {
+      if (document.hidden) return;
+      api<Record<string, Pick<Wave, "shell_count" | "ripple_count" | "echo_count">>>("/waves/counts", { method: "POST", json: { ids: idKey.split(",") } })
+        .then((c) => setItems((cur) => cur && cur.map((i) => {
+          const n = c[i.wave.wave_id];
+          if (!n || (n.shell_count === i.wave.shell_count && n.ripple_count === i.wave.ripple_count && n.echo_count === i.wave.echo_count)) return i;
+          return { ...i, wave: { ...i.wave, ...n } };
+        })))
+        .catch(() => {});
+    }, 10000);
+    return () => clearInterval(tick);
+  }, [idKey]);
 
   const showIncoming = () => {
     setItems((cur) => [...incoming, ...(cur || [])]);

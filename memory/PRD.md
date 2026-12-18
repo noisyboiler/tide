@@ -57,3 +57,5 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - My Space tab: private notes visible only to their owner (checked: other users get 0 notes and 404 on delete)
 - Landing location map restored next to the arrow; coordinates added to photo credit
 - Not yet run through the full testing agent
+- Pinned notes in My Space (pinned first, owner-only; others get 404)
+- Live Echo/Ripple/Shell counts: lists refresh counts every 10s via public POST /api/waves/counts (max 100 ids)

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { formatDistanceToNowStrict } from "date-fns";
@@ -26,6 +26,8 @@ export function WaveCard({ wave, rippledBy, onDeleted, onUnsaved, large }: Props
   const { user } = useAuth();
   const [shell, setShell] = useState({ on: wave.shelled, n: wave.shell_count });
   const [ripple, setRipple] = useState({ on: wave.rippled, n: wave.ripple_count });
+  useEffect(() => setShell((s) => ({ ...s, n: wave.shell_count })), [wave.shell_count]);
+  useEffect(() => setRipple((r) => ({ ...r, n: wave.ripple_count })), [wave.ripple_count]);
   const [saved, setSaved] = useState(wave.saved);
   const [confirm, setConfirm] = useState(false);
   const mine = user?.user_id === wave.author.user_id;

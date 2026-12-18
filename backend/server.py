@@ -341,7 +341,7 @@ async def delete_account(user: dict = Depends(get_current_user)):
 
 @api.get("/notes")
 async def list_notes(user: dict = Depends(member)):
-    return await db.notes.find({"user_id": user["user_id"]}, {"_id": 0, "user_id": 0}).sort("created_at", -1).limit(200).to_list(200)
+    return await db.notes.find({"user_id": user["user_id"]}, {"_id": 0, "user_id": 0}).sort([("pinned", -1), ("created_at", -1)]).limit(200).to_list(200)
 
 
 class NoteIn(BaseModel):
@@ -353,6 +353,29 @@ async def add_note(body: NoteIn, user: dict = Depends(member)):
     doc = {"note_id": f"note_{uuid.uuid4().hex[:12]}", "user_id": user["user_id"], "text": body.text.strip(), "created_at": now_iso()}
     await db.notes.insert_one(doc.copy())
     return {k: v for k, v in doc.items() if k != "user_id"}
+
+
+class PinIn(BaseModel):
+    pinned: bool
+
+
+@api.post("/notes/{note_id}/pin")
+async def pin_note(note_id: str, body: PinIn, user: dict = Depends(member)):
+    res = await db.notes.update_one({"note_id": note_id, "user_id": user["user_id"]}, {"$set": {"pinned": body.pinned}})
+    if not res.matched_count:
+        raise HTTPException(404, "Note not found")
+    return {"ok": True, "pinned": body.pinned}
+
+
+class CountsIn(BaseModel):
+    ids: list[str] = Field(max_length=100)
+
+
+@api.post("/waves/counts")
+async def wave_counts(body: CountsIn):
+    docs = await db.waves.find({"wave_id": {"$in": body.ids}, "is_deleted": {"$ne": True}},
+                               {"_id": 0, "wave_id": 1, "shell_count": 1, "ripple_count": 1, "echo_count": 1}).to_list(100)
+    return {d["wave_id"]: {k: d.get(k, 0) for k in ("shell_count", "ripple_count", "echo_count")} for d in docs}
 
 
 @api.delete("/notes/{note_id}")
