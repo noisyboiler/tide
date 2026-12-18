@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Bg } from "./RotatingBackground";
 import { tidyTitle } from "./PhotoInfoCard";
 import { TideCurve } from "./TideCurve";
+import { NearYouTides } from "./NearYouTides";
 
 export function CalmClock({ calm, scene }: { calm: boolean; scene: Bg }) {
   const [now, setNow] = useState(new Date());
@@ -21,6 +22,7 @@ export function CalmClock({ calm, scene }: { calm: boolean; scene: Bg }) {
         <TideCurve lat={scene.lat} lon={scene.lon} label={`tides at ${tidyTitle(scene.title) || "this coast"}`} testId="calm-tides"
           className="mt-4 w-72 text-white/95 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]" />
       )}
+      {calm && <NearYouTides testId="calm-you-tides" className="mt-4 w-72 text-white/95 [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]" />}
     </div>
   );
 }

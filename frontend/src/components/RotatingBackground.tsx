@@ -4,6 +4,7 @@ import { API } from "../lib/api";
 import { formatCoords } from "./PhotoMap";
 import { PhotoInfoCard } from "./PhotoInfoCard";
 import { TideCurve } from "./TideCurve";
+import { LocationPrompt } from "./LocationPrompt";
 
 export interface Bg {
   url: string;
@@ -118,6 +119,7 @@ export function NextViewButton({ onNext, bg, total }: Controls) {
             <PhotoInfoCard key={bg.url} bg={bg} />
             <TideCurve lat={bg.lat} lon={bg.lon} testId="landing-tides"
               className="mt-1.5 rounded-lg bg-[#070F18]/55 px-2 py-1.5 text-[#C9DCEC] backdrop-blur-md" />
+            <LocationPrompt className="mt-1.5" />
           </div>
         )}
       <button data-testid="next-background-btn" onClick={onNext} disabled={!total} aria-label="Show the next coastal view" title="next view"

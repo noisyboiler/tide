@@ -8,6 +8,7 @@ import { Bg, loadBackgrounds } from "./RotatingBackground";
 import { PhotoInfoCard, tidyTitle } from "./PhotoInfoCard";
 import { CalmClock } from "./CalmClock";
 import { TideCurve } from "./TideCurve";
+import { LocationPrompt } from "./LocationPrompt";
 import { FavouritesStrip, SceneGreeting, ShareSceneButton } from "./SceneExtras";
 
 const SOTD_KEY = "tide:sotd";
@@ -48,6 +49,7 @@ function SceneControls({ current, bg, busy, setCover, onCalm, sound, toggleSound
   return (
     <div className="calm-hide absolute bottom-14 left-6 z-10 hidden flex-col items-start gap-2 sm:flex">
       <FavouritesStrip favs={favs} current={current} onPick={setCover} />
+      <LocationPrompt />
       <div className="flex items-end gap-3">
         {bg && (
           <div className="flex items-end gap-2">
