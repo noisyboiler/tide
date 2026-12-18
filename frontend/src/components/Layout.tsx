@@ -10,6 +10,7 @@ import { Logo } from "./Logo";
 import { Avatar } from "./Avatar";
 import { Composer } from "./Composer";
 import { RightSidebar } from "./RightSidebar";
+import { SceneryBackdrop } from "./SceneryBackdrop";
 
 function Badge({ n }: { n: number }) {
   if (n <= 0) return null;
@@ -63,38 +64,38 @@ function LeftNav({ onCompose, onInstagram, unread }: { onCompose: () => void; on
   const { user, logout } = useAuth();
   const nav = useNav();
   return (
-    <header className="sticky top-0 z-40 hidden h-screen w-20 shrink-0 flex-col justify-between border-r border-[#1E3A57]/60 px-2 py-4 sm:flex xl:w-64 xl:px-4">
+    <header className="sticky top-0 z-40 hidden h-screen w-20 shrink-0 flex-col justify-between border-r border-[#1E3A57]/60 px-2 py-4 sm:flex 2xl:w-64 2xl:px-4">
       <div className="flex flex-col gap-1">
-        <Link to="/home" className="mb-4 px-3 py-2" data-testid="nav-logo"><span className="xl:hidden"><Logo withText={false} /></span><span className="hidden xl:inline"><Logo /></span></Link>
+        <Link to="/home" className="mb-4 px-3 py-2" data-testid="nav-logo"><span className="2xl:hidden"><Logo withText={false} /></span><span className="hidden 2xl:inline"><Logo /></span></Link>
         {nav.map(({ to, label, icon: Icon, id, active }) => (
           <Link key={id} to={to} data-testid={id} aria-label={label} className={`group flex items-center gap-4 rounded-full px-3 py-3 text-lg transition-colors hover:bg-[#102235] ${active ? "font-bold text-[#F0F9FF]" : "text-[#C9DCEC]"}`}>
             <span className="relative">
               <Icon size={24} className={`transition-transform group-hover:-translate-y-0.5 ${active ? "text-[#38BDF8]" : ""}`} strokeWidth={active ? 2.4 : 1.8} />
               {id === "nav-notifications" && <Badge n={unread} />}
             </span>
-            <span className="hidden xl:inline">{label}</span>
+            <span className="hidden 2xl:inline">{label}</span>
           </Link>
         ))}
         <button data-testid="nav-instagram-btn" onClick={onInstagram} aria-label="Instagram" className="group flex items-center gap-4 rounded-full px-3 py-3 text-lg text-[#C9DCEC] transition-colors hover:bg-[#102235]">
           <Instagram size={24} strokeWidth={1.8} className="transition-transform group-hover:-translate-y-0.5" />
-          <span className="hidden xl:inline">Instagram</span>
+          <span className="hidden 2xl:inline">Instagram</span>
         </button>
-        <button data-testid="nav-cast-wave-btn" onClick={onCompose} className="tide-btn mt-4 flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#FF6B6B] to-[#FF8E72] p-3 font-bold text-white hover:shadow-[0_0_24px_rgba(255,107,107,0.45)] xl:px-4">
-          <PenLine size={20} /><span className="hidden xl:inline">Cast Wave</span>
+        <button data-testid="nav-cast-wave-btn" onClick={onCompose} className="tide-btn mt-4 flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#FF6B6B] to-[#FF8E72] p-3 font-bold text-white hover:shadow-[0_0_24px_rgba(255,107,107,0.45)] 2xl:px-4">
+          <PenLine size={20} /><span className="hidden 2xl:inline">Cast Wave</span>
         </button>
       </div>
       {user && (
-        <div className="flex items-center gap-3 rounded-full p-2 xl:rounded-2xl xl:border xl:border-[#1E3A57]/60">
+        <div className="flex items-center gap-3 rounded-full p-2 2xl:rounded-2xl 2xl:border 2xl:border-[#1E3A57]/60">
           <Link to={`/u/${user.handle}`} data-testid="nav-user-bubble"><Avatar user={user} className="w-10 h-10" /></Link>
-          <div className="hidden min-w-0 flex-1 xl:block">
+          <div className="hidden min-w-0 flex-1 2xl:block">
             <p className="truncate text-sm font-semibold">{user.name}</p>
             <p className="truncate text-xs text-[#8BA2B9]">@{user.handle}</p>
           </div>
-          <button data-testid="logout-btn" onClick={logout} aria-label="Sign out" title="Sign out" className="hidden rounded-full p-2 text-[#8BA2B9] hover:bg-[#102235] hover:text-[#FF6B6B] xl:block"><LogOut size={18} /></button>
+          <button data-testid="logout-btn" onClick={logout} aria-label="Sign out" title="Sign out" className="hidden rounded-full p-2 text-[#8BA2B9] hover:bg-[#102235] hover:text-[#FF6B6B] 2xl:block"><LogOut size={18} /></button>
         </div>
       )}
       {user && (
-        <button data-testid="logout-btn-compact" onClick={logout} aria-label="Sign out" title="Sign out" className="mx-auto mt-2 rounded-full p-3 text-[#8BA2B9] hover:bg-[#102235] hover:text-[#FF6B6B] xl:hidden"><LogOut size={20} /></button>
+        <button data-testid="logout-btn-compact" onClick={logout} aria-label="Sign out" title="Sign out" className="mx-auto mt-2 rounded-full p-3 text-[#8BA2B9] hover:bg-[#102235] hover:text-[#FF6B6B] 2xl:hidden"><LogOut size={20} /></button>
       )}
     </header>
   );
@@ -155,10 +156,11 @@ export default function Layout({ children }: { children: ReactNode }) {
   }, [igResult, params, setParams]);
 
   return (
-    <div className="flex min-h-screen justify-center bg-[#070F18] text-[#F0F9FF]">
-      <div className="flex min-h-screen w-full max-w-[1280px]">
+    <div className="relative min-h-screen text-[#F0F9FF]">
+      <SceneryBackdrop />
+      <div data-testid="social-panel" className="relative z-10 ml-auto flex min-h-screen w-full bg-[#070F18]/80 shadow-[-30px_0_60px_rgba(2,8,18,0.45)] backdrop-blur-md sm:w-fit sm:border-l sm:border-[#1E3A57]/50">
         <LeftNav onCompose={() => setOpen(true)} onInstagram={() => setIgOpen(true)} unread={unread} />
-        <main className="min-h-screen min-w-0 max-w-[620px] flex-1 border-r border-[#1E3A57]/60 pb-24 sm:pb-8">
+        <main className="min-h-screen min-w-0 flex-1 border-r sm:w-[600px] sm:flex-none border-[#1E3A57]/60 pb-24 sm:pb-8">
           <MobileChrome onCompose={() => setOpen(true)} onInstagram={() => setIgOpen(true)} unread={unread} />
           {children}
         </main>

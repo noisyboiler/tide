@@ -35,7 +35,7 @@ export function Currents() {
 
   if (trending && trending.length > 0)
     return (
-      <section className="rounded-2xl border border-[#1E3A57]/60 bg-[#0B1724] p-4" data-testid="trending-card">
+      <section className="rounded-2xl border border-[#1E3A57]/60 bg-[#0B1724]/70 p-4" data-testid="trending-card">
         <h2 className="mb-1 font-display text-lg font-semibold">Trending currents</h2>
         <p className="mb-2 text-xs text-[#577390]">Most-used hashtags in the last 24 hours</p>
         {trending.map((t, i) => (
@@ -51,7 +51,7 @@ export function Currents() {
     );
 
   return (
-    <section className="rounded-2xl border border-[#1E3A57]/60 bg-[#0B1724] p-4" data-testid="currents-card">
+    <section className="rounded-2xl border border-[#1E3A57]/60 bg-[#0B1724]/70 p-4" data-testid="currents-card">
       <h2 className="mb-1 font-display text-lg font-semibold">Currents to explore</h2>
       <p className="mb-3 text-xs text-[#577390]">{trending ? "No hashtags trending today yet. Try these:" : "Hashtags sailors use"}</p>
       <div className="flex flex-wrap gap-2">
@@ -72,9 +72,9 @@ export function RightSidebar() {
   }, []);
 
   return (
-    <aside className="sticky top-0 hidden h-screen w-[320px] shrink-0 space-y-4 overflow-y-auto p-4 lg:block xl:w-[350px]">
+    <aside className="sticky top-0 hidden h-screen w-[320px] shrink-0 space-y-4 overflow-y-auto p-4 xl:block">
       <SearchBar />
-      <section data-testid="who-to-follow-card" className="rounded-2xl border border-[#1E3A57]/60 bg-[#0B1724] p-4">
+      <section data-testid="who-to-follow-card" className="rounded-2xl border border-[#1E3A57]/60 bg-[#0B1724]/70 p-4">
         <h2 className="mb-2 font-display text-lg font-semibold">Sailors to follow</h2>
         {people === null && <p className="text-sm text-[#577390]">Scanning the horizon…</p>}
         {people?.length === 0 && <p className="text-sm text-[#577390]">You're following everyone in these waters.</p>}
