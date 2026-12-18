@@ -14,6 +14,8 @@ import NotificationsPage from "./pages/Notifications";
 import CollectedPage from "./pages/Collected";
 import TreasurePage from "./pages/Treasure";
 import ExploreMap from "./pages/ExploreMap";
+import BeachPage from "./pages/BeachPage";
+import BeachesIndex from "./pages/BeachesIndex";
 import { DataDeletionPage, PrivacyPage } from "./pages/Legal";
 
 function Gate() {
@@ -23,6 +25,8 @@ function Gate() {
   if (location.pathname === "/privacy") return <PrivacyPage />;
   if (location.pathname === "/data-deletion") return <DataDeletionPage />;
   if (location.pathname === "/map") return <ExploreMap />;
+  if (location.pathname === "/beaches") return <BeachesIndex />;
+  if (location.pathname.startsWith("/beach/")) return <Routes><Route path="/beach/:slug" element={<BeachPage />} /></Routes>;
   if (user === undefined) return <TideLoader full label="Checking the tides" />;
   if (user === null) return <Landing />;
   if (!user.handle) return <Onboarding />;

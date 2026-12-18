@@ -7,6 +7,7 @@ import math
 import os
 import re
 import time
+import unicodedata
 import uuid
 from collections import Counter
 from contextlib import suppress
@@ -53,6 +54,10 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("session_token", ASCENDING)], name="token", unique=True),
         IndexModel([("user_id", ASCENDING)], name="user_id"),
         IndexModel([("expires_at", ASCENDING)], name="ttl", expireAfterSeconds=0),
+    ],
+    "beaches": [
+        IndexModel([("slug", ASCENDING)], name="slug", unique=True),
+        IndexModel([("lat", ASCENDING), ("lon", ASCENDING)], name="lat_lon", unique=True),
     ],
     "waves": [
         IndexModel([("wave_id", ASCENDING)], name="wave_id", unique=True),
@@ -1171,6 +1176,7 @@ async def nearest_beach(lat: float = Query(ge=-90, le=90), lon: float = Query(ge
         if not best or d < best["km"]:
             best = {**row, "km": round(d, 1)}
     if best:
+        best = (await remember_beaches([best]))[0]
         async with httpx.AsyncClient(timeout=8) as client:
             best["conditions"] = await sea_conditions(client, round(best["lat"], 3), round(best["lon"], 3))
     result = {"beach": best}
@@ -1245,6 +1251,88 @@ async def find_beaches(q: str, bias: Optional[tuple] = None, near: Optional[tupl
 BEACH_SEARCH_CACHE: dict = {}
 
 
+def slugify(text: str) -> str:
+    plain = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "-", plain.lower()).strip("-")[:70] or "beach"
+
+
+async def remember_beaches(rows: list[dict]) -> list[dict]:
+    out = []
+    for row in rows:
+        lat, lon = round(row["lat"], 4), round(row["lon"], 4)
+        doc = await db.beaches.find_one({"lat": lat, "lon": lon}, {"_id": 0, "slug": 1})
+        if not doc:
+            town = (row.get("area") or "").split(",")[0]
+            base = slugify(f"{row['name']} {town}" if town and town.lower() not in row["name"].lower() else row["name"])
+            slug, n = base, 1
+            while await db.beaches.find_one({"slug": slug}, {"_id": 1}):
+                n += 1
+                slug = f"{base}-{n}"
+            doc = {"slug": slug, "name": row["name"], "area": row.get("area", ""), "lat": lat, "lon": lon, "created_at": now_iso()}
+            try:
+                await db.beaches.insert_one(doc.copy())
+            except DuplicateKeyError:
+                doc = await db.beaches.find_one({"lat": lat, "lon": lon}, {"_id": 0, "slug": 1}) or doc
+        out.append({**row, "slug": doc["slug"]})
+    return out
+
+
+FAMOUS_BEACHES = [("Fistral Beach, Newquay", "fistral"), ("Porthcurno Beach", "porth"), ("Porthmeor Beach", "porthmeor"),
+                  ("Kynance Cove, Cornwall", "kynance"), ("Woolacombe Sands", "woolacombe"), ("Durdle Door", "durdle"),
+                  ("Knoll Beach, Studland", "knoll"), ("St Ouen's Bay, Jersey", "ouen"), ("Rhossili Bay", "rhossili"), ("Luskentyre", "luskentyre"),
+                  ("Bamburgh Beach", "bamburgh"), ("Holkham Bay", "holkham"), ("Bondi Beach", "bondi"), ("Manly Beach", "manly"),
+                  ("Whitehaven Beach", "whitehaven"), ("Bells Beach, Torquay, Victoria", "bells", "victoria"), ("Copacabana Beach", "copacabana"),
+                  ("Praia de Ipanema", "ipanema", "rio de janeiro"), ("Waikiki Beach", "waikiki"), ("Santa Monica State Beach", "santa monica"),
+                  ("Praia da Marinha", "marinha"), ("Playa de la Concha, San Sebastián", "kontxa"), ("Navagio Beach", "navagio"),
+                  ("Camps Bay Beach", "camps bay"), ("Anse Source d'Argent", "source"), ("Grande Plage, Biarritz", "grande plage")]
+
+
+async def seed_famous_beaches() -> None:
+    if await db.beaches.count_documents({}) >= len(FAMOUS_BEACHES):
+        return
+    for q, must, *area in FAMOUS_BEACHES:
+        try:
+            rows = [r for r in await find_beaches(q) if must in slugify(r["name"]).replace("-", " ") and "naturist" not in r["name"].lower()
+                    and (not area or area[0] in r["area"].lower())]
+            if rows:
+                await remember_beaches(rows[:1])
+        except Exception as exc:
+            logger.info("beach seed %s: %s", q, exc)
+        await asyncio.sleep(1.1)
+
+
+@api.get("/beach-pages")
+async def beach_pages():
+    docs = await db.beaches.find({}, {"_id": 0, "slug": 1, "name": 1, "area": 1}).sort("name", 1).limit(2000).to_list(2000)
+    return {"items": docs}
+
+
+@api.get("/beach-pages/{slug}")
+async def beach_page(slug: str):
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0})
+    if not b:
+        raise HTTPException(404, "We couldn't find that beach")
+    here = (b["lat"], b["lon"])
+    photos = sorted(((km_between(here, (x["lat"], x["lon"])), x) for x in LOCATED), key=lambda t: t[0])
+    picked = [{**{k: x[k] for k in SCENE_KEYS if x.get(k) is not None}, "km": round(d, 1)} for d, x in photos if d <= 40][:8]
+    ups = await db.coastal_photos.find({"is_deleted": False, "lat": {"$gte": b["lat"] - 0.36, "$lte": b["lat"] + 0.36}}, {"_id": 0}).limit(200).to_list(200)
+    ups = [p for p in ups if p.get("lon") is not None and km_between(here, (p["lat"], p["lon"])) <= 40][:8]
+    owners = {u["user_id"]: u async for u in db.users.find({"user_id": {"$in": [p["owner_id"] for p in ups]}}, {"_id": 0, "user_id": 1, "name": 1, "handle": 1})}
+    async with httpx.AsyncClient(timeout=8) as client:
+        conditions = await sea_conditions(client, round(b["lat"], 3), round(b["lon"], 3))
+    return {**{k: b[k] for k in ("slug", "name", "area", "lat", "lon")}, "conditions": conditions,
+            "photos": [coastal_out(p, owners.get(p["owner_id"])) for p in ups] + picked}
+
+
+@api.get("/sitemap-beaches.xml")
+async def beach_sitemap():
+    site = "https://tidetimes.world"
+    urls = [f"<url><loc>{site}/beach/{d['slug']}</loc><changefreq>daily</changefreq><priority>0.7</priority></url>"
+            async for d in db.beaches.find({}, {"_id": 0, "slug": 1}).limit(45000)]
+    body = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + "".join(urls) + "</urlset>"
+    return Response(content=body, media_type="application/xml")
+
+
 @api.get("/beaches")
 async def search_beaches(q: str = Query(min_length=2, max_length=80), lat: Optional[float] = Query(default=None, ge=-90, le=90), lon: Optional[float] = Query(default=None, ge=-180, le=180)):
     bias = (round(lat, 1), round(lon, 1)) if lat is not None and lon is not None else None
@@ -1256,7 +1344,7 @@ async def search_beaches(q: str = Query(min_length=2, max_length=80), lat: Optio
         if (row["name"], row["area"]) not in seen:
             seen.add((row["name"], row["area"]))
             out.append(row)
-    out = out[:10]
+    out = await remember_beaches(out[:10])
     if len(BEACH_SEARCH_CACHE) > 2000:
         BEACH_SEARCH_CACHE.clear()
     BEACH_SEARCH_CACHE[key] = out
@@ -1495,6 +1583,7 @@ async def startup():
         await seed_samples()
     except Exception as exc:
         logger.error("seed failed: %s", exc)
+    app.state.beach_task = asyncio.create_task(seed_famous_beaches())
     try:
         await remove_qa_accounts()
     except Exception as exc:
@@ -1503,6 +1592,7 @@ async def startup():
 
 @app.on_event("shutdown")
 async def shutdown_db_client():
+    app.state.beach_task.cancel()
     app.state.index_task.cancel()
     with suppress(asyncio.CancelledError):
         await app.state.index_task

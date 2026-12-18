@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-export interface FocusPlace { name: string; area: string; lat: number; lon: number }
+export interface FocusPlace { name: string; area: string; lat: number; lon: number; slug?: string }
 
 let focus: FocusPlace | null = null;
 const listeners = new Set<(f: FocusPlace | null) => void>();

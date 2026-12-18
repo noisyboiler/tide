@@ -78,7 +78,7 @@ export default function Landing() {
         <div className="flex flex-1 flex-col justify-center py-16">
           <p className="tide-rise mb-5 font-mono text-xs tracking-[0.3em] text-[#38BDF8]">the social sea</p>
           <h1 className="tide-rise max-w-3xl font-display text-5xl font-bold leading-[1.02] tracking-tight sm:text-6xl lg:text-7xl" style={{ animationDelay: "80ms" }}>
-            <span data-testid="landing-headline">{user ? "the sea is talking" : "the sea is calling you"}</span>
+            <span data-testid="landing-headline">{user ? "the sea is calling" : "the sea is calling you"}</span>
             {!user && (<><br /><span className="text-[#FF6B6B]" data-testid="join-the-tide">follow the tide</span></>)}
           </h1>
           <p className="tide-rise mt-6 max-w-lg text-base text-[#C9DCEC] sm:text-lg" style={{ animationDelay: "160ms" }}>
@@ -119,6 +119,7 @@ export default function Landing() {
       </div>
       <nav className="fixed bottom-1.5 left-6 z-20 flex gap-4 font-mono text-[10px] text-[#8BA2B9] opacity-30 transition-opacity duration-300 hover:opacity-100 focus-within:opacity-100 sm:bottom-8 sm:left-10" data-testid="landing-footer-links">
         <Link to="/map" data-testid="landing-map-link" className="hover:text-[#F0F9FF]">coast map</Link>
+        <Link to="/beaches" data-testid="landing-beaches-link" className="hover:text-[#F0F9FF]">beaches</Link>
         <Link to="/privacy" data-testid="landing-privacy-link" className="hover:text-[#F0F9FF]">privacy</Link>
         <Link to="/data-deletion" data-testid="landing-data-deletion-link" className="hover:text-[#F0F9FF]">data deletion</Link>
         <a href="https://eigengrau.life/" target="_blank" rel="noopener noreferrer" data-testid="landing-eigengrau-link" className="hover:text-[#F0F9FF]">eigengrau</a>

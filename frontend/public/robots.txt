@@ -1,5 +1,6 @@
 User-agent: *
 Allow: /
+Allow: /api/sitemap-beaches.xml
 Disallow: /api/
 Disallow: /home
 Disallow: /notifications
@@ -9,3 +10,4 @@ Disallow: /ripples
 Disallow: /search
 
 Sitemap: https://tidetimes.world/sitemap.xml
+Sitemap: https://tidetimes.world/api/sitemap-beaches.xml

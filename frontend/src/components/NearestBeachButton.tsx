@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useState } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import { ExternalLink, MapPin, Thermometer, TreePalm, Waves } from "lucide-react";
@@ -10,7 +11,7 @@ const swimRating = (h: number) => (h < 0.5 ? { label: "calm", tone: "bg-[#14B8A6
   : h < 1.25 ? { label: "choppy", tone: "bg-[#FBBF24]/20 text-[#FCD34D]", note: "some swell, take care" }
   : { label: "rough", tone: "bg-[#FF6B6B]/20 text-[#FCA5A5]", note: "big waves, best enjoyed from the shore" });
 
-interface Beach { name: string; area: string; lat: number; lon: number; km: number; conditions?: Conditions | null }
+interface Beach { name: string; area: string; lat: number; lon: number; km: number; slug?: string; conditions?: Conditions | null }
 
 export function NearestBeachButton({ align = "end" }: { align?: "start" | "end" }) {
   const me = useMyLocation();
@@ -43,7 +44,9 @@ export function NearestBeachButton({ align = "end" }: { align?: "start" | "end" 
             : beach === null ? <p data-testid="nearest-beach-none" className="text-xs text-[#8BA2B9]">no named beach close by, the sea is a little further away</p>
             : (
               <>
-                <p data-testid="nearest-beach-name" className="font-display text-base font-bold leading-snug">{beach.name}</p>
+                <p data-testid="nearest-beach-name" className="font-display text-base font-bold leading-snug">
+                  {beach.slug ? <Link to={`/beach/${beach.slug}`} data-testid="nearest-beach-page-link" className="hover:text-[#7DD3FC]">{beach.name}</Link> : beach.name}
+                </p>
                 <p className="mt-1 flex items-center gap-1.5 font-mono text-[11px] text-[#38BDF8]"><MapPin size={12} /> {dist} km away</p>
                 {beach.area && <p className="mt-0.5 pl-[18px] text-xs text-[#C9DCEC]">{beach.area}</p>}
                 {beach.conditions?.wave_height != null && (() => {

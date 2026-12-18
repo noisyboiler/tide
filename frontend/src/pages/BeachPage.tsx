@@ -1,0 +1,141 @@
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft, Droplets, MapPin, Waves } from "lucide-react";
+import { api, mediaUrl, Scene } from "../lib/api";
+import { useAuth } from "../lib/auth";
+import { setFocusPlace } from "../lib/focusPlace";
+import { usePageMeta } from "../lib/seo";
+import { tidesFor } from "../lib/tides";
+import { Logo } from "../components/Logo";
+import { PhotoMap, formatCoords } from "../components/PhotoMap";
+import { TideCurve } from "../components/TideCurve";
+import { BestSwimTime } from "../components/BestSwimTime";
+import { BeachWaves } from "../components/BeachWaves";
+import { TideLoader } from "../components/TideLoader";
+import { tidyTitle } from "../components/PhotoInfoCard";
+
+interface BeachData {
+  slug: string; name: string; area: string; lat: number; lon: number;
+  conditions: { water_temp?: number | null; wave_height?: number | null; wave_period?: number | null } | null;
+  photos: (Scene & { km?: number })[];
+}
+
+const FALLBACK = "https://images.unsplash.com/photo-1508624217470-5ef0f947d8be?auto=format&fit=crop&w=2000&q=80";
+const dayLabel = (iso: string, i: number) => i === 0 ? "today" : i === 1 ? "tomorrow" : new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", day: "numeric" });
+
+function useBeachLd(b: BeachData | null) {
+  useEffect(() => {
+    if (!b) return;
+    const el = document.createElement("script");
+    el.type = "application/ld+json";
+    el.dataset.beach = "1";
+    el.text = JSON.stringify({ "@context": "https://schema.org", "@type": "Beach", name: b.name, address: b.area, url: `https://tidetimes.world/beach/${b.slug}`,
+      geo: { "@type": "GeoCoordinates", latitude: b.lat, longitude: b.lon }, ...(b.photos[0] ? { image: mediaUrl(b.photos[0].url) } : {}) });
+    document.head.appendChild(el);
+    return () => el.remove();
+  }, [b]);
+}
+
+function DayTides({ b }: { b: BeachData }) {
+  const [dates, setDates] = useState<string[]>([]);
+  const [day, setDay] = useState(0);
+  useEffect(() => { tidesFor(b.lat, b.lon, 0).then((t) => setDates(t?.dates || [])); }, [b.lat, b.lon]);
+  return (
+    <section data-testid="beach-page-tides" className="rounded-3xl border border-[#1E3A57] bg-[#0B1724]/80 p-5 backdrop-blur-xl">
+      <h2 className="font-display text-lg font-semibold">tide times</h2>
+      <div className="mt-3 flex flex-wrap gap-1.5">
+        {dates.map((d, i) => (
+          <button key={d} data-testid={`beach-page-day-${i}`} onClick={() => setDay(i)}
+            className={`rounded-full px-3 py-1 font-mono text-[11px] transition-colors ${i === day ? "bg-[#38BDF8] text-[#070F18]" : "border border-[#1E3A57] text-[#C9DCEC] hover:bg-[#102235]"}`}>{dayLabel(d, i)}</button>
+        ))}
+      </div>
+      <TideCurve lat={b.lat} lon={b.lon} day={day} moon={day === 0} testId="beach-page-curve" className="mt-4 text-[#C9DCEC]" />
+      {!dates.length && <p className="mt-3 text-sm text-[#8BA2B9]">tide times are out of reach right now</p>}
+    </section>
+  );
+}
+
+function Conditions({ b }: { b: BeachData }) {
+  const c = b.conditions;
+  return (
+    <section data-testid="beach-page-conditions" className="rounded-3xl border border-[#1E3A57] bg-[#0B1724]/80 p-5 backdrop-blur-xl">
+      <h2 className="font-display text-lg font-semibold">swimming</h2>
+      <BestSwimTime lat={b.lat} lon={b.lon} testId="beach-page-best-swim" className="mt-3 !text-xs text-[#C9DCEC]" />
+      <div className="mt-4 grid grid-cols-2 gap-2 text-sm">
+        <p className="rounded-2xl bg-[#070F18]/70 p-3"><Droplets size={14} className="mb-1 text-[#38BDF8]" />{c?.water_temp != null ? `${c.water_temp.toFixed(1)}°C` : "–"}<span className="block text-[11px] text-[#8BA2B9]">sea temperature</span></p>
+        <p className="rounded-2xl bg-[#070F18]/70 p-3"><Waves size={14} className="mb-1 text-[#38BDF8]" />{c?.wave_height != null ? `${c.wave_height.toFixed(1)} m` : "–"}<span className="block text-[11px] text-[#8BA2B9]">wave height{c?.wave_period != null ? ` · ${Math.round(c.wave_period)}s` : ""}</span></p>
+      </div>
+      <p className="mt-3 text-[11px] text-[#577390]">a forecast, not a safety check. always follow local signs and lifeguards</p>
+    </section>
+  );
+}
+
+function Photos({ b }: { b: BeachData }) {
+  if (!b.photos.length) return null;
+  return (
+    <section data-testid="beach-page-photos">
+      <h2 className="font-display text-lg font-semibold">photos nearby</h2>
+      <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
+        {b.photos.map((p, i) => (
+          <figure key={p.url} data-testid={`beach-page-photo-${i}`} className="overflow-hidden rounded-2xl border border-[#1E3A57]/70 bg-[#0B1724]">
+            <img src={mediaUrl(p.url)} alt={`${tidyTitle(p.title)} near ${b.name}`} loading="lazy" className="aspect-[4/3] w-full object-cover transition-transform duration-500 hover:scale-105" />
+            <figcaption className="p-2.5">
+              <p className="truncate text-xs text-[#F0F9FF]">{tidyTitle(p.title)}</p>
+              <p className="truncate font-mono text-[10px] text-[#577390]">{p.km != null ? `${p.km} km · ` : ""}{p.artist}{p.license ? ` · ${p.license}` : ""}</p>
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export default function BeachPage() {
+  const { slug = "" } = useParams();
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const [b, setB] = useState<BeachData | null | undefined>(undefined);
+  useEffect(() => { setB(undefined); api<BeachData>(`/beach-pages/${slug}`).then(setB).catch(() => setB(null)); }, [slug]);
+  usePageMeta(b ? `${b.name} tide times today${b.area ? ` · ${b.area.split(",")[0]}` : ""} · Tide` : "Beach tide times · Tide",
+    b ? `Tide times for ${b.name}${b.area ? `, ${b.area}` : ""}: 7 days of high and low tides, sunrise and sunset, sea temperature, wave height and the best time to swim today.` : undefined,
+    `/beach/${slug}`);
+  useBeachLd(b || null);
+  if (b === undefined) return <TideLoader full label="Finding the beach" />;
+  if (b === null) return (
+    <div data-testid="beach-page-missing" className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#070F18] text-[#C9DCEC]">
+      <p>we couldn't find that beach</p><Link to="/beaches" className="text-[#7DD3FC] hover:underline">see all beaches</Link>
+    </div>
+  );
+  const hero = b.photos[0] ? mediaUrl(b.photos[0].url) : FALLBACK;
+  return (
+    <div data-testid="beach-page" className="relative min-h-screen bg-[#070F18] text-[#F0F9FF]">
+      <div className="absolute inset-x-0 top-0 h-[460px] bg-cover bg-center" style={{ backgroundImage: `url(${hero})` }} />
+      <div className="absolute inset-x-0 top-0 h-[460px] bg-gradient-to-b from-[#070F18]/50 via-[#070F18]/60 to-[#070F18]" />
+      <div className="relative mx-auto max-w-5xl px-6 pb-16 pt-8">
+        <div className="flex items-center justify-between">
+          <Link to="/" aria-label="Back to Tide" data-testid="beach-page-home"><Logo /></Link>
+          <Link to="/beaches" data-testid="beach-page-all" className="flex items-center gap-1.5 font-mono text-xs text-[#C9DCEC] hover:text-white"><ArrowLeft size={13} /> all beaches</Link>
+        </div>
+        <div className="mt-24 flex flex-wrap items-end justify-between gap-6">
+          <div className="tide-rise">
+            <p className="font-mono text-xs tracking-[0.3em] text-[#38BDF8]">tide times</p>
+            <h1 data-testid="beach-page-name" className="mt-2 font-display text-4xl font-bold tracking-tight sm:text-5xl lg:text-6xl">{b.name}</h1>
+            <p className="mt-2 flex items-center gap-1.5 text-sm text-[#C9DCEC]"><MapPin size={14} className="text-[#FF6B6B]" />{b.area || formatCoords(b.lat, b.lon)}</p>
+          </div>
+          <div className="flex items-end gap-3">
+            <PhotoMap lat={b.lat} lon={b.lon} className="w-40" testId="beach-page-map" />
+            <button data-testid="beach-page-show-btn" onClick={() => { setFocusPlace({ name: b.name, area: b.area, lat: b.lat, lon: b.lon, slug: b.slug }); navigate(user ? "/home" : "/"); }}
+              className="tide-btn rounded-full bg-[#38BDF8] px-5 py-2.5 text-sm font-semibold text-[#070F18] hover:bg-[#7DD3FC]">see it on the sea</button>
+          </div>
+        </div>
+        <div className="mt-10 grid gap-5 md:grid-cols-[1.4fr_1fr]">
+          <DayTides b={b} />
+          <Conditions b={b} />
+        </div>
+        <div className="mt-10"><Photos b={b} /></div>
+        {user && <section className="mt-10 max-w-md rounded-3xl border border-[#1E3A57] bg-[#0B1724]/80 p-5 text-[#C9DCEC]"><BeachWaves lat={b.lat} lon={b.lon} /></section>}
+        <p className="mt-14 font-mono text-[10px] text-[#577390]">tides and sea data: Open-Meteo · beach data © OpenStreetMap contributors</p>
+      </div>
+    </div>
+  );
+}

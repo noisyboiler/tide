@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Loader2, Search, TreePalm, X } from "lucide-react";
+import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import { FocusPlace, setFocusPlace, useFocusPlace } from "../lib/focusPlace";
 import { useMyLocation } from "../lib/location";
@@ -53,7 +54,9 @@ export function BeachSearch({ className = "" }: { className?: string }) {
       )}
       {focus && !results && (
         <p data-testid="beach-focus-chip" className="mx-auto mt-2 flex w-fit items-center gap-2 rounded-full bg-[#070F18]/60 px-3 py-1 font-mono text-[10px] text-[#C9DCEC] backdrop-blur-md">
-          showing tides for <span className="text-[#7DD3FC]">{focus.name}</span>
+          showing tides for {focus.slug
+            ? <Link to={`/beach/${focus.slug}`} data-testid="beach-focus-page-link" title="open the beach page" className="text-[#7DD3FC] underline-offset-2 hover:underline">{focus.name}</Link>
+            : <span className="text-[#7DD3FC]">{focus.name}</span>}
           <button data-testid="beach-focus-clear-btn" onClick={() => setFocusPlace(null)} aria-label="Back to the photo's location"><X size={12} className="text-[#8BA2B9] hover:text-white" /></button>
         </p>
       )}
