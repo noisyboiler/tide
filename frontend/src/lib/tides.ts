@@ -15,7 +15,7 @@ const cache = new Map<string, Promise<Tides | null>>();
 
 export function tidesFor(lat: number, lon: number, day = 0): Promise<Tides | null> {
   const key = `${lat.toFixed(2)},${lon.toFixed(2)},${day}`;
-  if (!cache.has(key)) cache.set(key, api<Tides>(`/tides?lat=${lat.toFixed(2)}&lon=${lon.toFixed(2)}&day=${day}`).catch(() => null));
+  if (!cache.has(key)) cache.set(key, api<Tides>(`/tides?lat=${lat.toFixed(2)}&lon=${lon.toFixed(2)}&day=${day}`).catch(() => { cache.delete(key); return null; }));
   return cache.get(key) as Promise<Tides | null>;
 }
 

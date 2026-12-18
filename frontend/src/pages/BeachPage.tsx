@@ -13,6 +13,7 @@ import { BeachWaves } from "../components/BeachWaves";
 import { TideLoader } from "../components/TideLoader";
 import { Lightbox } from "../components/Lightbox";
 import { NearbyBeaches } from "../components/NearbyBeaches";
+import { countryOf, countrySlug, regionOf } from "./CountryBeaches";
 import { ShareBeachButton } from "../components/ShareBeachButton";
 import { track } from "../lib/track";
 import { tidyTitle } from "../components/PhotoInfoCard";
@@ -33,8 +34,16 @@ function useBeachLd(b: BeachData | null) {
     const el = document.createElement("script");
     el.type = "application/ld+json";
     el.dataset.beach = "1";
-    el.text = JSON.stringify({ "@context": "https://schema.org", "@type": "Beach", name: b.name, address: b.area, url: `https://tide.cool/beach/${b.slug}`,
-      geo: { "@type": "GeoCoordinates", latitude: b.lat, longitude: b.lon }, ...(b.photos[0] ? { image: mediaUrl(b.photos[0].url) } : {}) });
+    const site = "https://tide.cool";
+    const country = countryOf(b.area), region = regionOf(b.area);
+    const crumbs = [["beaches", `${site}/beaches`], [country, `${site}/beaches/${countrySlug(country)}`],
+      ...(region ? [[region, `${site}/beaches/${countrySlug(country)}/${countrySlug(region)}`]] : []), [b.name, `${site}/beach/${b.slug}`]];
+    el.text = JSON.stringify([
+      { "@context": "https://schema.org", "@type": "Beach", name: b.name, address: b.area, url: `${site}/beach/${b.slug}`,
+        geo: { "@type": "GeoCoordinates", latitude: b.lat, longitude: b.lon }, ...(b.photos[0] ? { image: mediaUrl(b.photos[0].url) } : {}) },
+      { "@context": "https://schema.org", "@type": "BreadcrumbList",
+        itemListElement: crumbs.map(([name, item], i) => ({ "@type": "ListItem", position: i + 1, name, item })) },
+    ]);
     document.head.appendChild(el);
     return () => el.remove();
   }, [b]);
@@ -100,6 +109,19 @@ function Photos({ b }: { b: BeachData }) {
   );
 }
 
+function Breadcrumbs({ area }: { area: string }) {
+  const country = countryOf(area);
+  const region = regionOf(area);
+  const link = "hover:text-[#7DD3FC] hover:underline";
+  return (
+    <nav aria-label="Breadcrumb" data-testid="beach-breadcrumbs" className="flex flex-wrap items-center gap-1.5 font-mono text-xs tracking-[0.15em] text-[#38BDF8]">
+      <Link to="/beaches" data-testid="crumb-beaches" className={link}>beaches</Link>
+      {area && <><span className="text-[#577390]">›</span><Link to={`/beaches/${countrySlug(country)}`} data-testid="crumb-country" className={link}>{country}</Link></>}
+      {region && <><span className="text-[#577390]">›</span><Link to={`/beaches/${countrySlug(country)}/${countrySlug(region)}`} data-testid="crumb-region" className={link}>{region}</Link></>}
+    </nav>
+  );
+}
+
 export default function BeachPage() {
   const { slug = "" } = useParams();
   const { user } = useAuth();
@@ -138,7 +160,7 @@ export default function BeachPage() {
         </div>
         <div className="relative z-20 mt-24 flex flex-wrap items-end justify-between gap-6">
           <div className="tide-rise">
-            <p className="font-mono text-xs tracking-[0.3em] text-[#38BDF8]">tide times</p>
+            <Breadcrumbs area={b.area} />
             <h1 data-testid="beach-page-name" className="mt-2 font-display text-4xl font-bold tracking-tight sm:text-5xl lg:text-6xl">{b.name}</h1>
             <p className="mt-2 flex items-center gap-1.5 text-sm text-[#C9DCEC]"><MapPin size={14} className="text-[#FF6B6B]" />{b.area || formatCoords(b.lat, b.lon)}</p>
           </div>

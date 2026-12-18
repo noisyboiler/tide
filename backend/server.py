@@ -98,6 +98,8 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("state_hash", ASCENDING)], name="state", unique=True),
         IndexModel([("expires_at", ASCENDING)], name="ttl", expireAfterSeconds=0),
     ],
+    "beach_of_day": [IndexModel([("day", ASCENDING)], name="day", unique=True)],
+    "beach_photos": [IndexModel([("slug", ASCENDING)], name="slug", unique=True)],
     "notifications": [
         IndexModel([("user_id", ASCENDING), ("actor_id", ASCENDING), ("type", ASCENDING), ("wave_id", ASCENDING), ("ref_id", ASCENDING)], name="dedupe", unique=True),
         IndexModel([("user_id", ASCENDING), ("created_at", DESCENDING)], name="user_created"),
@@ -1221,10 +1223,10 @@ async def photon_beaches(q: str, bias: Optional[tuple]) -> list[dict]:
     return out
 
 
-async def nominatim_beaches(q: str, near: Optional[tuple] = None) -> list[dict]:
-    params: dict = {"q": q, "format": "jsonv2", "limit": 20, "addressdetails": 1, "accept-language": "en"}
+async def nominatim_beaches(q: str, near: Optional[tuple] = None, span: tuple = (0.3, 0.4), limit: int = 20) -> list[dict]:
+    params: dict = {"q": q, "format": "jsonv2", "limit": limit, "addressdetails": 1, "accept-language": "en"}
     if near:
-        params.update(viewbox=f"{near[1] - 0.4},{near[0] + 0.3},{near[1] + 0.4},{near[0] - 0.3}", bounded=1)
+        params.update(viewbox=f"{near[1] - span[1]},{near[0] + span[0]},{near[1] + span[1]},{near[0] - span[0]}", bounded=1)
     async with NOMINATIM_LOCK:
         wait = 1.05 - (time.monotonic() - NOMINATIM_LAST[0])
         if wait > 0:
@@ -1428,6 +1430,10 @@ DAY_CACHE: dict = {}
 async def beach_of_the_day(day: str = Query(pattern=r"^\d{4}-\d{2}-\d{2}$")):
     if day in DAY_CACHE:
         return DAY_CACHE[day]
+    saved = await db.beach_of_day.find_one({"day": day}, {"_id": 0})
+    if saved:
+        DAY_CACHE[day] = {"beach": saved["beach"]}
+        return DAY_CACHE[day]
     docs = await db.beaches.find({}, {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1}).sort("slug", 1).to_list(2000)
     if not docs:
         return {"beach": None}
@@ -1437,6 +1443,8 @@ async def beach_of_the_day(day: str = Query(pattern=r"^\d{4}-\d{2}-\d{2}$")):
         cover = await beach_cover(b)
         if cover:
             result = {"beach": {**b, "photo": {k: cover[k] for k in ("url", "title", "artist", "license") if cover.get(k)}}}
+            await db.beach_of_day.update_one({"day": day}, {"$setOnInsert": {"day": day, "beach": result["beach"]}}, upsert=True)
+            result = {"beach": (await db.beach_of_day.find_one({"day": day}, {"_id": 0}))["beach"]}
             if len(DAY_CACHE) > 400:
                 DAY_CACHE.clear()
             DAY_CACHE[day] = result
@@ -1483,6 +1491,94 @@ async def calmest_beach(slugs: str = Query(min_length=1, max_length=6000)):
         return {"beach": None, "checked": len(docs)}
     d, c = min(rated, key=lambda r: r[1]["wave_height"])
     return {"beach": {**d, "wave_height": c["wave_height"], "water_temp": c.get("water_temp"), "rating": swim_rating(c["wave_height"])}, "checked": len(docs)}
+
+
+DRIVE_KM = 60
+NEAR_ME_CACHE: dict = {}
+
+
+@api.get("/calmest-near")
+async def calmest_near(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180)):
+    here = (round(lat, 1), round(lon, 1))
+    key = (*here, datetime.now(timezone.utc).strftime("%Y-%m-%dT%H"))
+    if key in NEAR_ME_CACHE:
+        return NEAR_ME_CACHE[key]
+    lon_span = min(DRIVE_KM / (111 * max(math.cos(math.radians(here[0])), 0.2)), 3)
+    try:
+        found = await nominatim_beaches("beach", near=here, span=(DRIVE_KM / 111, lon_span), limit=40)
+    except (httpx.HTTPError, ValueError):
+        found = []
+    known = await db.beaches.find({"lat": {"$gt": here[0] - 0.6, "$lt": here[0] + 0.6}}, {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1}).to_list(300)
+    picks: dict = {}
+    for row in found + known:
+        d = km_between(here, (row["lat"], row["lon"]))
+        if row["name"].strip().lower() in GENERIC_BEACH or d > DRIVE_KM:
+            continue
+        k = (row["name"].strip().lower(), round(row["lat"], 2))
+        if k not in picks:
+            picks[k] = {**row, "km": round(d, 1)}
+    cands = sorted(picks.values(), key=lambda r: r["km"])[:30]
+    sem = asyncio.Semaphore(8)
+    async with httpx.AsyncClient(timeout=8) as client:
+        async def one(r):
+            async with sem:
+                return r, await cached_conditions(client, r["lat"], r["lon"])
+        rows = await asyncio.gather(*(one(r) for r in cands))
+    rated = [(r, c) for r, c in rows if c and c.get("wave_height") is not None]
+    best = None
+    if rated:
+        r, c = min(rated, key=lambda x: (x[1]["wave_height"], x[0]["km"]))
+        if not r.get("slug"):
+            r = (await remember_beaches([r]))[0]
+        best = {k: r[k] for k in ("slug", "name", "area", "km")} | {"wave_height": c["wave_height"], "water_temp": c.get("water_temp"), "rating": swim_rating(c["wave_height"])}
+    result = {"beach": best, "checked": len(rated), "radius_km": DRIVE_KM}
+    if len(NEAR_ME_CACHE) > 2000:
+        NEAR_ME_CACHE.clear()
+    NEAR_ME_CACHE[key] = result
+    return result
+
+
+WEEKEND_CACHE: dict = {}
+
+
+async def weekend_waves(client: httpx.AsyncClient, lat: float, lon: float) -> dict:
+    key = (round(lat, 2), round(lon, 2), datetime.now(timezone.utc).strftime("%Y-%m-%dT%H"))
+    if key not in WEEKEND_CACHE:
+        try:
+            r = await client.get("https://marine-api.open-meteo.com/v1/marine", params={
+                "latitude": key[0], "longitude": key[1], "hourly": "wave_height", "forecast_days": 7, "timezone": "auto"})
+            r.raise_for_status()
+            h = r.json().get("hourly") or {}
+            days: dict = {}
+            for t, w in zip(h.get("time") or [], h.get("wave_height") or []):
+                if w is not None and 9 <= int(t[11:13]) <= 18:
+                    days.setdefault(t[:10], []).append(w)
+            WEEKEND_CACHE[key] = {d: round(sum(v) / len(v), 2) for d, v in days.items()}
+        except (httpx.HTTPError, ValueError):
+            WEEKEND_CACHE[key] = {}
+        if len(WEEKEND_CACHE) > 5000:
+            WEEKEND_CACHE.clear()
+    return WEEKEND_CACHE[key]
+
+
+@api.get("/weekend")
+async def weekend_forecast(slugs: str = Query(min_length=1, max_length=6000)):
+    wanted = [x for x in dict.fromkeys(slugs.split(",")) if x][:40]
+    docs = await db.beaches.find({"slug": {"$in": wanted}}, {"_id": 0, "slug": 1, "name": 1, "lat": 1, "lon": 1}).to_list(40)
+    sem = asyncio.Semaphore(8)
+    async with httpx.AsyncClient(timeout=10) as client:
+        async def one(d):
+            async with sem:
+                return d, await weekend_waves(client, d["lat"], d["lon"])
+        rows = await asyncio.gather(*(one(d) for d in docs))
+    today = datetime.now(timezone.utc).date()
+    weekend = [today + timedelta(days=i) for i in range(7) if (today + timedelta(days=i)).weekday() in (5, 6)][:2]
+    out = []
+    for day in sorted(weekend):
+        iso = day.isoformat()
+        ranked = sorted(((d, w[iso]) for d, w in rows if iso in w), key=lambda x: x[1])[:3]
+        out.append({"date": iso, "label": day.strftime("%A"), "beaches": [{"slug": d["slug"], "name": d["name"], "wave_height": w, "rating": swim_rating(w)} for d, w in ranked]})
+    return {"days": out, "checked": len(docs)}
 
 
 NEARBY_CACHE: dict = {}

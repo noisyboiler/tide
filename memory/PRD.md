@@ -126,3 +126,7 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Main address switched tidetimes.world -> tide.cool everywhere (canonical, OG, JSON-LD, robots, sitemaps, seo.ts, BeachPage); alternateName removed
 - GET /api/calmest?slugs=a,b (max 60, hourly cached_conditions, min wave height); CalmestBeach card on country + region pages
 - Region pages /beaches/:country/:region (region = 2nd-to-last area part); country pages list region chips; sitemap includes country/region URLs
+- Weekend swim forecast: GET /api/weekend?slugs= (max 40; hourly-cached 7-day hourly wave_height, 9-18h daytime mean per date; next Sat+Sun; top 3 per day); WeekendForecast card on country/region pages
+- Calmest near me: GET /api/calmest-near?lat&lon (Nominatim 'beach' bounded ~60km box + known beaches, <=60km straight-line, up to 30 candidates, min wave height; remembers beach); CalmestNearMe popover button on landing (asks location), tracks calmest_near_me
+- Beach page breadcrumbs (beaches > country > region) + BreadcrumbList JSON-LD
+- Beach of the day now persisted in db.beach_of_day (unique day) so it doesn't change on restarts/new beaches; tidesFor no longer caches failures

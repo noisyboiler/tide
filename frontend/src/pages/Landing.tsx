@@ -6,6 +6,7 @@ import { useAuth } from "../lib/auth";
 import { Dismissible, ShowHiddenLink } from "../components/Dismissible";
 import { BeachSearch } from "../components/BeachSearch";
 import { BeachOfTheDay } from "../components/BeachOfTheDay";
+import { CalmestNearMe } from "../components/CalmestNearMe";
 import { useFocusPlace } from "../lib/focusPlace";
 import { nearestPhoto } from "../lib/geo";
 import { loadBackgrounds, NextViewButton, RotatingBackground, useBackgrounds } from "../components/RotatingBackground";
@@ -47,6 +48,7 @@ export default function Landing() {
               <Link to="/map" data-testid="landing-coast-map-btn" className="tide-btn flex items-center gap-2.5 rounded-full border border-[#7DD3FC]/40 bg-[#070F18]/50 px-7 py-3.5 text-base font-semibold text-[#E0F2FE] backdrop-blur-md hover:bg-[#070F18]/80">
                 <Map size={18} className="text-[#7DD3FC]" /> coast map
               </Link>
+              <CalmestNearMe />
             </div>
           </div>
           <BeachOfTheDay className="mt-10" />

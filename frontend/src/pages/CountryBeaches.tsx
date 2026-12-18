@@ -6,6 +6,7 @@ import { usePageMeta } from "../lib/seo";
 import { Tides, tidesFor } from "../lib/tides";
 import { Logo } from "../components/Logo";
 import { TideLoader } from "../components/TideLoader";
+import { WeekendForecast } from "../components/WeekendForecast";
 
 interface Item { slug: string; name: string; area: string; lat: number; lon: number }
 
@@ -105,6 +106,7 @@ export default function CountryBeaches() {
         {items.length > 0 ? (
           <>
             <CalmestBeach slugs={items.map((b) => b.slug)} place={name} />
+            <WeekendForecast slugs={items.map((b) => b.slug)} place={name} />
             <label className="mt-8 flex max-w-md items-center gap-3 rounded-full border border-[#1E3A57] bg-[#0B1724] px-5 py-3 focus-within:border-[#38BDF8]">
               <Search size={16} className="text-[#7DD3FC]" />
               <input data-testid="country-search-input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`search beaches in ${name}`}
