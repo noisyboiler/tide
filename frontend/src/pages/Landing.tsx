@@ -11,7 +11,7 @@ import { loadBackgrounds, NextViewButton, RotatingBackground, useBackgrounds } f
 import { usePageMeta } from "../lib/seo";
 
 export default function Landing() {
-  usePageMeta("Tide · tide times, short posts and lovely beaches", "Free tide times, high and low tides, sunrise, sunset, sea temperature, wave height and the best time to swim at beaches worldwide, plus short posts from people who love the coast.", "/");
+  usePageMeta("Tide · tide times, short posts and beautiful beaches", "Free tide times, high and low tides, sunrise, sunset, sea temperature, wave height and the best time to swim at beaches worldwide, plus short posts from people who love the coast.", "/");
   const { user } = useAuth();
   const focus = useFocusPlace();
   const { current, next, goTo, total } = useBackgrounds(!!focus);
@@ -36,7 +36,7 @@ export default function Landing() {
             {!user && (<><br /><span className="text-[#FF6B6B]" data-testid="join-the-tide">follow the tide</span></>)}
           </h1>
           <p className="tide-rise mt-6 max-w-lg text-base text-[#C9DCEC] sm:text-lg" style={{ animationDelay: "160ms" }}>
-            tide times, short posts and lovely beaches
+            tide times, short posts and beautiful beaches
           </p>
           <div className="tide-rise mt-10 flex flex-col items-start gap-3" style={{ animationDelay: "240ms" }}>
             <div className="flex flex-wrap gap-3">
