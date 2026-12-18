@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { SafetyBadge } from "../components/SafetyBadge";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Droplets, MapPin, Waves } from "lucide-react";
 import { api, mediaUrl, Scene } from "../lib/api";
@@ -25,6 +26,7 @@ import { tidyTitle } from "../components/PhotoInfoCard";
 interface BeachData {
   slug: string; name: string; area: string; lat: number; lon: number;
   conditions: { water_temp?: number | null; wave_height?: number | null; wave_period?: number | null } | null;
+  safety?: { level: "danger" | "warn" | "ok"; text: string } | null;
   photos: (Scene & { km?: number })[];
 }
 
@@ -169,6 +171,7 @@ export default function BeachPage() {
             <Breadcrumbs area={b.area} />
             <h1 data-testid="beach-page-name" className="mt-2 font-display text-4xl font-bold tracking-tight sm:text-5xl lg:text-6xl">{b.name}</h1>
             <p className="mt-2 flex items-center gap-1.5 text-sm text-[#C9DCEC]"><MapPin size={14} className="text-[#FF6B6B]" />{b.area || formatCoords(b.lat, b.lon)}</p>
+            {b.safety && <div className="mt-3"><SafetyBadge s={b.safety} testId="beach-page-safety" big /></div>}
           </div>
           <div className="flex items-end gap-3">
             <PhotoMap lat={b.lat} lon={b.lon} className="w-40" testId="beach-page-map" />

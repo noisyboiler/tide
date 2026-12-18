@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { SafetyBadge } from "../components/SafetyBadge";
 import { Link } from "react-router-dom";
 import { Map, TreePalm } from "lucide-react";
 import { Logo } from "../components/Logo";
@@ -73,6 +74,7 @@ export default function Landing() {
             <span data-testid="landing-headline" key={focus?.name || "default"} className="tide-rise inline-block">{focus ? focus.name : user ? "the sea is calling" : "the sea is calling you"}</span>
             {!user && (<><br /><span className="text-[#FF6B6B]" data-testid="join-the-tide">follow the tide</span></>)}
           </h1>
+          {focus?.safety && focus.safety.level !== "ok" && <div className="mt-4"><SafetyBadge s={focus.safety} testId="landing-safety" big /></div>}
           <p className="tide-rise mt-6 max-w-lg text-base text-[#C9DCEC] sm:text-lg" style={{ animationDelay: "160ms" }}>
             tide times and beautiful beaches
           </p>

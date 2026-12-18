@@ -35,7 +35,7 @@ load_dotenv(ROOT_DIR / '.env')
 
 from storage import APP_NAME, get_object, put_object  # noqa: E402
 from emailer import send_email  # noqa: E402
-from beach_photos import commons_photos_near  # noqa: E402
+from beach_photos import commons_photos_near, rank_photos  # noqa: E402
 
 client = AsyncIOMotorClient(os.environ['MONGO_URL'])
 db = client[os.environ['DB_NAME']]
@@ -1333,6 +1333,7 @@ async def remember_beaches(rows: list[dict]) -> list[dict]:
 
 
 PHOTO_LOCK = asyncio.Lock()
+PHOTOS_VERSION = 2
 BG_TASKS: set = set()
 
 
@@ -1344,27 +1345,31 @@ def spawn(coro) -> None:
 
 async def fetch_photos_for(slug: str) -> None:
     async with PHOTO_LOCK:
-        b = await db.beaches.find_one({"slug": slug, "photos_fetched": {"$ne": True}}, {"_id": 0})
+        b = await db.beaches.find_one({"slug": slug, "photos_version": {"$ne": PHOTOS_VERSION}}, {"_id": 0})
         if not b:
             return
         known = {x["page"] for x in BACKGROUNDS}
         try:
             async with httpx.AsyncClient(timeout=20) as client:
-                found = await commons_photos_near(client, b["lat"], b["lon"], b["name"])
-        except (httpx.HTTPError, ValueError) as exc:
+                found = [f for f in await commons_photos_near(client, b["lat"], b["lon"], b["name"]) if f["page"] not in known]
+                fresh = await rank_photos(client, found) if found else []
+        except Exception as exc:  # leave old photos in place and retry on a later run
             logger.info("beach photos %s: %s", slug, exc)
             return
-        fresh = [f for f in found if f["page"] not in known]
         if fresh:
             await db.beach_photos.update_one({"slug": slug}, {"$set": {"slug": slug, "photos": fresh, "updated_at": now_iso()}}, upsert=True)
-        await db.beaches.update_one({"slug": slug}, {"$set": {"photos_fetched": True, "photo_count": len(fresh)}})
+        elif found:
+            await db.beach_photos.update_one({"slug": slug}, {"$set": {"photos": [], "updated_at": now_iso()}})
+        kept = (await db.beach_photos.find_one({"slug": slug}, {"_id": 0, "photos": 1}) or {}).get("photos", [])
+        await db.beaches.update_one({"slug": slug}, {"$set": {"photos_fetched": True, "photos_version": PHOTOS_VERSION, "photo_count": len(kept)}})
         await asyncio.sleep(0.5)
 
 
 async def backfill_beach_photos() -> None:
     await asyncio.sleep(20)
-    async for b in db.beaches.find({"photos_fetched": {"$ne": True}}, {"_id": 0, "slug": 1}):
-        await fetch_photos_for(b["slug"])
+    slugs = [b["slug"] async for b in db.beaches.find({"photos_version": {"$ne": PHOTOS_VERSION}}, {"_id": 0, "slug": 1})]
+    for slug in slugs:
+        await fetch_photos_for(slug)
 
 
 FAMOUS_BEACHES = [("Fistral Beach, Newquay", "fistral"), ("Porthcurno Beach", "porth"), ("Porthmeor Beach", "porthmeor"),
@@ -1591,16 +1596,21 @@ async def beach_page(slug: str):
     stored = (await db.beach_photos.find_one({"slug": slug}, {"_id": 0, "photos": 1}) or {}).get("photos", [])
     seen = {p["url"] for p in picked}
     own = [{**{k: p[k] for k in SCENE_KEYS if p.get(k) is not None}, "km": round(km_between(here, (p["lat"], p["lon"])), 1)} for p in stored if p["url"] not in seen]
-    photos = sorted(own + picked, key=lambda p: p["km"])[:12]
-    return {**{k: b[k] for k in ("slug", "name", "area", "lat", "lon")}, "conditions": conditions,
+    best = [p for p in own if p.get("quality")]
+    photos = (best + sorted([p for p in own if not p.get("quality")] + picked, key=lambda p: p["km"]))[:12]
+    return {**{k: b[k] for k in ("slug", "name", "area", "lat", "lon")}, "conditions": conditions, "safety": swim_safety(conditions),
             "photos": [coastal_out(p, owners.get(p["owner_id"])) for p in ups] + photos}
 
 
-async def beach_cover(b: dict) -> Optional[dict]:
+async def beach_gallery(b: dict) -> list[dict]:
     stored = (await db.beach_photos.find_one({"slug": b["slug"]}, {"_id": 0, "photos": 1}) or {}).get("photos", [])
     here = (b["lat"], b["lon"])
-    near = [x for x in LOCATED if km_between(here, (x["lat"], x["lon"])) <= 5] + stored
-    return min(near, key=lambda x: km_between(here, (x["lat"], x["lon"])), default=None)
+    near = sorted((x for x in LOCATED if km_between(here, (x["lat"], x["lon"])) <= 5), key=lambda x: km_between(here, (x["lat"], x["lon"])))
+    return [p for p in stored if p.get("quality")] + near + [p for p in stored if not p.get("quality")]
+
+
+async def beach_cover(b: dict) -> Optional[dict]:
+    return next(iter(await beach_gallery(b)), None)
 
 
 DAY_CACHE: dict = {}
@@ -1629,6 +1639,19 @@ async def beach_of_the_day(day: str = Query(pattern=r"^\d{4}-\d{2}-\d{2}$")):
                 DAY_CACHE.clear()
             DAY_CACHE[day] = result
             return result
+    return {"beach": None}
+
+
+@api.get("/beach-of-the-day/another")
+async def another_beach(exclude: str = Query(default="", max_length=120)):
+    for _ in range(8):
+        docs = await db.beaches.aggregate([{"$match": {"slug": {"$ne": exclude}, "photo_count": {"$gt": 0}}}, {"$sample": {"size": 1}},
+                                           {"$project": {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1}}]).to_list(1)
+        if not docs:
+            break
+        cover = await beach_cover(docs[0])
+        if cover:
+            return {"beach": {**docs[0], "photo": {k: cover[k] for k in ("url", "title", "artist", "license") if cover.get(k)}}}
     return {"beach": None}
 
 
@@ -1921,13 +1944,32 @@ async def search_beaches(q: str = Query(min_length=2, max_length=80), lat: Optio
             out.append(row)
     out = list({r["slug"]: r for r in reversed(known + await remember_beaches(out[:10 - len(known)]))}.values())[::-1]
     for r in out:
-        cover = await beach_cover(r)
-        r["photo"] = cover["url"] if cover else None
+        r["photos"] = [p["url"] for p in (await beach_gallery(r))[:4]]
+        r["photo"] = r["photos"][0] if r["photos"] else None
     if len(BEACH_SEARCH_CACHE) > 2000:
         BEACH_SEARCH_CACHE.clear()
     if all(r["photo"] for r in out):
         BEACH_SEARCH_CACHE[key] = out
-    return out
+    return await with_swim_safety(out)
+
+
+def swim_safety(c: Optional[dict]) -> Optional[dict]:
+    if not c or c.get("wave_height") is None:
+        return None
+    h, t = c["wave_height"], c.get("water_temp")
+    if h >= 1.25:
+        return {"level": "danger", "text": f"not safe to swim · {h:.1f} m waves"}
+    if t is not None and t < 12:
+        return {"level": "warn", "text": f"take care · cold, {t:.0f}°C"}
+    if h >= 0.5:
+        return {"level": "warn", "text": f"take care · {h:.1f} m waves"}
+    return {"level": "ok", "text": f"calm · {h:.1f} m waves"}
+
+
+async def with_swim_safety(rows: list[dict]) -> list[dict]:
+    async with httpx.AsyncClient(timeout=8) as client:
+        conds = await asyncio.gather(*(cached_conditions(client, r["lat"], r["lon"]) for r in rows), return_exceptions=True)
+    return [{**r, "safety": swim_safety(None if isinstance(c, Exception) else c)} for r, c in zip(rows, conds)]
 
 
 PLACE_CACHE: dict = {}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Loader2, Search, TreePalm, X } from "lucide-react";
+import { SafetyBadge } from "./SafetyBadge";
 import { Link, useNavigate } from "react-router-dom";
 import { thumbOf } from "./RotatingBackground";
 import { api, mediaUrl } from "../lib/api";
@@ -47,15 +48,24 @@ export function BeachSearch({ className = "", go = false }: { className?: string
           : q && <button data-testid="beach-search-clear-btn" onClick={() => setQ("")} aria-label="Clear search"><X size={15} className="text-[#8BA2B9]" /></button>}
       </label>
       {results && (
-        <ul data-testid="beach-search-results" className={`tide-rise max-h-72 ${go ? "absolute bottom-full left-0 right-0 mb-2" : "mt-2"} overflow-y-auto rounded-2xl border border-[#1E3A57] bg-[#0B1724]/95 p-1.5 shadow-2xl backdrop-blur-xl`}>
+        <ul data-testid="beach-search-results" className={`tide-rise max-h-[28rem] ${go ? "absolute bottom-full left-0 right-0 mb-2" : "mt-2"} overflow-y-auto rounded-2xl border border-[#1E3A57] bg-[#0B1724]/95 p-1.5 shadow-2xl backdrop-blur-xl`}>
           {results.length === 0 && <li className="px-3 py-2.5 text-xs text-[#8BA2B9]">no beaches found, try another name</li>}
           {results.map((b, i) => (
             <li key={`${b.lat},${b.lon}`}>
-              <button data-testid={`beach-search-result-${i}`} onClick={() => pick(b)} className="flex w-full items-center gap-3 rounded-xl px-2 py-1.5 text-left hover:bg-[#102235]">
+              <button data-testid={`beach-search-result-${i}`} onClick={() => pick(b)} className="group flex w-full items-center gap-3 rounded-xl p-2 text-left hover:bg-[#102235]">
                 {b.photo
-                  ? <img src={thumbOf(mediaUrl(b.photo))} alt="" loading="lazy" data-testid={`beach-search-thumb-${i}`} className="h-11 w-14 shrink-0 rounded-lg object-cover" />
-                  : <span className="flex h-11 w-14 shrink-0 items-center justify-center rounded-lg bg-[#102235]"><TreePalm size={15} className="text-[#38BDF8]" /></span>}
-                <span><span className="block text-sm text-[#F0F9FF]">{b.name}</span><span className="block text-[11px] text-[#8BA2B9]">{b.area}</span></span>
+                  ? <img src={thumbOf(mediaUrl(b.photo))} alt="" loading="lazy" data-testid={`beach-search-thumb-${i}`} className="h-16 w-24 shrink-0 rounded-lg object-cover transition-transform duration-300 group-hover:scale-[1.03]" />
+                  : <span className="flex h-16 w-24 shrink-0 items-center justify-center rounded-lg bg-[#102235]"><TreePalm size={15} className="text-[#38BDF8]" /></span>}
+                {(b.photos?.length ?? 0) > 1 && (
+                  <span className="-ml-1.5 flex shrink-0 flex-col gap-1" data-testid={`beach-search-more-photos-${i}`}>
+                    {b.photos!.slice(1, 3).map((u) => <img key={u} src={thumbOf(mediaUrl(u))} alt="" loading="lazy" className="h-[30px] w-[30px] rounded-md object-cover opacity-85" />)}
+                  </span>
+                )}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm text-[#F0F9FF]">{b.name}</span>
+                  <span className="block truncate text-[11px] text-[#8BA2B9]">{b.area}</span>
+                  {b.safety && <SafetyBadge s={b.safety} testId={`beach-search-safety-${i}`} />}
+                </span>
               </button>
             </li>
           ))}
