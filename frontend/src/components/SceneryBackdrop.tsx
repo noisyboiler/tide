@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowRight, Heart, Moon } from "lucide-react";
+import { ArrowRight, Heart, Moon, Volume2, VolumeX } from "lucide-react";
+import { startSea, stopSea } from "../lib/seaSounds";
 import { toast } from "sonner";
 import { api, errMsg, Me, mediaUrl } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -18,9 +19,9 @@ const preload = (src: string) => new Promise<void>((ok, fail) => {
 const nextFavourite = (favs: string[], current: string) => favs[(favs.indexOf(current) + 1) % favs.length];
 const pill = "tide-btn flex items-center gap-2 rounded-full border border-[#7DD3FC]/30 bg-[#070F18]/55 px-3.5 py-2 text-xs font-semibold text-[#E0F2FE] backdrop-blur-md transition-colors hover:bg-[#070F18]/80 disabled:opacity-60";
 
-interface Controls { current: string; bg: Bg | null; busy: boolean; setCover: (url: string) => void; onCalm: () => void }
+interface Controls { current: string; bg: Bg | null; busy: boolean; setCover: (url: string) => void; onCalm: () => void; sound: boolean; toggleSound: () => void }
 
-function SceneControls({ current, bg, busy, setCover, onCalm }: Controls) {
+function SceneControls({ current, bg, busy, setCover, onCalm, sound, toggleSound }: Controls) {
   const { user, setUser } = useAuth();
   const favs = user?.fav_scenes || [];
   const isFav = favs.includes(current);
@@ -60,6 +61,8 @@ function SceneControls({ current, bg, busy, setCover, onCalm }: Controls) {
         {bg && <ShareSceneButton scene={bg} pill={pill} />}
         <button data-testid="calm-mode-btn" onClick={onCalm} aria-label="Calm mode: show only the scenery" title="calm mode · move the mouse to come back"
           className={`${pill} h-12 w-12 justify-center px-0`}><Moon size={14} className="text-[#7DD3FC]" /></button>
+        <button data-testid="sea-sounds-btn" data-on={sound} onClick={toggleSound} aria-label={sound ? "Turn sea sounds off" : "Turn sea sounds on"} title={sound ? "sea sounds on in calm mode" : "sea sounds off"}
+          className={`${pill} h-12 w-12 justify-center px-0`}>{sound ? <Volume2 size={14} className="text-[#7DD3FC]" /> : <VolumeX size={14} className="text-[#577390]" />}</button>
       </div>
     </div>
   );
@@ -86,11 +89,40 @@ function useSceneOfTheDay(banner: string, enabled: boolean) {
   return { sotd, dismiss };
 }
 
-export function SceneryBackdrop({ onCalm }: { onCalm: () => void }) {
+const SOUND_KEY = "tide:sea-sounds";
+
+function useCalmExtras(calm: boolean, pool: string[], start: string) {
+  const [slide, setSlide] = useState<string | null>(null);
+  const [sound, setSound] = useState(() => localStorage.getItem(SOUND_KEY) !== "0");
+  useEffect(() => {
+    if (!calm) return setSlide(null);
+    let at = start;
+    const t = setInterval(() => {
+      const options = pool.filter((u) => u !== at);
+      if (!options.length) return;
+      const next = pool.length > 1 && pool.includes(at) ? pool[(pool.indexOf(at) + 1) % pool.length] : options[Math.floor(Math.random() * options.length)];
+      preload(mediaUrl(next)).then(() => { at = next; setSlide(next); }).catch(() => {});
+    }, 30000);
+    return () => clearInterval(t);
+  }, [calm]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (calm && sound) startSea();
+    else stopSea();
+  }, [calm, sound]);
+  useEffect(() => stopSea, []);
+  const toggleSound = () => setSound((v) => {
+    localStorage.setItem(SOUND_KEY, v ? "0" : "1");
+    return !v;
+  });
+  return { slide, sound, toggleSound };
+}
+
+export function SceneryBackdrop({ calm, onCalm }: { calm: boolean; onCalm: () => void }) {
   const { user, setUser } = useAuth();
   const [list, setList] = useState<Bg[]>([]);
   const [fallback, setFallback] = useState<Bg | null>(null);
   const [loadedUrl, setLoadedUrl] = useState("");
+  const [under, setUnder] = useState("");
   const [busy, setBusy] = useState(false);
   const own = user?.banner || "";
   const { sotd, dismiss } = useSceneOfTheDay(own, !!user);
@@ -119,18 +151,22 @@ export function SceneryBackdrop({ onCalm }: { onCalm: () => void }) {
   const ownScene: Bg | null = own
     ? list.find((b) => b.url === own) || { url: own, title: "", artist: user?.banner_credit?.artist || "", license: user?.banner_credit?.license || "", page: user?.banner_credit?.page || "" }
     : fallback;
-  const scene = sotd || ownScene;
+  const base = sotd || ownScene;
+  const favs = user?.fav_scenes || [];
+  const { slide, sound, toggleSound } = useCalmExtras(calm, favs.length ? favs : list.map((b) => b.url), base?.url || "");
+  const scene = slide ? list.find((b) => b.url === slide) || { ...(base as Bg), url: slide, title: "" } : base;
   if (!scene) return <div className="fixed inset-0 bg-[#070F18]" />;
   const src = mediaUrl(scene.url);
   const catalogued = !!sotd || list.some((b) => b.url === scene.url);
   return (
     <div className="fixed inset-0" data-testid="scenery-backdrop">
       <div className="absolute inset-0 bg-[#070F18]" />
-      <img src={src} alt={scene.title || "Your coastal cover"} key={src} onLoad={() => setLoadedUrl(src)} data-testid="scenery-image"
+      {under && under !== src && <img src={under} alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover" />}
+      <img src={src} alt={scene.title || "Your coastal cover"} key={src} onLoad={() => { setLoadedUrl(src); setTimeout(() => setUnder(src), 1100); }} data-testid="scenery-image"
         className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-1000 ${loadedUrl === src ? "opacity-100" : "opacity-0"}`} />
       <div className="calm-hide absolute inset-0 bg-gradient-to-r from-transparent via-[#070F18]/10 to-[#070F18]/60" />
       {user && sotd && <div className="calm-hide"><SceneGreeting scene={sotd} name={user.name} onKeep={() => setCover(sotd.url)} onDismiss={dismiss} /></div>}
-      {user && <SceneControls current={catalogued ? scene.url : ""} bg={catalogued ? scene : null} busy={busy} setCover={setCover} onCalm={onCalm} />}
+      {user && <SceneControls current={catalogued ? scene.url : ""} bg={catalogued ? scene : null} busy={busy} setCover={setCover} onCalm={onCalm} sound={sound} toggleSound={toggleSound} />}
       {scene.artist && (
         <div className="calm-hide absolute bottom-5 left-6 z-10 hidden lg:block">
           <PhotoInfoCard key={scene.url} bg={scene} align="start">

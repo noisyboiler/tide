@@ -72,3 +72,4 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - LeftFeeder: quiet 4 latest Open Sea waves on left of scenery (lg+), 70% opacity, 30s refresh, click opens full panel
 - LeftLinks (waves/shells/ripples/my harbor) above LeftFeeder in fixed left column (lg+); new private pages /shells and /ripples via GET /api/me/collected?kind=shells|ripples
 - Calm mode: moon button in scene controls sets data-calm on app shell; .calm-hide elements fade out; mousemove/keydown/touch/wheel (after 700ms) restores
+- Auto calm after 60s idle; calm slideshow every 30s through favourites (else random catalog), not saved, crossfade; sea sounds via Web Audio synthesized brown-noise swells (lib/seaSounds.ts), toggle in controls (localStorage tide:sea-sounds, default on)

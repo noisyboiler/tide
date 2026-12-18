@@ -148,6 +148,20 @@ export default function Layout({ children }: { children: ReactNode }) {
       events.forEach((e) => window.removeEventListener(e, wake));
     };
   }, [calm]);
+  useEffect(() => {
+    if (calm) return;
+    let t = setTimeout(() => !document.hidden && setCalm(true), 60000);
+    const reset = () => {
+      clearTimeout(t);
+      t = setTimeout(() => !document.hidden && setCalm(true), 60000);
+    };
+    const events = ["mousemove", "keydown", "touchstart", "wheel", "scroll"];
+    events.forEach((e) => window.addEventListener(e, reset, { passive: true }));
+    return () => {
+      clearTimeout(t);
+      events.forEach((e) => window.removeEventListener(e, reset));
+    };
+  }, [calm]);
   const [full, setFullState] = useState(() => localStorage.getItem("tide:panel-full") === "1");
   const setFull = (v: boolean) => {
     localStorage.setItem("tide:panel-full", v ? "1" : "0");
@@ -177,7 +191,7 @@ export default function Layout({ children }: { children: ReactNode }) {
 
   return (
     <div className="relative min-h-screen text-[#F0F9FF]" data-calm={calm} data-testid="app-shell">
-      <SceneryBackdrop onCalm={() => setCalm(true)} />
+      <SceneryBackdrop calm={calm} onCalm={() => setCalm(true)} />
       <div data-testid="left-column" className="calm-hide fixed left-6 top-40 z-10 hidden w-64 space-y-3 lg:block">
         <LeftLinks onOpen={() => setFull(true)} />
         <LeftFeeder onOpen={() => setFull(true)} />
