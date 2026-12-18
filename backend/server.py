@@ -1609,7 +1609,9 @@ async def beach_gallery(b: dict) -> list[dict]:
     stored = (await db.beach_photos.find_one({"slug": b["slug"]}, {"_id": 0, "photos": 1}) or {}).get("photos", [])
     here = (b["lat"], b["lon"])
     near = sorted((x for x in LOCATED if km_between(here, (x["lat"], x["lon"])) <= 5), key=lambda x: km_between(here, (x["lat"], x["lon"])))
-    return [p for p in stored if p.get("quality")] + near + [p for p in stored if not p.get("quality")]
+    ups = await db.coastal_photos.find({"is_deleted": False, "lat": {"$gte": b["lat"] - 0.05, "$lte": b["lat"] + 0.05}}, {"_id": 0}).limit(50).to_list(50)
+    shared = [{"url": file_url(p["storage_path"]), "title": p.get("place", "")} for p in ups if p.get("lon") is not None and km_between(here, (p["lat"], p["lon"])) <= 5]
+    return shared + [p for p in stored if p.get("quality")] + near + [p for p in stored if not p.get("quality")]
 
 
 async def beach_cover(b: dict) -> Optional[dict]:
@@ -1679,7 +1681,7 @@ def sea_cell(lat: float, lon: float) -> tuple:
 
 def slot() -> str:
     now = datetime.now(timezone.utc)
-    return f"{now:%Y-%m-%d}T{now.hour // 3}"
+    return f"{now:%Y-%m-%d}T{now.hour}"
 
 
 async def cached_conditions(client: httpx.AsyncClient, lat: float, lon: float) -> Optional[dict]:
@@ -1958,7 +1960,7 @@ async def search_beaches(q: str = Query(min_length=2, max_length=80), lat: Optio
 
 def swim_safety(c: Optional[dict]) -> Optional[dict]:
     if not c or c.get("wave_height") is None:
-        return None
+        return {"level": "unknown", "text": "swim conditions unavailable · check local signs"}
     h, t = c["wave_height"], c.get("water_temp")
     if h >= 1.25:
         return {"level": "danger", "text": f"not safe to swim · {h:.1f} m waves"}

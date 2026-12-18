@@ -24,10 +24,10 @@ function useBeachSlides(focus: FocusPlace | null) {
     setI(0);
     if (!focus?.slug) return;
     let alive = true;
-    const load = (retry: boolean) => api<{ photos: { url: string; title: string; artist?: string; license?: string; page?: string; km?: number }[] }>(`/beach-pages/${focus.slug}`)
+    const load = (retry: boolean) => api<{ photos: { url: string; title: string; artist?: string; license?: string; page?: string; km?: number; lat?: number; lon?: number }[] }>(`/beach-pages/${focus.slug}`)
       .then((b) => {
         if (!alive) return;
-        const own = b.photos.filter((p) => (p.km ?? 0) <= 5).map((p) => ({ url: mediaUrl(p.url), title: p.title, artist: p.artist || "", license: p.license || "", page: p.page || "" }));
+        const own = b.photos.filter((p) => (p.km ?? 0) <= 5).map((p) => ({ url: mediaUrl(p.url), title: p.title, artist: p.artist || "", license: p.license || "", page: p.page || "", lat: p.lat ?? focus.lat, lon: p.lon ?? focus.lon }));
         if (own.length) setSlides(own);
         else if (retry) setTimeout(() => load(false), 8000);
       }).catch(() => {});
@@ -39,7 +39,7 @@ function useBeachSlides(focus: FocusPlace | null) {
     const t = setTimeout(() => setI((n) => (n + 1) % slides.length), SLIDE_MS);
     return () => clearTimeout(t);
   }, [slides, i]);
-  return slides[i] || null;
+  return { bg: slides[i] || null, next: () => setI((n) => (slides.length ? (n + 1) % slides.length : 0)) };
 }
 
 export default function Landing() {
@@ -47,7 +47,7 @@ export default function Landing() {
   const { user } = useAuth();
   const focus = useFocusPlace();
   const { current, next, goTo, total } = useBackgrounds(!!focus);
-  const beachBg = useBeachSlides(focus);
+  const { bg: beachBg, next: nextSlide } = useBeachSlides(focus);
   useEffect(() => {
     if (!focus) return;
     const prev = document.title;
@@ -92,7 +92,7 @@ export default function Landing() {
           <BeachOfTheDay className="mt-10" picked={focus} />
         </div>
       </div>
-      <NextViewButton onNext={next} bg={current} total={total} />
+      <NextViewButton onNext={beachBg ? nextSlide : next} bg={beachBg || current} total={total} />
       <div className="fixed left-1/2 top-20 z-30 -translate-x-1/2 sm:top-6">
         <BeachSearch />
       </div>

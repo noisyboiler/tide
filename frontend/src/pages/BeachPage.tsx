@@ -26,7 +26,7 @@ import { tidyTitle } from "../components/PhotoInfoCard";
 interface BeachData {
   slug: string; name: string; area: string; lat: number; lon: number;
   conditions: { water_temp?: number | null; wave_height?: number | null; wave_period?: number | null } | null;
-  safety?: { level: "danger" | "warn" | "ok"; text: string } | null;
+  safety?: { level: "danger" | "warn" | "ok" | "unknown"; text: string } | null;
   photos: (Scene & { km?: number })[];
 }
 
