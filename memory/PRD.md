@@ -149,3 +149,6 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - solar_times() fallback when Open-Meteo sunrise fetch fails (was caching None)
 - API budget: cached_conditions/week_forecast keyed by sea_cell (0.05deg) + 3-hour slot -> ~1.5k Open-Meteo calls/day instead of ~12k (free limit 10k/day)
 - Upstream protection: once(key, factory) shares in-flight fetches (tides, sea conditions, week forecast); failures not cached; tides week persisted in db.tide_cache (cid unique) and stale week served (future days only) if Open-Meteo errors/429. Seen 429s in preview after heavy testing/seeding.
+- Charmouth Beach added via COAST_SEEDS 'extra-2026-12a' (entries may give a full area string); not tagged natural=beach in OSM
+- Beach search always visible: landing + scenery search no longer Dismissible; FloatingSearch (App.tsx) fixed bottom-centre on /beach*, /map, /tidal-walks, /sitemap, /privacy, /data-deletion; BeachSearch go prop navigates to /beach/{slug} with results opening upward
+- /api/beaches search now returns matching known db beaches first (name/area regex per word), deduped by slug, and still works if Nominatim fails

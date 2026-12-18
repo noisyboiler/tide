@@ -1378,6 +1378,7 @@ FAMOUS_BEACHES = [("Fistral Beach, Newquay", "fistral"), ("Porthcurno Beach", "p
 
 
 COAST_SEEDS = {
+    "extra-2026-12a": [("Charmouth Beach", "Charmouth, Dorset, United Kingdom", 50.7333, -2.9012)],
     "jersey-2026-12": [
         ("Rozel Bay", "St Martin", 49.2365, -2.0447), ("Bouley Bay", "Trinity", 49.2384, -2.0810), ("Bonne Nuit Bay", "St John", 49.2509, -2.1127),
         ("Grève de Lecq", "St Mary", 49.2477, -2.2028), ("Plémont Bay", "St Ouen", 49.2572, -2.2308), ("Le Pulec", "St Ouen", 49.2427, -2.2498),
@@ -1508,7 +1509,7 @@ async def seed_coasts() -> None:
     for run, rows in COAST_SEEDS.items():
         if await db.seed_runs.find_one({"run": run}):
             continue
-        await remember_beaches([{"name": n, "area": f"{parish}, Jersey", "lat": lat, "lon": lon} for n, parish, lat, lon in rows])
+        await remember_beaches([{"name": n, "area": area if "," in area else f"{area}, Jersey", "lat": lat, "lon": lon} for n, area, lat, lon in rows])
         await db.seed_runs.insert_one({"run": run, "count": len(rows), "created_at": now_iso()})
         logger.info("coast seed %s: %d beaches", run, len(rows))
 
@@ -1904,12 +1905,21 @@ async def search_beaches(q: str = Query(min_length=2, max_length=80), lat: Optio
     key = (q.strip().lower(), bias)
     if key in BEACH_SEARCH_CACHE:
         return BEACH_SEARCH_CACHE[key]
-    out, seen = [], set()
-    for row in await find_beaches(q.strip(), bias=bias):
+    words = [re.escape(w) for w in q.strip().split() if w]
+    known = await db.beaches.find({"$and": [{"$or": [{"name": {"$regex": w, "$options": "i"}}, {"area": {"$regex": w, "$options": "i"}}]} for w in words]},
+                                  {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1}).limit(6).to_list(6)
+    try:
+        found = await find_beaches(q.strip(), bias=bias)
+    except HTTPException:
+        if not known:
+            raise
+        found = []
+    out, seen = [], {(k["name"], k["area"]) for k in known}
+    for row in found:
         if (row["name"], row["area"]) not in seen:
             seen.add((row["name"], row["area"]))
             out.append(row)
-    out = await remember_beaches(out[:10])
+    out = list({r["slug"]: r for r in reversed(known + await remember_beaches(out[:10 - len(known)]))}.values())[::-1]
     if len(BEACH_SEARCH_CACHE) > 2000:
         BEACH_SEARCH_CACHE.clear()
     BEACH_SEARCH_CACHE[key] = out

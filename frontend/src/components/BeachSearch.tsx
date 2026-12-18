@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Loader2, Search, TreePalm, X } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { FocusPlace, setFocusPlace, useFocusPlace } from "../lib/focusPlace";
 import { useMyLocation } from "../lib/location";
 import { track } from "../lib/track";
 
-export function BeachSearch({ className = "" }: { className?: string }) {
+export function BeachSearch({ className = "", go = false }: { className?: string; go?: boolean }) {
+  const navigate = useNavigate();
   const [q, setQ] = useState("");
   const [results, setResults] = useState<FocusPlace[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -30,12 +31,13 @@ export function BeachSearch({ className = "" }: { className?: string }) {
 
   const pick = (b: FocusPlace) => {
     track("beach_select", { beach_name: b.name, beach_area: b.area });
-    setFocusPlace(b);
     setQ("");
+    if (go && b.slug) navigate(`/beach/${b.slug}`);
+    else setFocusPlace(b);
   };
 
   return (
-    <div data-testid="beach-search" className={`w-[min(420px,88vw)] ${className}`}>
+    <div data-testid="beach-search" className={`relative w-[min(420px,88vw)] ${className}`}>
       <label className="flex items-center gap-2.5 rounded-full border border-[#7DD3FC]/30 bg-[#070F18]/65 px-5 py-3 shadow-[0_10px_40px_rgba(2,8,18,0.45)] backdrop-blur-xl transition-colors focus-within:border-[#38BDF8]">
         <Search size={17} className="shrink-0 text-[#7DD3FC]" />
         <input data-testid="beach-search-input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="search for a beach"
@@ -44,7 +46,7 @@ export function BeachSearch({ className = "" }: { className?: string }) {
           : q && <button data-testid="beach-search-clear-btn" onClick={() => setQ("")} aria-label="Clear search"><X size={15} className="text-[#8BA2B9]" /></button>}
       </label>
       {results && (
-        <ul data-testid="beach-search-results" className="tide-rise mt-2 max-h-72 overflow-y-auto rounded-2xl border border-[#1E3A57] bg-[#0B1724]/95 p-1.5 shadow-2xl backdrop-blur-xl">
+        <ul data-testid="beach-search-results" className={`tide-rise max-h-72 ${go ? "absolute bottom-full left-0 right-0 mb-2" : "mt-2"} overflow-y-auto rounded-2xl border border-[#1E3A57] bg-[#0B1724]/95 p-1.5 shadow-2xl backdrop-blur-xl`}>
           {results.length === 0 && <li className="px-3 py-2.5 text-xs text-[#8BA2B9]">no beaches found, try another name</li>}
           {results.map((b, i) => (
             <li key={`${b.lat},${b.lon}`}>
@@ -56,7 +58,7 @@ export function BeachSearch({ className = "" }: { className?: string }) {
           ))}
         </ul>
       )}
-      {focus && !results && (
+      {!go && focus && !results && (
         <p data-testid="beach-focus-chip" className="mx-auto mt-2 flex w-fit items-center gap-2 rounded-full bg-[#070F18]/60 px-3 py-1 font-mono text-[10px] text-[#C9DCEC] backdrop-blur-md">
           showing tides for {focus.slug
             ? <Link to={`/beach/${focus.slug}`} data-testid="beach-focus-page-link" title="open the beach page" className="text-[#7DD3FC] underline-offset-2 hover:underline">{focus.name}</Link>

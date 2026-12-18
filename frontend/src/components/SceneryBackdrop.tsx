@@ -188,7 +188,7 @@ export function SceneryBackdrop({ calm, onCalm }: { calm: boolean; onCalm: () =>
       {user && <CalmClock calm={calm} scene={scene} />}
       {user && (
         <div className="calm-hide absolute left-[45vw] top-[14%] z-10 hidden -translate-x-1/2 sm:block">
-          <Dismissible id="beach-search" label="beach search"><BeachSearch /></Dismissible>
+          <BeachSearch />
         </div>
       )}
       {user && sotd && <div className="calm-hide"><SceneGreeting scene={sotd} name={user.name} onKeep={() => setCover(sotd.url)} onDismiss={dismiss} /></div>}

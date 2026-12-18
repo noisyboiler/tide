@@ -56,7 +56,7 @@ export default function Landing() {
       </div>
       <NextViewButton onNext={next} bg={current} total={total} />
       <div className="fixed left-1/2 top-20 z-30 -translate-x-1/2 sm:top-6">
-        <Dismissible id="landing-beach-search" label="beach search"><BeachSearch /></Dismissible>
+        <BeachSearch />
       </div>
       <nav className="fixed bottom-1.5 left-6 z-20 flex gap-4 font-mono text-[10px] text-[#8BA2B9] opacity-30 transition-opacity duration-300 hover:opacity-100 focus-within:opacity-100 sm:bottom-8 sm:left-10" data-testid="landing-footer-links">
         <Link to="/map" data-testid="landing-map-link" className="hover:text-[#F0F9FF]">coast map</Link>

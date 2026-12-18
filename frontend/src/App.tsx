@@ -17,6 +17,7 @@ import BeachPage from "./pages/BeachPage";
 import BeachesIndex from "./pages/BeachesIndex";
 import CountryBeaches from "./pages/CountryBeaches";
 import SiteMap from "./pages/SiteMap";
+import { BeachSearch } from "./components/BeachSearch";
 import TidalWalksPage from "./pages/TidalWalksPage";
 import { DataDeletionPage, PrivacyPage } from "./pages/Legal";
 
@@ -51,6 +52,19 @@ function Gate() {
   );
 }
 
+const SEARCH_PAGES = ["/beach", "/map", "/tidal-walks", "/sitemap", "/privacy", "/data-deletion"];
+
+function FloatingSearch() {
+  const { pathname } = useLocation();
+  if (!SEARCH_PAGES.some((p) => pathname.startsWith(p))) return null;
+  return (
+    <>
+      <div aria-hidden className="h-24 bg-[#070F18]" />
+      <div data-testid="floating-search" className="fixed bottom-5 left-1/2 z-40 -translate-x-1/2"><BeachSearch go /></div>
+    </>
+  );
+}
+
 export default function App() {
   return (
     <BrowserRouter>
@@ -59,6 +73,7 @@ export default function App() {
           for juliette
         </span>
         <Gate />
+        <FloatingSearch />
         <Toaster
           theme="dark"
           position="bottom-center"
