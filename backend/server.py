@@ -1592,7 +1592,7 @@ async def beach_page(slug: str):
     ups = [p for p in ups if p.get("lon") is not None and km_between(here, (p["lat"], p["lon"])) <= 40][:8]
     owners = {u["user_id"]: u async for u in db.users.find({"user_id": {"$in": [p["owner_id"] for p in ups]}}, {"_id": 0, "user_id": 1, "name": 1, "handle": 1})}
     async with httpx.AsyncClient(timeout=8) as client:
-        conditions = await sea_conditions(client, round(b["lat"], 3), round(b["lon"], 3))
+        conditions = await cached_conditions(client, b["lat"], b["lon"])
     stored = (await db.beach_photos.find_one({"slug": slug}, {"_id": 0, "photos": 1}) or {}).get("photos", [])
     seen = {p["url"] for p in picked}
     own = [{**{k: p[k] for k in SCENE_KEYS if p.get(k) is not None}, "km": round(km_between(here, (p["lat"], p["lon"])), 1)} for p in stored if p["url"] not in seen]
@@ -1927,7 +1927,7 @@ async def search_beaches(q: str = Query(min_length=2, max_length=80), lat: Optio
     bias = (round(lat, 1), round(lon, 1)) if lat is not None and lon is not None else None
     key = (q.strip().lower(), bias)
     if key in BEACH_SEARCH_CACHE:
-        return BEACH_SEARCH_CACHE[key]
+        return await with_swim_safety(BEACH_SEARCH_CACHE[key])
     words = [re.escape(w) for w in q.strip().split() if w]
     known = await db.beaches.find({"$and": [{"$or": [{"name": {"$regex": w, "$options": "i"}}, {"area": {"$regex": w, "$options": "i"}}]} for w in words]},
                                   {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1}).limit(6).to_list(6)

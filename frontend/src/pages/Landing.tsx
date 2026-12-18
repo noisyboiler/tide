@@ -89,7 +89,7 @@ export default function Landing() {
               <CalmestNearMe />
             </div>
           </div>
-          <BeachOfTheDay className="mt-10" />
+          <BeachOfTheDay className="mt-10" picked={focus} />
         </div>
       </div>
       <NextViewButton onNext={next} bg={current} total={total} />
