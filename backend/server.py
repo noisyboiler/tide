@@ -2302,6 +2302,30 @@ async def collection_rows(key: str) -> list[dict]:
     return picked
 
 
+READ_SEM = asyncio.Semaphore(6)
+
+
+async def own_reading(client: httpx.AsyncClient, b: dict) -> Optional[dict]:
+    async with READ_SEM:
+        try:
+            c = await cached_conditions(client, b["lat"], b["lon"])
+        except Exception:
+            return None
+    return c if isinstance(c, dict) and c.get("wave_height") is not None else None
+
+
+class ReadingsIn(BaseModel):
+    slugs: list[str] = Field(max_length=80)
+
+
+@api.post("/beach-readings")
+async def beach_readings(body: ReadingsIn):
+    rows = await db.beaches.find({"slug": {"$in": body.slugs}}, {"_id": 0, "slug": 1, "lat": 1, "lon": 1}).to_list(80)
+    async with httpx.AsyncClient(timeout=8) as client:
+        reads = await asyncio.gather(*(own_reading(client, b) for b in rows))
+    return {"items": {b["slug"]: {"temp": c.get("water_temp"), "wave": c["wave_height"], "period": c.get("wave_period")} for b, c in zip(rows, reads) if c}}
+
+
 @api.get("/collections")
 async def collections_index():
     return {"items": [{"key": k, **v} for k, v in COLLECTIONS.items()]}
@@ -2315,6 +2339,11 @@ async def collection(key: str):
     if hit and hit[0] > time.time() - 3600:
         return hit[1]
     rows = await collection_rows(key)
+    if key != "coves":
+        async with httpx.AsyncClient(timeout=8) as client:
+            reads = await asyncio.gather(*(own_reading(client, b) for b in rows[:90]))
+        fits = (lambda c: 1.0 <= c["wave_height"] <= 2.5) if key == "surf" else (lambda c: c["wave_height"] < 0.5 and (c.get("water_temp") or 0) >= 17)
+        rows = [{**b, "wave": c["wave_height"], "temp": c.get("water_temp"), "period": c.get("wave_period")} for b, c in zip(rows, reads) if c and fits(c)]
     covers = await asyncio.gather(*(beach_cover(b) for b in rows[:60]), return_exceptions=True)
     items = [{**{k: v for k, v in b.items() if k != "views"}, "photo": (c or {}).get("url") if isinstance(c, dict) else None} for b, c in zip(rows, covers)]
     items = [x for x in items if x["photo"]] + [x for x in items if not x["photo"]]
@@ -2332,6 +2361,66 @@ def first_str(*vals):
     return next((v for v in vals if isinstance(v, str) and v), None)
 
 
+def cam_row(w: dict, here: Optional[tuple] = None) -> Optional[dict]:
+    loc, cur, player, urls = w.get("location") or {}, (w.get("images") or {}).get("current") or {}, w.get("player") or {}, w.get("urls") or {}
+    preview = first_str(cur.get("preview"), cur.get("thumbnail"))
+    link = first_str(player.get("live"), player.get("day"), urls.get("detail"))
+    if not preview or not link or w.get("status") not in (None, "active"):
+        return None
+    lat, lon = loc.get("latitude"), loc.get("longitude")
+    return {"id": w.get("webcamId"), "title": w.get("title") or "webcam", "preview": preview, "link": link, "detail": first_str(urls.get("detail")),
+            "live": bool(player.get("live")), "lat": lat, "lon": lon, "place": ", ".join(x for x in (loc.get("city"), loc.get("country")) if x),
+            "km": round(km_between(here, (lat or here[0], lon or here[1])), 1) if here else None,
+            "beach": any((c.get("id") if isinstance(c, dict) else c) in ("beach", "coast") for c in w.get("categories") or []), "updated": w.get("lastUpdatedOn")}
+
+
+async def windy(params: dict) -> list[dict]:
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            r = await client.get(WINDY_URL, headers={"x-windy-api-key": os.environ["WINDY_API_KEY"]}, params={"lang": "en", **params})
+        r.raise_for_status()
+        return r.json().get("webcams") or []
+    except httpx.HTTPStatusError as exc:
+        logger.info("windy webcams: HTTP %s", exc.response.status_code)
+        raise HTTPException(502, "Webcams are out of reach right now")
+    except (httpx.HTTPError, ValueError):
+        raise HTTPException(502, "Webcams are out of reach right now")
+
+
+@api.get("/webcams-map")
+async def webcams_map(s: float = Query(ge=-90, le=90), n: float = Query(ge=-90, le=90), w: float = Query(ge=-180, le=180), e: float = Query(ge=-180, le=180),
+                      z: int = Query(default=6, ge=1, le=18)):
+    key = ("map", round(s, 1), round(n, 1), round(w, 1), round(e, 1), z)
+    hit = WEBCAM_CACHE.get(key)
+    if hit and hit[0] > time.time() - 480:
+        return hit[1]
+    rows = await windy({"bbox": f"{n:.4f},{e:.4f},{s:.4f},{w:.4f}", "zoom": min(z, 18), "limit": 50, "categories": "beach,coast",
+                        "include": "images,location,player,urls,categories"})
+    result = {"items": [c for c in (cam_row(x) for x in rows) if c and c["lat"] is not None]}
+    WEBCAM_CACHE[key] = (time.time(), result)
+    return result
+
+
+@api.get("/cam-of-the-day")
+async def cam_of_the_day():
+    now = datetime.now(timezone.utc)
+    key = ("day", now.strftime("%Y-%m-%d"), now.hour)
+    hit = WEBCAM_CACHE.get(key)
+    if hit and hit[0] > time.time() - 480:
+        return hit[1]
+    rows = []
+    for off in (0, 50):
+        rows += await windy({"categories": "beach", "sortKey": "popularity", "sortDirection": "desc", "limit": 50, "offset": off,
+                             "include": "images,location,player,urls,categories"})
+    cams = [c for c in (cam_row(x) for x in rows) if c and c["lon"] is not None]
+    hour = now.hour + now.minute / 60
+    sunny = [c for c in cams if 9 <= (hour + c["lon"] / 15) % 24 <= 16 and abs(c["lat"] or 0) < 62] or cams
+    pick = sunny[int(hashlib.sha1(key[1].encode()).hexdigest(), 16) % len(sunny)] if sunny else None
+    result = {"cam": pick}
+    WEBCAM_CACHE[key] = (time.time(), result)
+    return result
+
+
 @api.get("/beach-pages/{slug}/webcams")
 async def beach_webcams(slug: str, refresh: bool = False):
     hit = WEBCAM_CACHE.get(slug)
@@ -2340,28 +2429,8 @@ async def beach_webcams(slug: str, refresh: bool = False):
     b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "lat": 1, "lon": 1})
     if not b:
         raise HTTPException(404, "Beach not found")
-    try:
-        async with httpx.AsyncClient(timeout=10) as client:
-            r = await client.get(WINDY_URL, headers={"x-windy-api-key": os.environ["WINDY_API_KEY"]},
-                                 params={"nearby": f"{b['lat']:.4f},{b['lon']:.4f},15", "limit": 12, "include": "images,location,player,urls,categories", "lang": "en"})
-        r.raise_for_status()
-        raw = r.json()
-    except httpx.HTTPStatusError as exc:
-        logger.info("windy webcams %s: HTTP %s", slug, exc.response.status_code)
-        raise HTTPException(502, "Webcams are out of reach right now")
-    except (httpx.HTTPError, ValueError):
-        raise HTTPException(502, "Webcams are out of reach right now")
-    cams = []
-    for w in raw.get("webcams") or []:
-        loc, cur, player, urls = w.get("location") or {}, (w.get("images") or {}).get("current") or {}, w.get("player") or {}, w.get("urls") or {}
-        preview = first_str(cur.get("preview"), cur.get("thumbnail"))
-        link = first_str(player.get("live"), player.get("day"), urls.get("detail"))
-        if not preview or not link or w.get("status") not in (None, "active"):
-            continue
-        km = km_between((b["lat"], b["lon"]), (loc.get("latitude") or b["lat"], loc.get("longitude") or b["lon"]))
-        beachy = any((c.get("id") if isinstance(c, dict) else c) in ("beach", "coast") for c in w.get("categories") or [])
-        cams.append({"id": w.get("webcamId"), "title": w.get("title") or "webcam", "preview": preview, "link": link, "detail": first_str(urls.get("detail")),
-                     "live": bool(player.get("live")), "km": round(km, 1), "beach": beachy, "updated": w.get("lastUpdatedOn")})
+    rows = await windy({"nearby": f"{b['lat']:.4f},{b['lon']:.4f},15", "limit": 12, "include": "images,location,player,urls,categories"})
+    cams = [c for c in (cam_row(x, (b["lat"], b["lon"])) for x in rows) if c]
     cams.sort(key=lambda c: (not c["beach"], c["km"]))
     result = {"items": cams[:6]}
     if len(WEBCAM_CACHE) > 3000:

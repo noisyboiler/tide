@@ -252,3 +252,5 @@ body {
 .tide-map .leaflet-bar { border: 1px solid #1E3A57; }
 .tide-map .leaflet-bar a { background: #0B1724; color: #C9DCEC; border-bottom-color: #1E3A57; }
 .tide-map .leaflet-bar a:hover { background: #102235; color: #F0F9FF; }
+.tide-cam { display: flex; height: 26px; width: 26px; align-items: center; justify-content: center; border-radius: 8px; background: #FBBF24; color: #070F18; border: 1.5px solid #FFF7E0; box-shadow: 0 0 12px rgba(251,191,36,0.55); transition: transform 150ms; }
+.tide-cam:hover { transform: scale(1.18); }

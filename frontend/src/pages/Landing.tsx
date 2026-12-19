@@ -12,6 +12,7 @@ import { CalmestNearMe } from "../components/CalmestNearMe";
 import { FocusPlace, useFocusPlace } from "../lib/focusPlace";
 import { setSeaWave } from "../lib/eigengrau";
 import { EigengrauToggle } from "../components/EigengrauPlayer";
+import { CamOfTheDay } from "../components/CamOfTheDay";
 import { api, mediaUrl } from "../lib/api";
 import { nearestPhoto } from "../lib/geo";
 import { Bg, loadBackgrounds, NextViewButton, RotatingBackground, useBackgrounds } from "../components/RotatingBackground";
@@ -92,6 +93,7 @@ export default function Landing() {
             </div>
           </div>
           <BeachOfTheDay className="mt-10" picked={focus} />
+          {!focus && <CamOfTheDay className="mt-3" />}
         </div>
       </div>
       <NextViewButton onNext={beachBg ? nextSlide : next} bg={beachBg || current} total={total} />

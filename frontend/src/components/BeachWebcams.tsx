@@ -3,7 +3,7 @@ import { ExternalLink, Video, X } from "lucide-react";
 import { api } from "../lib/api";
 import { track } from "../lib/track";
 
-interface Cam { id: number; title: string; preview: string; link: string; detail?: string | null; live: boolean; km: number; beach: boolean; updated?: string | null }
+export interface Cam { id: number; title: string; preview: string; link: string; detail?: string | null; live: boolean; km: number | null; beach: boolean; updated?: string | null; lat?: number; lon?: number; place?: string }
 
 const ago = (iso?: string | null) => {
   if (!iso) return "";
@@ -23,12 +23,6 @@ export function BeachWebcams({ slug, name }: { slug: string; name: string }) {
       .then((r) => current.current === want && setCams(r.items)).catch(() => current.current === want && setCams(null));
   };
   useEffect(() => { setCams(undefined); setRetried(false); load(); }, [slug]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (!open) return;
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(null);
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
-  }, [open]);
   if (cams === null) return <p data-testid="beach-webcams-error" className="mt-10 font-mono text-[11px] text-[#8BA2B9]">webcams are out of reach right now · try again later</p>;
   if (!cams?.length) return null;
   const expired = () => { if (!retried) { setRetried(true); load(true); } };
@@ -47,7 +41,7 @@ export function BeachWebcams({ slug, name }: { slug: string; name: string }) {
             </div>
             <div className="p-3">
               <p className="truncate text-sm font-semibold group-hover:text-[#7DD3FC]">{c.title}</p>
-              <p className="font-mono text-[10px] text-[#8BA2B9]">{c.km < 0.3 ? "at the beach" : c.km < 10 ? `${c.km.toFixed(1)} km away` : `${Math.round(c.km)} km away`}{c.updated ? ` · updated ${ago(c.updated)}` : ""}</p>
+              <p className="font-mono text-[10px] text-[#8BA2B9]">{c.km == null ? c.place : c.km < 0.3 ? "at the beach" : c.km < 10 ? `${c.km.toFixed(1)} km away` : `${Math.round(c.km)} km away`}{c.updated ? ` · updated ${ago(c.updated)}` : ""}</p>
             </div>
           </button>
         ))}
@@ -56,22 +50,31 @@ export function BeachWebcams({ slug, name }: { slug: string; name: string }) {
         webcams provided by <a href="https://www.windy.com/" target="_blank" rel="noreferrer" className="underline hover:text-[#C9DCEC]">windy.com</a> ·{" "}
         <a href="https://www.windy.com/webcams/add" target="_blank" rel="noreferrer" className="underline hover:text-[#C9DCEC]">add a webcam</a>
       </p>
-      {open && (
-        <div data-testid="webcam-viewer" role="dialog" aria-label={open.title} className="fixed inset-0 z-[1200] flex items-center justify-center bg-[#050B13]/90 p-4 backdrop-blur-md" onClick={() => setOpen(null)}>
+      {open && <WebcamViewer cam={open} onClose={() => setOpen(null)} />}
+    </section>
+  );
+}
+
+export function WebcamViewer({ cam, onClose }: { cam: Cam; onClose: () => void }) {
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [onClose]);
+  return (
+        <div data-testid="webcam-viewer" role="dialog" aria-label={cam.title} className="fixed inset-0 z-[1200] flex items-center justify-center bg-[#050B13]/90 p-4 backdrop-blur-md" onClick={() => onClose()}>
           <div className="w-full max-w-4xl" onClick={(e) => e.stopPropagation()}>
             <div className="mb-2 flex items-center justify-between gap-3">
-              <p className="truncate font-display font-semibold">{open.title}</p>
+              <p className="truncate font-display font-semibold">{cam.title}</p>
               <div className="flex items-center gap-2">
-                {open.detail && <a href={open.detail} target="_blank" rel="noreferrer" data-testid="webcam-on-windy" className="flex items-center gap-1 font-mono text-[11px] text-[#C9DCEC] hover:text-white">on windy <ExternalLink size={12} /></a>}
-                <button data-testid="webcam-close" onClick={() => setOpen(null)} aria-label="Close webcam" className="rounded-full border border-[#1E3A57] p-1.5 hover:border-[#38BDF8]"><X size={16} /></button>
+                {cam.detail && <a href={cam.detail} target="_blank" rel="noreferrer" data-testid="webcam-on-windy" className="flex items-center gap-1 font-mono text-[11px] text-[#C9DCEC] hover:text-white">on windy <ExternalLink size={12} /></a>}
+                <button data-testid="webcam-close" onClick={() => onClose()} aria-label="Close webcam" className="rounded-full border border-[#1E3A57] p-1.5 hover:border-[#38BDF8]"><X size={16} /></button>
               </div>
             </div>
             <div className="aspect-video overflow-hidden rounded-2xl border border-[#1E3A57] bg-black">
-              <iframe src={open.link} title={open.title} allow="autoplay; fullscreen" allowFullScreen className="h-full w-full border-0" />
+              <iframe src={cam.link} title={cam.title} allow="autoplay; fullscreen" allowFullScreen className="h-full w-full border-0" />
             </div>
           </div>
         </div>
-      )}
-    </section>
   );
 }

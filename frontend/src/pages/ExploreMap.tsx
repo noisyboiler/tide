@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Crosshair, Loader2, MapPin, Shuffle, TreePalm, Waves, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Crosshair, Loader2, MapPin, Shuffle, TreePalm, Video, Waves, X } from "lucide-react";
 import L from "leaflet";
 import { CircleMarker, MapContainer, Marker, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import { MapHit, MapSearch } from "../components/MapSearch";
+import { Cam, WebcamViewer } from "../components/BeachWebcams";
 import "leaflet/dist/leaflet.css";
 import { api } from "../lib/api";
 import { gridKey, kmBetween } from "../lib/geo";
@@ -105,6 +106,11 @@ function PhotoPanel({ p, onClose, onFull }: { p: Placed; onClose: () => void; on
   );
 }
 
+const camIcon = (i: number) => L.divIcon({
+  className: "", iconSize: [26, 26], iconAnchor: [13, 13],
+  html: `<span data-testid="map-cam-${i}" class="tide-cam"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 13 5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4L16 11"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg></span>`,
+});
+
 const pinIcon = (b: BeachPin, c: string) => L.divIcon({
   className: "",
   iconSize: [22, 22],
@@ -153,6 +159,23 @@ export default function ExploreMap() {
   const [zoom, setZoom] = useState(4);
   const [waves, setWaves] = useState<[number, number, number][] | null>(null);
   const [hit, setHit] = useState<MapHit | null>(null);
+  const [camsOn, setCamsOn] = useState(false);
+  const [cams, setCams] = useState<Cam[]>([]);
+  const [cam, setCam] = useState<Cam | null>(null);
+  const [own, setOwn] = useState<Record<string, { temp?: number | null; wave: number }>>({});
+  const camReq = useRef(0);
+  const loadCams = (m: L.Map) => {
+    const b = m.getBounds(), id = ++camReq.current, clamp = (v: number, a: number) => Math.max(-a, Math.min(a, v));
+    api<{ items: Cam[] }>(`/webcams-map?s=${clamp(b.getSouth(), 90).toFixed(3)}&n=${clamp(b.getNorth(), 90).toFixed(3)}&w=${clamp(b.getWest(), 180).toFixed(3)}&e=${clamp(b.getEast(), 180).toFixed(3)}&z=${m.getZoom()}`)
+      .then((r) => id === camReq.current && setCams(r.items)).catch(() => {});
+  };
+  useEffect(() => { if (camsOn && map) loadCams(map); else setCams([]); }, [camsOn, map]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const want = beaches.filter((b) => b.n === 1 && !own[b.slug]).map((b) => b.slug);
+    if (beaches.length > 80 || !want.length) return;
+    api<{ items: Record<string, { temp?: number | null; wave: number }> }>("/beach-readings", { method: "POST", json: { slugs: want.slice(0, 80) } })
+      .then((r) => setOwn((o) => ({ ...o, ...r.items }))).catch(() => {});
+  }, [beaches]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!wavesOn) return;
     const load = () => api<{ waves: Record<string, [number, number, number]> }>("/wave-grid").then((r) => setWaves(Object.values(r.waves))).catch(() => setWaves((w) => w ?? []));
@@ -180,6 +203,7 @@ export default function ExploreMap() {
   const onView = (m: L.Map) => {
     const b = m.getBounds(), id = ++req.current, c = m.getCenter();
     setZoom(m.getZoom());
+    if (camsOn) loadCams(m);
     setParams({ lat: c.lat.toFixed(4), lon: c.lng.toFixed(4), z: String(m.getZoom()) }, { replace: true });
     const q = `grid=${pinGrid(m.getZoom())}&s=${Math.max(-90, b.getSouth()).toFixed(3)}&n=${Math.min(90, b.getNorth()).toFixed(3)}&w=${Math.max(-540, b.getWest()).toFixed(3)}&e=${Math.min(540, b.getEast()).toFixed(3)}`;
     api<{ items: BeachPin[]; total: number }>(`/beach-pins?${q}`).then((r) => { if (id === req.current) { setBeaches(r.items); setInView(r.total); } }).catch(() => {});
@@ -223,6 +247,10 @@ export default function ExploreMap() {
             className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${wavesOn ? "border-[#38BDF8] bg-[#38BDF8] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#38BDF8]"}`}>
             <Waves size={15} /> waves
           </button>
+          <button data-testid="map-cams-toggle" onClick={() => setCamsOn((v) => !v)} aria-pressed={camsOn} aria-label="Show beach webcams"
+            className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${camsOn ? "border-[#FBBF24] bg-[#FBBF24] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#FBBF24]"}`}>
+            <Video size={15} /> cams
+          </button>
           <button data-testid="map-locate-btn" onClick={locate} aria-label="Go to my location" className={btn}>{locating ? <Loader2 size={16} className="animate-spin" /> : <Crosshair size={16} />}</button>
           <button data-testid="map-random-btn" onClick={random} disabled={show === "beaches"} aria-label="Fly to a random photo" className={btn}><Shuffle size={16} /></button>
         </div>
@@ -237,13 +265,18 @@ export default function ExploreMap() {
         {hit?.kind === "place" && <CircleMarker center={[hit.lat, hit.lon]} radius={8} pathOptions={{ color: "#FFFFFF", weight: 2, fillColor: "#FF6B6B", fillOpacity: 0.9 }}
           eventHandlers={{ click: () => api<{ beach: NearBeach | null }>(`/nearest-beach?lat=${hit.lat.toFixed(2)}&lon=${hit.lon.toFixed(2)}`).then((r) => r.beach?.slug && navigate(`/beach/${r.beach.slug}`)).catch(() => {}) }}><Tooltip permanent direction="top" offset={[0, -8]} className="tide-tip">{hit.name}</Tooltip></CircleMarker>}
         <MapHandle set={setMap} />
+        {camsOn && cams.map((c, i) => c.lat != null && c.lon != null && (
+          <Marker key={`cam${c.id}`} position={[c.lat, c.lon]} icon={camIcon(i)} zIndexOffset={500} eventHandlers={{ click: () => setCam(c) }}>
+            <Tooltip direction="top" offset={[0, -12]} className="tide-tip"><span className="font-mono text-[11px]"><b className="text-[#FCD34D]">{c.live ? "live cam" : "cam"}</b> · {c.title}</span></Tooltip>
+          </Marker>
+        ))}
         {show !== "beaches" && placed.map((p) => (
           <CircleMarker key={`p${p.i}`} center={[p.lat, p.lon]} radius={active?.i === p.i ? 7 : 4}
             pathOptions={{ color: active?.i === p.i ? "#FFFFFF" : "#070F18", weight: 1, fillColor: active?.i === p.i ? "#FF6B6B" : "#38BDF8", fillOpacity: 1 }}
             eventHandlers={{ click: () => openPhoto(p) }} />
         ))}
         {show !== "photos" && beaches.map((b) => {
-          const t = temps.temps[gridKey(b.lat, b.lon, temps.grid)];
+          const t = own[b.slug]?.temp ?? temps.temps[gridKey(b.lat, b.lon, temps.grid)];
           const sc = scores.scores[gridKey(b.lat, b.lon, scores.grid)]?.score;
           const c = colourBy === "temp" ? tempColour(t) : sc === undefined ? "#577390" : scoreColour(sc);
           return (
@@ -259,6 +292,8 @@ export default function ExploreMap() {
       </div>
       {show !== "photos" && <TempLegend colourBy={colourBy} setColourBy={setColourBy} />}
       {wavesOn && <WaveLegend />}
+      {cam && <WebcamViewer cam={cam} onClose={() => setCam(null)} />}
+      {camsOn && <p data-testid="map-cams-credit" className="absolute bottom-1 left-1/2 z-[1000] -translate-x-1/2 font-mono text-[9px] text-[#577390]">webcams by <a href="https://www.windy.com/" target="_blank" rel="noreferrer" className="underline">windy.com</a></p>}
       {wavesOn && waves?.length === 0 && <p data-testid="map-wave-empty" className="absolute left-1/2 top-24 z-[1000] -translate-x-1/2 rounded-full bg-[#0B1724]/90 px-4 py-2 font-mono text-[11px] text-[#8BA2B9]">wave readings are out of reach right now</p>}
       <div className="absolute bottom-5 left-1/2 z-[1000] -translate-x-1/2"><MapSearch onPick={fly} /></div>
       {active && <PhotoPanel p={active} onClose={() => setActive(null)} onFull={(c) => {
