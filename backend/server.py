@@ -2354,7 +2354,16 @@ async def calmest_near(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=
             r = (await remember_beaches([r]))[0]
         best = {k: r[k] for k in ("slug", "name", "area", "km", "lat", "lon")} | {"wave_height": c["wave_height"], "water_temp": c.get("water_temp"),
                                                                        "rating": swim_rating(c["wave_height"]), "safety": swim_safety(c)}
-    result = {"beach": best, "checked": len(rated), "radius_km": DRIVE_KM}
+    calm = sorted([(r, c) for r, c in rated if swim_safety(c, r["lat"])["level"] in ("ok", "warn") and c["wave_height"] < 0.5], key=lambda x: x[0]["km"])
+    rest = sorted([x for x in rated if x not in calm], key=lambda x: (x[1]["wave_height"], x[0]["km"]))
+    trio = []
+    for r, c in (calm + rest)[:3]:
+        is_calm = (r, c) in calm
+        if not r.get("slug"):
+            r = (await remember_beaches([r]))[0]
+        trio.append({k: r[k] for k in ("slug", "name", "area", "km", "lat", "lon")} | {"wave_height": c["wave_height"], "water_temp": c.get("water_temp"),
+                    "rating": swim_rating(c["wave_height"]), "safety": swim_safety(c, r["lat"]), "calm": is_calm})
+    result = {"beach": best, "beaches": trio, "checked": len(rated), "radius_km": DRIVE_KM}
     if len(NEAR_ME_CACHE) > 2000:
         NEAR_ME_CACHE.clear()
     NEAR_ME_CACHE[key] = result

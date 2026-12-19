@@ -244,3 +244,4 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Dec 19: tidesFor retries once after 2.5-4.5 s (Open-Meteo 429 bursts showed 'tide times are out of reach').
 - Dec 19: Home 'nearest safe swim' button renamed 'explore your nearest safe swims'.
 - Dec 19: Safe swim button renamed 'nearby safe swims'.
+- Dec 19: Nearby safe swims popover lists 3 beaches (/api/calmest-near 'beaches': nearest calm <0.5 m and ok/warn safety first, else calmest), each with waves, sea temp, safety tone, distance, walk time (<=5 km) or drive + walk estimate, directions button.
