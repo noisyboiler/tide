@@ -1,4 +1,5 @@
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Globe2 } from "lucide-react";
 import { Toaster } from "sonner";
 import { AuthProvider, useAuth } from "./lib/auth";
 import { TideLoader } from "./components/TideLoader";
@@ -58,10 +59,21 @@ function FloatingSearch() {
   const { pathname } = useLocation();
   if (!SEARCH_PAGES.some((p) => pathname.startsWith(p))) return null;
   return (
-    <>
-      <div aria-hidden className="h-24 bg-[#070F18]" />
-      <div data-testid="floating-search" className="fixed bottom-5 left-1/2 z-40 -translate-x-1/2"><BeachSearch go /></div>
-    </>
+    <div data-testid="floating-search"
+      className="sticky top-0 z-40 flex justify-center bg-[#070F18]/80 px-3 pb-2 pt-6 backdrop-blur-md md:fixed md:left-1/2 md:top-3 md:-translate-x-1/2 md:bg-transparent md:p-0 md:backdrop-blur-none">
+      <BeachSearch go className="w-full max-w-md md:w-[min(30rem,40vw)]" />
+    </div>
+  );
+}
+
+function CoastMapButton() {
+  const { pathname } = useLocation();
+  if (pathname === "/map") return null;
+  return (
+    <Link to="/map" data-testid="coast-map-fab" aria-label="Open the coast map"
+      className="fixed bottom-6 right-4 z-40 flex items-center gap-2 rounded-full border border-[#7DD3FC]/40 bg-[#0B1724]/90 px-4 py-2.5 font-mono text-[11px] lowercase text-[#E0F2FE] shadow-[0_8px_30px_rgba(0,0,0,0.45)] backdrop-blur-md transition-colors hover:border-[#38BDF8] hover:bg-[#102235] sm:bottom-6 sm:right-6">
+      <Globe2 size={15} className="text-[#38BDF8]" /> coast map
+    </Link>
   );
 }
 
@@ -72,8 +84,9 @@ export default function App() {
         <span data-testid="for-juliette" className="pointer-events-none fixed right-3 top-1 z-[2147483647] select-none font-mono text-[10px] lowercase tracking-wider text-[#E0F2FE]/90 [text-shadow:0_0_6px_rgba(7,15,24,0.95),0_1px_2px_rgba(7,15,24,0.9)]">
           for juliette
         </span>
-        <Gate />
         <FloatingSearch />
+        <Gate />
+        <CoastMapButton />
         <Toaster
           theme="dark"
           position="bottom-center"

@@ -12,7 +12,7 @@ export const SafetyBadge = ({ s, testId, big }: { s: Safety; testId: string; big
   const icon = danger ? (big ? 20 : 14) : big ? 13 : 10;
   return (
     <span data-testid={testId} data-level={s.level}
-      className={`mt-1 inline-flex items-center whitespace-nowrap rounded-full border font-mono ${SIZE(danger, big)} ${STYLE[s.level]}`}>
+      className={`mt-1 inline-flex max-w-full flex-wrap items-center rounded-full border font-mono ${SIZE(danger, big)} ${STYLE[s.level]}`}>
       {s.level === "ok" ? <Waves size={icon} /> : <AlertTriangle size={icon} className={danger ? "animate-pulse" : ""} />}
       {s.text}
     </span>
