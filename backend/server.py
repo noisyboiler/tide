@@ -3605,6 +3605,47 @@ async def beach_wiki(slug: str):
     return doc
 
 
+FACT_LOCK = asyncio.Semaphore(3)
+squash = lambda t: re.sub(r"\s+", " ", t).strip().lower()
+
+
+@api.get("/beach-pages/{slug}/fact")
+async def beach_fact(slug: str):
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "name": 1, "fact": 1})
+    if not b:
+        raise HTTPException(404, "Beach not found")
+    if b.get("fact") and b["fact"].get("at", 0) > time.time() - 90 * 86400:
+        return b["fact"]
+    wiki = await beach_wiki(slug)
+    if not wiki.get("title"):
+        return {"fact": None}
+    from emergentintegrations.llm.chat import LlmChat, UserMessage
+    try:
+        async with httpx.AsyncClient(timeout=12, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool; noisyboiler@googlemail.com)"}) as client:
+            r = await client.get(WIKI_API, params={"action": "query", "prop": "extracts", "explaintext": 1, "titles": wiki["title"], "format": "json", "redirects": 1})
+            text = next(iter((r.json().get("query", {}).get("pages") or {}).values()), {}).get("extract", "")[:9000]
+        if len(text) < 200:
+            return {"fact": None}
+        async with FACT_LOCK:
+            chat = LlmChat(api_key=os.environ["EMERGENT_LLM_KEY"], session_id=f"fact-{slug}-{int(time.time())}",
+                           system_message="You pick facts strictly from the text you are given and answer with strict JSON only.").with_model("anthropic", "claude-sonnet-5-5")
+            reply = await chat.send_message(UserMessage(text=(
+                f"Here is the Wikipedia article '{wiki['title']}' (it is about {'the beach ' + b['name'] if wiki.get('kind') == 'beach' else 'the place near ' + b['name']}).\n\n{text}\n\n"
+                "Pick the single most surprising, delightful fact a beach visitor would not expect. Use ONLY what the text says, no outside knowledge. "
+                'Answer as JSON: {"fact": "<one friendly sentence, max 30 words>", "quote": "<the exact sentence from the text that proves it>"}. '
+                'If nothing is genuinely surprising, answer {"fact": null}.')))
+        m = re.search(r"\{[\s\S]*\}", reply or "")
+        got = json.loads(m.group(0)) if m else {}
+    except (httpx.HTTPError, ValueError, KeyError) as exc:
+        logger.info("beach fact %s: %s", slug, exc)
+        return {"fact": None}
+    fact, quote_ = got.get("fact"), got.get("quote")
+    ok = isinstance(fact, str) and isinstance(quote_, str) and len(quote_) > 20 and squash(quote_) in squash(text)
+    doc = {"fact": fact.strip() if ok else None, "source": wiki["url"] if ok else None, "title": wiki["title"], "at": time.time()}
+    await db.beaches.update_one({"slug": slug}, {"$set": {"fact": doc}})
+    return doc
+
+
 FOOD_KINDS = {"pub": "pub", "bar": "bar", "cafe": "café", "restaurant": "restaurant", "fast_food": "takeaway", "ice_cream": "ice cream"}
 
 
