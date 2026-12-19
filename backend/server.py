@@ -3151,6 +3151,8 @@ async def refresh_news(topic: str) -> None:
         if dropped:
             logger.info("news %s dropped %d unreachable links: %s", topic, len(dropped), dropped[:5])
         items.sort(key=lambda x: x["date"], reverse=True)
+        if not items:
+            raise ValueError(f"no usable articles ({len(dropped)} links unreachable)")
         await db.news.update_one({"topic": topic}, {"$set": {"topic": topic, "items": items, "at": time.time(), "error": None}}, upsert=True)
     except Exception as exc:
         logger.warning("news %s failed: %s", topic, exc)

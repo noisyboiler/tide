@@ -1,6 +1,7 @@
 // craco.config.js
 const path = require("path");
 require("dotenv").config();
+if (process.env.REACT_APP_GOOGLE_SITE_VERIFICATION) process.env.REACT_APP_GOOGLE_SITE_VERIFICATION = process.env.REACT_APP_GOOGLE_SITE_VERIFICATION.replace(/^\s*google-site-verification\s*=\s*/i, "").trim();
 
 // Check if we're in development/preview mode (not production build)
 // Craco sets NODE_ENV=development for start, NODE_ENV=production for build
