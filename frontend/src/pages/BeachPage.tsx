@@ -137,7 +137,12 @@ export default function BeachPage() {
   const { slug = "" } = useParams();
   const { user } = useAuth();
   const [b, setB] = useState<BeachData | null | undefined>(undefined);
-  useEffect(() => { setB(undefined); api<BeachData>(`/beach-pages/${slug}`).then(setB).catch(() => setB(null)); }, [slug]);
+  useEffect(() => {
+    let live = true;
+    setB(undefined);
+    api<BeachData>(`/beach-pages/${slug}`).then((d) => live && setB(d)).catch(() => live && setB(null));
+    return () => { live = false; };
+  }, [slug]);
   useEffect(() => { setSeaWave(b?.conditions?.wave_height ?? null); return () => setSeaWave(null); }, [b]);
   usePageMeta(b ? `${b.name} tide times today${b.area ? ` · ${b.area.split(",")[0]}` : ""} · Tide` : "Beach tide times · Tide",
     b ? `Tide times for ${b.name}${b.area ? `, ${b.area}` : ""}: 7 days of high and low tides, sunrise and sunset, sea temperature, wave height and the best time to swim today.` : undefined,

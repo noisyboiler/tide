@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ExternalLink, Video, X } from "lucide-react";
 import { api } from "../lib/api";
 import { track } from "../lib/track";
@@ -15,7 +15,13 @@ export function BeachWebcams({ slug, name }: { slug: string; name: string }) {
   const [cams, setCams] = useState<Cam[] | null | undefined>(undefined);
   const [open, setOpen] = useState<Cam | null>(null);
   const [retried, setRetried] = useState(false);
-  const load = (refresh = false) => api<{ items: Cam[] }>(`/beach-pages/${slug}/webcams${refresh ? "?refresh=true" : ""}`).then((r) => setCams(r.items)).catch(() => setCams(null));
+  const current = useRef(slug);
+  current.current = slug;
+  const load = (refresh = false) => {
+    const want = slug;
+    api<{ items: Cam[] }>(`/beach-pages/${want}/webcams${refresh ? "?refresh=true" : ""}`)
+      .then((r) => current.current === want && setCams(r.items)).catch(() => current.current === want && setCams(null));
+  };
   useEffect(() => { setCams(undefined); setRetried(false); load(); }, [slug]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!open) return;
@@ -23,6 +29,7 @@ export function BeachWebcams({ slug, name }: { slug: string; name: string }) {
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
   }, [open]);
+  if (cams === null) return <p data-testid="beach-webcams-error" className="mt-10 font-mono text-[11px] text-[#8BA2B9]">webcams are out of reach right now · try again later</p>;
   if (!cams?.length) return null;
   const expired = () => { if (!retried) { setRetried(true); load(true); } };
   return (
@@ -40,7 +47,7 @@ export function BeachWebcams({ slug, name }: { slug: string; name: string }) {
             </div>
             <div className="p-3">
               <p className="truncate text-sm font-semibold group-hover:text-[#7DD3FC]">{c.title}</p>
-              <p className="font-mono text-[10px] text-[#8BA2B9]">{c.km < 1 ? "at the beach" : `${c.km.toFixed(0)} km away`}{c.updated ? ` · updated ${ago(c.updated)}` : ""}</p>
+              <p className="font-mono text-[10px] text-[#8BA2B9]">{c.km < 0.3 ? "at the beach" : c.km < 10 ? `${c.km.toFixed(1)} km away` : `${Math.round(c.km)} km away`}{c.updated ? ` · updated ${ago(c.updated)}` : ""}</p>
             </div>
           </button>
         ))}

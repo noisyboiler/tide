@@ -43,6 +43,11 @@ export function CalmestNearMe() {
             : beach === null ? <p data-testid="calmest-near-me-none" className="text-xs text-[#8BA2B9]">no beaches with a wave forecast within about 60 km</p>
             : (
               <>
+              {beach.safety?.level === "warn" && (
+                <p data-testid="calmest-near-me-caution" className="mb-3 flex items-start gap-2 rounded-xl border border-[#FBBF24]/50 bg-[#FBBF24]/10 px-3 py-2 text-xs font-semibold text-[#FCD34D]">
+                  <AlertTriangle size={15} className="mt-px shrink-0" /> {beach.safety.text}
+                </p>
+              )}
               {beach.safety?.level === "danger" && (
                 <p data-testid="calmest-near-me-unsafe" className="mb-3 flex items-start gap-2 rounded-xl border border-[#FF6B6B]/60 bg-[#FF6B6B]/15 px-3 py-2 text-xs font-semibold text-[#FFB4B4]">
                   <AlertTriangle size={15} className="mt-px shrink-0" /> nowhere is safe to swim within ~60 km right now. this is just the calmest
