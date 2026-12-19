@@ -3,8 +3,20 @@ import { Link } from "react-router-dom";
 import { MapPin } from "lucide-react";
 import { api, mediaUrl } from "../lib/api";
 import { useMyLocation } from "../lib/location";
+import { round, useWeather, weatherLook } from "../lib/weather";
 
-interface Near { slug: string; name: string; area: string; km: number; photo: string; artist?: string | null; license?: string | null }
+interface Near { slug: string; name: string; area: string; km: number; lat: number; lon: number; photo: string; artist?: string | null; license?: string | null }
+
+function TileWeather({ b, i }: { b: Near; i: number }) {
+  const w = useWeather(b.lat, b.lon);
+  if (!w) return null;
+  const l = weatherLook(w.current.code, w.current.day);
+  return (
+    <span data-testid={`nearest-beach-weather-${i}`} title={l.label} className="absolute left-2 top-2 flex items-center gap-1 rounded-full bg-[#070F18]/70 px-2 py-0.5 font-mono text-[10px] text-[#F0F9FF] backdrop-blur-sm">
+      <l.Icon size={12} style={{ color: l.c }} /> {round(w.current.temp)}° · {round(w.current.wind)} km/h
+    </span>
+  );
+}
 
 function Tile({ b, i }: { b: Near; i: number }) {
   const [broken, setBroken] = useState(false);
@@ -14,6 +26,7 @@ function Tile({ b, i }: { b: Near; i: number }) {
       className="tide-rise group relative h-36 w-52 shrink-0 overflow-hidden rounded-2xl border border-[#1E3A57]/70 bg-[#102235] sm:h-40 sm:w-60">
       <img src={mediaUrl(b.photo)} alt={b.name} loading="lazy" onError={() => setBroken(true)} className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110" />
       <span className="absolute inset-0 bg-gradient-to-t from-[#070F18]/90 via-[#070F18]/10 to-transparent" />
+      <TileWeather b={b} i={i} />
       <span className="absolute bottom-2 left-3 right-3">
         <span className="block truncate font-display text-sm font-semibold">{b.name}</span>
         <span className="block font-mono text-[10px] text-[#BAE6FD]">{b.km < 1 ? "right here" : `${b.km} km away`}</span>

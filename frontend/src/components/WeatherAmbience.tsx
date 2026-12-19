@@ -1,0 +1,33 @@
+import { useWeather } from "../lib/weather";
+
+type Mood = "rain" | "storm" | "snow" | "fog" | "cloud" | "sun" | "night" | "drizzle";
+
+const moodOf = (code: number | null, day: number | null): Mood | null => {
+  if (code == null) return null;
+  if (code >= 95) return "storm";
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return "snow";
+  if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return "rain";
+  if (code >= 51 && code <= 57) return "drizzle";
+  if (code === 45 || code === 48) return "fog";
+  if (code === 3) return "cloud";
+  return day === 0 ? "night" : "sun";
+};
+
+export function WeatherAmbience({ lat, lon, className = "fixed inset-0" }: { lat: number; lon: number; className?: string }) {
+  const w = useWeather(lat, lon);
+  const mood = w ? moodOf(w.current.code, w.current.day) : null;
+  if (!mood || !w) return null;
+  const wind = Math.min(w.current.wind ?? 0, 80);
+  const slant = `${Math.round(8 + wind / 3)}deg`;
+  return (
+    <div data-testid="weather-ambience" data-mood={mood} aria-hidden="true" className={`wx pointer-events-none z-[1] overflow-hidden ${className}`} style={{ ["--slant" as string]: slant }}>
+      {(mood === "rain" || mood === "storm" || mood === "drizzle") && <div className={`wx-rain ${mood === "drizzle" ? "wx-light" : ""}`} />}
+      {mood === "storm" && <div className="wx-flash" />}
+      {mood === "snow" && <><div className="wx-snow" /><div className="wx-snow wx-snow-far" /></>}
+      {mood === "fog" && <><div className="wx-fog" /><div className="wx-fog wx-fog-2" /></>}
+      {(mood === "cloud" || mood === "rain" || mood === "storm" || mood === "drizzle") && <div className="wx-veil" />}
+      {mood === "sun" && <div className="wx-sun" />}
+      {mood === "night" && <div className="wx-night" />}
+    </div>
+  );
+}

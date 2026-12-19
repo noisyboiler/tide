@@ -1454,7 +1454,13 @@ RUSSIA_LANE = {"russia-osm-2026-12": (tiles(43.35, 45.4, 36.7, 40.0) + tiles(45.
 POLAR_LANE = {"alaska-osm-2026-12": (tiles(59.0, 61.5, -152.5, -148.5, 0.2) + tiles(57.0, 58.5, -155.0, -152.0, 0.25) + tiles(55.0, 59.5, -138.0, -130.0, 0.3)
                                       + tiles(64.3, 64.8, -166.0, -164.5, 0.25) + tiles(53.7, 54.0, -166.8, -166.3, 0.25), ("alaska",)),
               "antarctica-osm-2026-12": (tiles(-63.5, -61.8, -62.0, -57.0, 0.3) + tiles(-65.5, -63.5, -64.5, -56.5, 0.3) + tiles(-78.0, -77.3, 165.5, 167.5, 0.3), ("antarctica",))}
-SLOW_RUNS = {"alaska-osm-2026-12": 6, "antarctica-osm-2026-12": 6, "russia-osm-2026-12": 6, **{k: 20 for k in ASIA_LANE}, "africa-osm-2026-12": 20, **{k: 20 for k in PACIFIC_LANE}, "italy-osm-2026-12": 20, "brazil-osm-2026-12": 20, "france-osm-2026-12": 20, "croatia-osm-2026-12": 20}
+BALTIC_LANE = {"greenland-osm-2026-12": (tiles(59.8, 61.3, -48.5, -44.5, 0.25) + tiles(63.9, 64.4, -52.0, -51.4, 0.2) + tiles(66.8, 67.2, -54.0, -53.4, 0.2)
+                                         + tiles(68.6, 69.4, -51.4, -50.4, 0.25) + tiles(65.5, 65.8, -37.9, -37.3, 0.2) + tiles(76.4, 76.7, -69.0, -68.4, 0.2), ("greenland",)),
+               "baltic-osm-2026-12": (tiles(53.9, 54.85, 14.2, 19.7, 0.2) + tiles(54.3, 54.9, 9.8, 14.2, 0.2) + tiles(55.6, 56.1, 20.9, 21.3, 0.2)
+                                      + tiles(56.0, 58.1, 21.0, 24.5, 0.2) + tiles(57.8, 59.7, 21.7, 28.2, 0.25) + tiles(59.8, 60.6, 21.0, 27.8, 0.25)
+                                      + tiles(60.6, 65.9, 21.0, 25.5, 0.25) + tiles(55.3, 60.7, 12.5, 19.1, 0.25),
+                                      ("poland", "germany", "lithuania", "latvia", "estonia", "finland", "sweden", "denmark"))}
+SLOW_RUNS = {"greenland-osm-2026-12": 6, "baltic-osm-2026-12": 8, "alaska-osm-2026-12": 6, "antarctica-osm-2026-12": 6, "russia-osm-2026-12": 6, **{k: 20 for k in ASIA_LANE}, "africa-osm-2026-12": 20, **{k: 20 for k in PACIFIC_LANE}, "italy-osm-2026-12": 20, "brazil-osm-2026-12": 20, "france-osm-2026-12": 20, "croatia-osm-2026-12": 20}
 RELABEL = [("Somerset", 51.1, 51.6, -3.78, -2.85), ("Dorset", 50.4, 50.85, -2.95, -1.68), ("Devon", 50.1, 51.3, -4.5, -2.95), ("Cornwall", 49.8, 51.0, -6.5, -4.5)]
 
 
@@ -1740,6 +1746,7 @@ async def seed_famous_beaches() -> None:
     spawn(seed_boxes(AFRICA_LANE))
     spawn(seed_boxes(RUSSIA_LANE))
     spawn(seed_boxes(POLAR_LANE))
+    spawn(seed_boxes(BALTIC_LANE))
     spawn(seed_antarctica())
     await seed_boxes()
     if await db.beaches.count_documents({}) >= len(FAMOUS_BEACHES) // 2:
@@ -2940,10 +2947,10 @@ async def sky_cams(lat: float, lon: float) -> list[dict]:
             rows = [{**c, "km": round(km_between(here, (c["lat"], c["lon"])))} for c in await polar_cams() if c["lat"] <= -60]
         else:
             got = await windy({"nearby": f"{lat:.4f},{lon:.4f},250", "limit": 20, "include": "images,location,player,urls,categories"})
-            rows = [c for c in (cam_row(x, here) for x in got) if c]
+            rows = [c for c in (cam_row(x, here) for x in got) if c and c["live"] and not re.search(r"(?i)traffic|road|street|indoor|parking|airport", c["title"])]
     except HTTPException:
         return []
-    rows.sort(key=lambda c: c.get("km") or 0)
+    rows.sort(key=lambda c: (not c["beach"], c.get("km") or 0))
     seen: set = set()
     rows = [c for c in rows if not (c["title"] in seen or seen.add(c["title"]))][:4]
     WEBCAM_CACHE[key] = (time.time(), rows)
@@ -3024,7 +3031,7 @@ async def geocode_place(q: str) -> Optional[tuple]:
             r = await client.get("https://nominatim.openstreetmap.org/search", params={"q": q, "format": "jsonv2", "limit": 1, "accept-language": "en"})
         r.raise_for_status()
         hit = (r.json() or [None])[0]
-        return (float(hit["lat"]), float(hit["lon"])) if hit else None
+        return (float(hit["lat"]), float(hit["lon"])) if hit and int(hit.get("place_rank") or 0) >= 16 else None
     except (httpx.HTTPError, ValueError, KeyError, TypeError):
         return None
 
@@ -3103,26 +3110,19 @@ async def surf_news():
 @api.get("/shark-map")
 async def shark_map():
     d = await get_news("shark")
-    groups: dict = {}
+    spots: list = []
     for x in d["items"]:
         if x.get("lat") is None:
             continue
-        name = re.sub(r"(?i)^(off|near|about|at)\s+", "", (x.get("place") or "").split(",")[0]).strip().lower()
-        groups.setdefault(name, []).append(x)
-    spots: dict = {}
-    for xs in groups.values():
-        cells: dict = {}
-        for x in xs:
-            cells.setdefault((round(x["lat"] / 0.2), round(x["lon"] / 0.2)), []).append(x)
-        main = max(cells.values(), key=len)[0]
-        k = (round(main["lat"] / 0.2), round(main["lon"] / 0.2))
-        reps = [{"title": x["title"], "url": x["url"], "source": x.get("source"), "date": x["date"]} for x in xs]
-        if k in spots:
-            spots[k]["reports"] += reps
+        rep_ = {"title": x["title"], "url": x["url"], "source": x.get("source"), "date": x["date"]}
+        near_spot = next((sp for sp in spots if km_between((sp["lat"], sp["lon"]), (x["lat"], x["lon"])) <= 15), None)
+        if near_spot:
+            near_spot["reports"].append(rep_)
+            near_spot["date"] = max(near_spot["date"], x["date"])
         else:
-            spots[k] = {"place": main["place"], "lat": main["lat"], "lon": main["lon"], "date": max(x["date"] for x in xs), "reports": reps}
+            spots.append({"place": x["place"], "lat": x["lat"], "lon": x["lon"], "date": x["date"], "reports": [rep_]})
     out = []
-    for sp in spots.values():
+    for sp in spots:
         span = 0.25 / max(math.cos(math.radians(sp["lat"])), 0.2)
         near = await db.beaches.find({"lat": {"$gt": sp["lat"] - 0.25, "$lt": sp["lat"] + 0.25}, "lon": {"$gt": sp["lon"] - span, "$lt": sp["lon"] + span}},
                                      {"_id": 0, "slug": 1, "name": 1, "lat": 1, "lon": 1}).to_list(400)

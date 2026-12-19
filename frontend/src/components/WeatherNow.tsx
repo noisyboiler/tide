@@ -8,7 +8,7 @@ import { WeatherWarning } from "./WeatherWarning";
 
 interface Spot { name: string; lat: number; lon: number; slug?: string }
 
-function useHomeSpot(focus: Spot | null) {
+export function useHomeSpot(focus: Spot | null) {
   const me = useMyLocation();
   const [near, setNear] = useState<Spot | null>(null);
   const ready = me.status === "granted" && me.nameLat !== undefined && me.nameLon !== undefined;

@@ -24,6 +24,7 @@ import { BeachWeather } from "../components/BeachWeather";
 import { BeachPlanner } from "../components/BeachPlanner";
 import { WeatherWarning } from "../components/WeatherWarning";
 import { IceNotice } from "../components/IceNotice";
+import { WeatherAmbience } from "../components/WeatherAmbience";
 import { setSeaWave } from "../lib/seaAmbience";
 import { BeachSwimScore } from "../components/SwimScore";
 import { TideRange } from "../components/TideRange";
@@ -178,6 +179,7 @@ export default function BeachPage() {
     <div data-testid="beach-page" className="relative min-h-screen bg-[#070F18] text-[#F0F9FF]">
       <div className="absolute inset-x-0 top-0 h-[460px] bg-cover bg-center" style={{ backgroundImage: `url(${hero})` }} />
       <div className="absolute inset-x-0 top-0 h-[460px] bg-gradient-to-b from-[#070F18]/50 via-[#070F18]/60 to-[#070F18]" />
+      <WeatherAmbience lat={b.lat} lon={b.lon} className="absolute inset-x-0 top-0 h-[460px]" />
       <div className="relative mx-auto max-w-5xl px-6 pb-16 pt-8">
         <div className="flex items-center justify-between">
           <Link to="/" aria-label="Back to Tide" data-testid="beach-page-home"><Logo /></Link>

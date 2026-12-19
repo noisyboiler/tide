@@ -18,6 +18,8 @@ import { EventsNearMe } from "../components/EventsNearMe";
 import { WeatherNow } from "../components/WeatherNow";
 import { NearestBeaches } from "../components/NearestBeaches";
 import { NewsBox } from "../components/SharkNews";
+import { WeatherAmbience } from "../components/WeatherAmbience";
+import { useHomeSpot } from "../components/WeatherNow";
 import { api, mediaUrl } from "../lib/api";
 import { nearestPhoto } from "../lib/geo";
 import { Bg, loadBackgrounds, NextViewButton, RotatingBackground, useBackgrounds } from "../components/RotatingBackground";
@@ -58,6 +60,7 @@ export default function Landing() {
   const focus = useFocusPlace();
   const { current, next, goTo, total } = useBackgrounds(!!focus);
   const { bg: beachBg, next: nextSlide } = useBeachSlides(focus);
+  const spot = useHomeSpot(focus);
   useEffect(() => {
     if (!focus) return;
     const prev = document.title;
@@ -76,6 +79,7 @@ export default function Landing() {
       <RotatingBackground bg={beachBg || current} />
       <div className="absolute inset-0 bg-gradient-to-r from-[#070F18] via-[#070F18]/85 to-[#070F18]/30" />
       <div className="grain absolute inset-0" />
+      {spot && <WeatherAmbience lat={spot.lat} lon={spot.lon} />}
       <div className="relative z-10 mx-auto flex min-h-screen max-w-6xl flex-col px-6 pb-28 pt-8 sm:px-10 sm:pb-12">
         <Logo />
         <div className="flex flex-1 flex-col justify-center py-16">
@@ -85,7 +89,7 @@ export default function Landing() {
             {!user && (<><br /><span className="text-[#FF6B6B]" data-testid="join-the-tide">follow the tide</span></>)}
           </h1>
           {focus?.safety && focus.safety.level !== "ok" && <div className="mt-4"><SafetyBadge s={focus.safety} testId="landing-safety" big /></div>}
-          {focus?.safety?.level === "danger" && focus.slug && <CalmerNearby slug={focus.slug} />}
+          {focus?.safety?.level === "danger" && !(focus.safety as { kind?: string }).kind && focus.slug && <CalmerNearby slug={focus.slug} />}
           <div className="tide-rise mt-10 flex flex-col items-start gap-3" style={{ animationDelay: "240ms" }}>
             <div className="flex flex-wrap gap-3">
               <Link to="/beaches" data-testid="landing-browse-beaches-btn" className="tide-btn flex items-center gap-2.5 rounded-full bg-[#F0F9FF] px-7 py-3.5 text-base font-semibold text-[#070F18] shadow-[0_0_40px_rgba(56,189,248,0.25)] hover:bg-white">
@@ -100,10 +104,10 @@ export default function Landing() {
           <BeachOfTheDay className="mt-10" picked={focus} />
           <WeatherNow focus={focus} className="mt-3" />
           {!focus && <NearestBeaches className="mt-4" />}
-          {!focus && <NewsBox topic="surf" className="mt-3" />}
-          {!focus && <NewsBox topic="shark" className="mt-3" />}
           {!focus && <CamOfTheDay className="mt-3" />}
           {!focus && <EventsNearMe className="mt-3" />}
+          {!focus && <NewsBox topic="surf" className="mt-10" />}
+          {!focus && <NewsBox topic="shark" className="mt-3" />}
         </div>
         <LandingFooter />
       </div>
