@@ -1436,10 +1436,11 @@ BOX_SEEDS = {
     "somerset-coves-2026-12": (tiles(51.10, 51.50, -3.85, -2.90), ("somerset",), "cove"),
     "scotland-2026-12": (tiles(54.63, 60.86, -8.65, -0.72, 0.3), SCOTLAND),
     "scotland-coves-2026-12": (tiles(54.63, 60.86, -8.65, -0.72, 0.3), SCOTLAND, "cove"),
+    "brazil-osm-2026-12": ([tuple(b) for b in OSM_FILL["BR"]], ("brazil",)),
     "france-osm-2026-12": ([tuple(b) for b in OSM_FILL["FR"]], ("france",)),
     "croatia-osm-2026-12": ([tuple(b) for b in OSM_FILL["HR"]], ("croatia",)),
 }
-SLOW_RUNS = {"italy-osm-2026-12": 20, "france-osm-2026-12": 20, "croatia-osm-2026-12": 20}
+SLOW_RUNS = {"italy-osm-2026-12": 20, "brazil-osm-2026-12": 20, "france-osm-2026-12": 20, "croatia-osm-2026-12": 20}
 RELABEL = [("Somerset", 51.1, 51.6, -3.78, -2.85), ("Dorset", 50.4, 50.85, -2.95, -1.68), ("Devon", 50.1, 51.3, -4.5, -2.95), ("Cornwall", 49.8, 51.0, -6.5, -4.5)]
 
 
@@ -1567,6 +1568,9 @@ async def seed_coasts() -> None:
 
 EUROPE_RUN = "europe-wikidata-2026-12"
 SA_BOX = (-60, 16, -95, -30)
+ASIA_BOX = (-12, 62, 25, 155)
+CARIB_BOX = (5, 33, -120, -58)
+WORLD_BOX = (-90, 90, -180, 180)
 EUROPE = [("Q142", "France"), ("Q29", "Spain"), ("Q45", "Portugal"), ("Q38", "Italy"), ("Q41", "Greece"), ("Q27", "Ireland"),
           ("Q145", "United Kingdom"), ("Q224", "Croatia"), ("Q229", "Cyprus"), ("Q233", "Malta"), ("Q222", "Albania"), ("Q236", "Montenegro"),
           ("Q225", "Bosnia and Herzegovina"), ("Q215", "Slovenia"), ("Q219", "Bulgaria"), ("Q218", "Romania"), ("Q212", "Ukraine"),
@@ -1576,7 +1580,24 @@ EUROPE = [("Q142", "France"), ("Q29", "Spain"), ("Q45", "Portugal"), ("Q38", "It
           ("Q43", "Turkey", (40.0, 42.2, 25.9, 29.1)), ("Q159", "Russia", (41.0, 72.0, 19.0, 60.0)),
           ("Q155", "Brazil", SA_BOX), ("Q414", "Argentina", SA_BOX), ("Q298", "Chile", (-60, -17, -110, -60)), ("Q419", "Peru", SA_BOX), ("Q739", "Colombia", (-5, 16, -82, -66)),
           ("Q717", "Venezuela", SA_BOX), ("Q736", "Ecuador", SA_BOX), ("Q77", "Uruguay", SA_BOX), ("Q734", "Guyana", SA_BOX), ("Q730", "Suriname", SA_BOX),
-          ("Q142", "French Guiana", (1.5, 6.5, -55, -51)), ("Q145", "Falkland Islands", (-53, -50.5, -62, -57))]
+          ("Q142", "French Guiana", (1.5, 6.5, -55, -51)), ("Q145", "Falkland Islands", (-53, -50.5, -62, -57)),
+          # Asia
+          *((q, c, ASIA_BOX) for q, c in [("Q17", "Japan"), ("Q148", "China"), ("Q884", "South Korea"), ("Q423", "North Korea"), ("Q865", "Taiwan"), ("Q928", "Philippines"),
+            ("Q881", "Vietnam"), ("Q869", "Thailand"), ("Q833", "Malaysia"), ("Q252", "Indonesia"), ("Q334", "Singapore"), ("Q424", "Cambodia"), ("Q836", "Myanmar"),
+            ("Q921", "Brunei"), ("Q574", "Timor-Leste"), ("Q902", "Bangladesh"), ("Q668", "India"), ("Q854", "Sri Lanka"), ("Q826", "Maldives"), ("Q843", "Pakistan"),
+            ("Q794", "Iran"), ("Q842", "Oman"), ("Q878", "United Arab Emirates"), ("Q846", "Qatar"), ("Q398", "Bahrain"), ("Q851", "Saudi Arabia"), ("Q805", "Yemen"),
+            ("Q817", "Kuwait"), ("Q796", "Iraq"), ("Q801", "Israel"), ("Q822", "Lebanon"), ("Q858", "Syria"), ("Q810", "Jordan"), ("Q230", "Georgia")]),
+          ("Q43", "Turkey", (35.8, 42.2, 25.6, 45.0)), ("Q159", "Russia", (41.0, 78.0, 60.0, 180.0)),
+          # North America
+          ("Q30", "United States", (17.5, 72, -180, -64)), ("Q16", "Canada", (41, 84, -142, -52)), ("Q223", "Greenland", (59, 84, -75, -10)), ("Q23635", "Bermuda", WORLD_BOX),
+          # Mexico, Central America, Caribbean
+          *((q, c, CARIB_BOX) for q, c in [("Q96", "Mexico"), ("Q774", "Guatemala"), ("Q242", "Belize"), ("Q783", "Honduras"), ("Q792", "El Salvador"), ("Q811", "Nicaragua"),
+            ("Q800", "Costa Rica"), ("Q804", "Panama"), ("Q241", "Cuba"), ("Q766", "Jamaica"), ("Q790", "Haiti"), ("Q786", "Dominican Republic"), ("Q778", "Bahamas"),
+            ("Q244", "Barbados"), ("Q754", "Trinidad and Tobago"), ("Q760", "Saint Lucia"), ("Q769", "Grenada"), ("Q757", "Saint Vincent and the Grenadines"),
+            ("Q781", "Antigua and Barbuda"), ("Q763", "Saint Kitts and Nevis"), ("Q784", "Dominica"), ("Q21203", "Aruba"), ("Q25279", "Curaçao"), ("Q26273", "Sint Maarten"),
+            ("Q5785", "Cayman Islands"), ("Q18221", "Turks and Caicos Islands"), ("Q25305", "British Virgin Islands"), ("Q25228", "Anguilla"), ("Q13353", "Montserrat"),
+            ("Q1183", "Puerto Rico")]),
+          ("Q142", "Guadeloupe", (15.8, 16.6, -61.9, -60.9)), ("Q142", "Martinique", (14.3, 14.95, -61.3, -60.75)), ("Q55", "Bonaire", (12.0, 12.35, -68.45, -68.15))]
 WIKIDATA_Q = """SELECT ?b ?bLabel ?coord (SAMPLE(?townLabel) AS ?town) (SAMPLE(?regLabel) AS ?region) WHERE {
   ?b wdt:P31/wdt:P279* wd:Q40080; wdt:P17 wd:%s; wdt:P625 ?coord.
   OPTIONAL { ?b wdt:P131 ?t. ?t rdfs:label ?townLabel. FILTER(LANG(?townLabel) IN ("en", "es", "pt", "fr", "nl")) }
@@ -1605,7 +1626,7 @@ async def wikidata_beaches(qid: str, country: str, box: tuple = (27, 72, -32, 45
         if not m or re.fullmatch(r"Q\d+", name) or name.lower() in GENERIC_BEACH or "naturist" in name.lower() or NOT_BEACH.match(name):
             continue
         lon, lat = float(m.group(1)), float(m.group(2))
-        if not (box[0] <= lat <= box[1] and box[2] <= lon <= box[3]) or (qid == "Q43" and not european_turkey(lat, lon)):
+        if not (box[0] <= lat <= box[1] and box[2] <= lon <= box[3]) or (qid == "Q43" and european_turkey(lat, lon) != (box[3] < 30)):
             continue
         out.append({"name": name, "area": osm_area(x.get("town", {}).get("value"), x.get("region", {}).get("value"), country), "lat": lat, "lon": lon})
     return out
