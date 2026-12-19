@@ -249,3 +249,6 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .tide-fish-body, .tide-logo:hover .tide-fish-body, .tide-logo:hover .tide-bubble { animation: none; }
 }
+.tide-map .leaflet-bar { border: 1px solid #1E3A57; }
+.tide-map .leaflet-bar a { background: #0B1724; color: #C9DCEC; border-bottom-color: #1E3A57; }
+.tide-map .leaflet-bar a:hover { background: #102235; color: #F0F9FF; }

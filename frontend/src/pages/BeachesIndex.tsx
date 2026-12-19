@@ -1,3 +1,4 @@
+import { CountryCountMap } from "../components/CountryCountMap";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Flame, Sparkles, Thermometer } from "lucide-react";
@@ -99,6 +100,7 @@ export default function BeachesIndex() {
         <Link to="/" aria-label="Back to Tide"><Logo /></Link>
         <h1 className="mt-12 font-display text-4xl font-bold tracking-tight sm:text-5xl">beaches</h1>
         <p className="mt-3 text-sm text-[#C9DCEC]"><span data-testid="beaches-total">{total ? `${total.toLocaleString()} beaches · ` : ""}</span>tide times, sea temperature and the best time to swim · <Link to="/tidal-walks" data-testid="beaches-tidal-walks-link" className="text-[#7DD3FC] hover:underline">tidal walks</Link> · <Link to="/sitemap" data-testid="beaches-sitemap-link" className="text-[#7DD3FC] hover:underline">site map</Link></p>
+        <CountryCountMap />
         {popular.length > 0 && (
           <section data-testid="popular-beaches" className="mt-10">
             <h2 className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.25em] text-[#FF6B6B]"><Flame size={13} /> most visited</h2>

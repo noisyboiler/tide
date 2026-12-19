@@ -1442,7 +1442,9 @@ BOX_SEEDS = {
 }
 ASIA_LANE = {f"{c.lower()}-osm-2026-12": ([tuple(b) for b in OSM_FILL[k]], (c.lower(),)) for k, c in
              [("MV", "Maldives"), ("TH", "Thailand"), ("JP", "Japan"), ("CN", "China")]}
-SLOW_RUNS = {**{k: 20 for k in ASIA_LANE}, "italy-osm-2026-12": 20, "brazil-osm-2026-12": 20, "france-osm-2026-12": 20, "croatia-osm-2026-12": 20}
+PACIFIC_LANE = {f"{c.lower().replace(' ', '-')}-osm-2026-12": ([tuple(b) for b in OSM_FILL[k]], (c.lower(),)) for k, c in
+                [("WS", "Samoa"), ("TO", "Tonga"), ("FJ", "Fiji"), ("PF", "French Polynesia")]}
+SLOW_RUNS = {**{k: 20 for k in ASIA_LANE}, **{k: 20 for k in PACIFIC_LANE}, "italy-osm-2026-12": 20, "brazil-osm-2026-12": 20, "france-osm-2026-12": 20, "croatia-osm-2026-12": 20}
 RELABEL = [("Somerset", 51.1, 51.6, -3.78, -2.85), ("Dorset", 50.4, 50.85, -2.95, -1.68), ("Devon", 50.1, 51.3, -4.5, -2.95), ("Cornwall", 49.8, 51.0, -6.5, -4.5)]
 
 
@@ -1689,6 +1691,7 @@ async def seed_famous_beaches() -> None:
     await seed_coasts()
     spawn(seed_europe())
     spawn(seed_boxes(ASIA_LANE))
+    spawn(seed_boxes(PACIFIC_LANE))
     await seed_boxes()
     if await db.beaches.count_documents({}) >= len(FAMOUS_BEACHES) // 2:
         return
@@ -2264,6 +2267,28 @@ async def map_search(q: str = Query(min_length=2, max_length=80)):
         if len(MAP_SEARCH_CACHE) > 3000:
             MAP_SEARCH_CACHE.clear()
         MAP_SEARCH_CACHE[key] = result
+    return result
+
+
+COUNTRY_MAP_CACHE: dict = {}
+
+
+@api.get("/country-map")
+async def country_map():
+    hit = COUNTRY_MAP_CACHE.get("v")
+    if hit and hit[0] > time.time() - 1800:
+        return hit[1]
+    rows = await db.beaches.aggregate([
+        {"$match": {"country_slug": {"$nin": ["", None]}}},
+        {"$group": {"_id": "$country_slug", "count": {"$sum": 1}, "area": {"$first": "$area"}, "lats": {"$push": "$lat"}, "lons": {"$push": "$lon"}}},
+    ], allowDiskUse=True).to_list(400)
+    items = []
+    for r in rows:
+        lats, lons = sorted(r["lats"]), sorted(r["lons"])
+        items.append({"slug": r["_id"], "name": r["area"].split(",")[-1].strip(), "count": r["count"], "lat": lats[len(lats) // 2], "lon": lons[len(lons) // 2]})
+    items.sort(key=lambda x: -x["count"])
+    result = {"items": items, "total": sum(x["count"] for x in items)}
+    COUNTRY_MAP_CACHE["v"] = (time.time(), result)
     return result
 
 
