@@ -3390,6 +3390,34 @@ async def beach_leave(slug: str, from_lat: float = Query(ge=-90, le=90), from_lo
     return {"mode": leg[0], "travel_min": leg[1]["min"], "plans": plans, "no_daylight_low": not any(g[0] == "low tide" for g in goals)}
 
 
+PLACE_NAMES: dict = {}
+
+
+@api.get("/place-name")
+async def place_name(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180)):
+    k = (round(lat, 2), round(lon, 2))
+    if k not in PLACE_NAMES:
+        name = None
+        async with httpx.AsyncClient(timeout=8, headers={"User-Agent": "TideBeaches/1.0 (+https://tide.cool)"}) as client:
+            try:
+                r = await client.get("https://nominatim.openstreetmap.org/reverse", params={"lat": k[0], "lon": k[1], "format": "jsonv2", "zoom": 10, "accept-language": "en"})
+                a = r.json().get("address", {}) if r.status_code == 200 else {}
+                name = next((a[f] for f in ("city", "town", "village", "municipality", "county", "state") if a.get(f)), None)
+            except Exception:
+                pass
+            if not name:
+                try:
+                    r = await client.get("https://api.bigdatacloud.net/data/reverse-geocode-client", params={"latitude": k[0], "longitude": k[1], "localityLanguage": "en"})
+                    d = r.json() if r.status_code == 200 else {}
+                    name = d.get("city") or d.get("locality") or d.get("principalSubdivision") or None
+                except Exception:
+                    pass
+        if not name:
+            return {"name": None}
+        PLACE_NAMES[k] = name
+    return {"name": PLACE_NAMES[k]}
+
+
 @api.get("/beaches-near")
 async def beaches_near(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180)):
     here = (round(lat, 2), round(lon, 2))
@@ -3405,6 +3433,8 @@ async def beaches_near(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=
         if pick:
             used.add(pick["url"])
             items.append({**r, "photo": re.sub(r"/\d+px-", "/960px-", pick["url"]), "artist": pick.get("artist"), "license": pick.get("license"), "page": pick.get("page")})
+        else:
+            items.append({**r, "photo": None})
     return {"items": items[:8]}
 
 

@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { Wind } from "lucide-react";
 import { api } from "../lib/api";
 import { useMyLocation } from "../lib/location";
-import { compass, round, useWeather, weatherLook } from "../lib/weather";
+import { compass, round, useWeather, Weather, weatherLook } from "../lib/weather";
 import { WeatherWarning } from "./WeatherWarning";
 
 interface Spot { name: string; lat: number; lon: number; slug?: string }
@@ -19,8 +19,27 @@ export function useHomeSpot(focus: Spot | null) {
   return focus || near;
 }
 
+function useLocalArea(skip: boolean): Spot | null {
+  const me = useMyLocation();
+  const [name, setName] = useState<string | null>(null);
+  const ready = !skip && me.status === "granted" && me.nameLat !== undefined && me.nameLon !== undefined;
+  useEffect(() => {
+    if (ready) api<{ name: string | null }>(`/place-name?lat=${me.nameLat}&lon=${me.nameLon}`).then((r) => setName(r.name)).catch(() => {});
+  }, [ready, me.nameLat, me.nameLon]);
+  return ready ? { name: name ? `around ${name}` : "your area", lat: me.nameLat as number, lon: me.nameLon as number } : null;
+}
+
+function summary(w: Weather, label: string) {
+  const d = w.days[0];
+  if (!d) return "";
+  const rain = d.rain != null ? (d.rain >= 60 ? "rain likely" : d.rain >= 30 ? `${d.rain}% chance of rain` : "mostly dry") : "";
+  const wind = d.wind >= 40 ? "windy" : d.wind >= 20 ? "breezy" : "light winds";
+  return `${label} now. today ${round(d.min)}–${round(d.max)}°, ${[rain, `${wind} up to ${round(d.wind)} km/h`].filter(Boolean).join(", ")}${d.gusts >= 50 ? `, gusts ${round(d.gusts)}` : ""}${d.uv != null && d.uv >= 6 ? `, high UV ${round(d.uv)}` : ""}`;
+}
+
 export function WeatherNow({ focus, className = "" }: { focus: Spot | null; className?: string }) {
-  const spot = useHomeSpot(focus);
+  const local = useLocalArea(!!focus);
+  const spot = focus || local;
   const w = useWeather(spot?.lat, spot?.lon);
   if (!spot || !w) return null;
   const look = weatherLook(w.current.code, w.current.day);
@@ -29,8 +48,9 @@ export function WeatherNow({ focus, className = "" }: { focus: Spot | null; clas
       <span className="flex items-center gap-2.5">
         <look.Icon size={26} style={{ color: look.c }} />
         <span>
-          <span className="block font-mono text-[10px] uppercase tracking-[0.2em] text-[#7DD3FC]">weather at {spot.name}</span>
+          <span className="block font-mono text-[10px] uppercase tracking-[0.2em] text-[#7DD3FC]">{focus ? `weather at ${spot.name}` : `weather ${spot.name}`}</span>
           <span data-testid="home-weather-now" className="block text-sm font-semibold">{round(w.current.temp)}° {look.label} <span className="font-mono text-[11px] font-normal text-[#C9DCEC]"><Wind size={11} className="inline" /> {round(w.current.wind)} km/h {compass(w.current.wind_dir)}</span></span>
+          {!focus && <span data-testid="home-weather-summary" className="block max-w-md text-[11px] leading-snug text-[#C9DCEC]">{summary(w, look.label)}</span>}
         </span>
       </span>
       <span className="flex gap-3">
