@@ -20,6 +20,7 @@ import CountryBeaches from "./pages/CountryBeaches";
 import SiteMap from "./pages/SiteMap";
 import { BeachSearch } from "./components/BeachSearch";
 import TidalWalksPage from "./pages/TidalWalksPage";
+import CollectionPage from "./pages/CollectionPage";
 import { DataDeletionPage, PrivacyPage } from "./pages/Legal";
 
 function Gate() {
@@ -31,6 +32,7 @@ function Gate() {
   if (location.pathname === "/beaches") return <BeachesIndex />;
   if (location.pathname === "/sitemap") return <SiteMap />;
   if (location.pathname === "/tidal-walks") return <TidalWalksPage />;
+  if (location.pathname.startsWith("/collections/")) return <Routes><Route path="/collections/:key" element={<CollectionPage />} /></Routes>;
   if (location.pathname.startsWith("/beaches/")) return <Routes><Route path="/beaches/:country" element={<CountryBeaches />} /><Route path="/beaches/:country/:region" element={<CountryBeaches />} /></Routes>;
   if (location.pathname.startsWith("/beach/")) return <Routes><Route path="/beach/:slug" element={<BeachPage />} /></Routes>;
   if (user === undefined) return <TideLoader full label="Checking the tides" />;
@@ -53,7 +55,7 @@ function Gate() {
   );
 }
 
-const SEARCH_PAGES = ["/beach", "/tidal-walks", "/sitemap", "/privacy", "/data-deletion"];
+const SEARCH_PAGES = ["/beach", "/tidal-walks", "/collections", "/sitemap", "/privacy", "/data-deletion"];
 
 function FloatingSearch() {
   const { pathname } = useLocation();

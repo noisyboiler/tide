@@ -1955,7 +1955,7 @@ async def refresh_sea_grid() -> None:
                         continue
                     await db.sea_grid.update_one({"cell": grid_key(r["lat"], r["lon"])}, {"$set": {
                         "cell": grid_key(r["lat"], r["lon"]), "lat": r["lat"], "lon": r["lon"], "at": now_iso(),
-                        "temp": (c or {}).get("water_temp"), "wave": (c or {}).get("wave_height")}}, upsert=True)
+                        "temp": (c or {}).get("water_temp"), "wave": (c or {}).get("wave_height"), "period": (c or {}).get("wave_period")}}, upsert=True)
                     await asyncio.sleep(0.3)
         except Exception as exc:
             logger.info("sea grid: %s", exc)
@@ -2267,6 +2267,60 @@ async def map_search(q: str = Query(min_length=2, max_length=80)):
         if len(MAP_SEARCH_CACHE) > 3000:
             MAP_SEARCH_CACHE.clear()
         MAP_SEARCH_CACHE[key] = result
+    return result
+
+
+COVE_RE = re.compile(r"\b(cove|cala|calanque|caleta|enseada|prainha|calita|crique|anse|porthole|zawn)\b", re.I)
+COLLECTIONS = {
+    "surf": {"title": "surf today", "blurb": "rideable waves of 1 to 2.5 m from today's sea readings. for surfers, not swimmers: check local conditions"},
+    "family": {"title": "calm for families", "blurb": "flat water under half a metre and the warmest seas right now"},
+    "coves": {"title": "hidden coves", "blurb": "small coves, calas and calanques tucked into the coast"},
+}
+COLLECTION_CACHE: dict = {}
+BEACH_ROW = {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1, "views": 1}
+
+
+async def collection_rows(key: str) -> list[dict]:
+    if key == "coves":
+        rows = await db.beaches.find({"name": COVE_RE, "photo_count": {"$gt": 0}}, BEACH_ROW).sort([("photo_count", -1), ("views", -1)]).limit(120).to_list(120)
+        return rows
+    cells = await sea_grid()
+    if key == "surf":
+        good = {g["cell"]: g for g in cells if g.get("wave") is not None and 1.0 <= g["wave"] <= 2.5 and (g.get("period") or 9) >= 8}
+        rank = lambda g: abs(g["wave"] - 1.5) - 0.15 * (g.get("period") or 8)
+    else:
+        good = {g["cell"]: g for g in cells if g.get("wave") is not None and g["wave"] < 0.5 and g.get("temp") is not None and g["temp"] >= 17}
+        rank = lambda g: -g["temp"] + g["wave"]
+    picked: list[dict] = []
+    for cell in sorted(good, key=lambda c: rank(good[c]))[:150]:
+        g = good[cell]
+        la, lo = (float(x) for x in cell.split(","))
+        near = await db.beaches.find({"lat": {"$gte": la, "$lt": la + GRID}, "lon": {"$gte": lo, "$lt": lo + GRID}}, BEACH_ROW).sort("views", -1).limit(2).to_list(2)
+        picked += [{**b, "wave": g["wave"], "temp": g.get("temp"), "period": g.get("period")} for b in near]
+        if len(picked) >= 120:
+            break
+    return picked
+
+
+@api.get("/collections")
+async def collections_index():
+    return {"items": [{"key": k, **v} for k, v in COLLECTIONS.items()]}
+
+
+@api.get("/collections/{key}")
+async def collection(key: str):
+    if key not in COLLECTIONS:
+        raise HTTPException(404, "No such collection")
+    hit = COLLECTION_CACHE.get(key)
+    if hit and hit[0] > time.time() - 3600:
+        return hit[1]
+    rows = await collection_rows(key)
+    covers = await asyncio.gather(*(beach_cover(b) for b in rows[:60]), return_exceptions=True)
+    items = [{**{k: v for k, v in b.items() if k != "views"}, "photo": (c or {}).get("url") if isinstance(c, dict) else None} for b, c in zip(rows, covers)]
+    items = [x for x in items if x["photo"]] + [x for x in items if not x["photo"]]
+    result = {"key": key, **COLLECTIONS[key], "items": items[:48]}
+    if items:
+        COLLECTION_CACHE[key] = (time.time(), result)
     return result
 
 
