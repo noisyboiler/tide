@@ -160,6 +160,11 @@ export default function ExploreMap() {
     const t = setInterval(load, 15 * 60 * 1000);
     return () => clearInterval(t);
   }, [wavesOn]);
+  const openPhoto = (p: Placed) => {
+    setActive(p);
+    api<{ beach: NearBeach | null }>(`/nearest-beach?lat=${p.lat.toFixed(2)}&lon=${p.lon.toFixed(2)}`)
+      .then((r) => { if (r.beach?.slug) navigate(`/beach/${r.beach.slug}`); }).catch(() => {});
+  };
   const fly = (h: MapHit) => { setHit(h); map?.flyTo([h.lat, h.lon], h.zoom, { duration: 1.4 }); };
   const req = useRef(0);
   const navigate = useNavigate();
@@ -203,7 +208,7 @@ export default function ExploreMap() {
         <div className="pointer-events-auto flex min-w-0 items-center gap-3">
           <Link to="/" data-testid="map-back-btn" aria-label="Back to Tide" className="rounded-full border border-[#1E3A57] bg-[#0B1724]/90 p-2 hover:border-[#38BDF8]"><ArrowLeft size={18} /></Link>
           <div className="min-w-0">
-            <h1 className="font-display text-lg font-semibold">Coast map</h1>
+            <h1 className="font-display text-lg font-semibold">Coastal map</h1>
             <p className="truncate font-mono text-[10px] text-[#8BA2B9]" data-testid="map-count">{inView.toLocaleString()} beaches in view{shown < inView ? " · zoom in for every pin" : ""}<span className="hidden sm:inline"> · drag, scroll or pinch to explore</span></p>
           </div>
         </div>
@@ -229,12 +234,13 @@ export default function ExploreMap() {
           <CircleMarker key={`w${la},${lo}`} center={[la, lo]} radius={zoom <= 4 ? 7 : zoom <= 6 ? 13 : zoom <= 8 ? 22 : 32} interactive={false}
             pathOptions={{ stroke: false, fillColor: waveColour(h), fillOpacity: zoom <= 6 ? 0.55 : 0.3 }} />
         ))}
-        {hit?.kind === "place" && <CircleMarker center={[hit.lat, hit.lon]} radius={8} pathOptions={{ color: "#FFFFFF", weight: 2, fillColor: "#FF6B6B", fillOpacity: 0.9 }}><Tooltip permanent direction="top" offset={[0, -8]} className="tide-tip">{hit.name}</Tooltip></CircleMarker>}
+        {hit?.kind === "place" && <CircleMarker center={[hit.lat, hit.lon]} radius={8} pathOptions={{ color: "#FFFFFF", weight: 2, fillColor: "#FF6B6B", fillOpacity: 0.9 }}
+          eventHandlers={{ click: () => api<{ beach: NearBeach | null }>(`/nearest-beach?lat=${hit.lat.toFixed(2)}&lon=${hit.lon.toFixed(2)}`).then((r) => r.beach?.slug && navigate(`/beach/${r.beach.slug}`)).catch(() => {}) }}><Tooltip permanent direction="top" offset={[0, -8]} className="tide-tip">{hit.name}</Tooltip></CircleMarker>}
         <MapHandle set={setMap} />
         {show !== "beaches" && placed.map((p) => (
           <CircleMarker key={`p${p.i}`} center={[p.lat, p.lon]} radius={active?.i === p.i ? 7 : 4}
             pathOptions={{ color: active?.i === p.i ? "#FFFFFF" : "#070F18", weight: 1, fillColor: active?.i === p.i ? "#FF6B6B" : "#38BDF8", fillOpacity: 1 }}
-            eventHandlers={{ click: () => setActive(p) }} />
+            eventHandlers={{ click: () => openPhoto(p) }} />
         ))}
         {show !== "photos" && beaches.map((b) => {
           const t = temps.temps[gridKey(b.lat, b.lon, temps.grid)];

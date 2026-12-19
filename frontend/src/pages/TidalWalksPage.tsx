@@ -13,7 +13,7 @@ export default function TidalWalksPage() {
         <div className="flex items-center justify-between">
           <Link to="/" aria-label="Back to Tide"><Logo /></Link>
           <nav className="flex items-center gap-4">
-            <Link to="/map" data-testid="tidal-walks-coast-map" className="flex items-center gap-1.5 font-mono text-xs text-[#8BA2B9] hover:text-[#F0F9FF]"><ArrowLeft size={13} /> coast map</Link>
+            <Link to="/map" data-testid="tidal-walks-coast-map" className="flex items-center gap-1.5 font-mono text-xs text-[#8BA2B9] hover:text-[#F0F9FF]"><ArrowLeft size={13} /> coastal map</Link>
             <Link to="/beaches" data-testid="tidal-walks-all-beaches" className="flex items-center gap-1.5 font-mono text-xs text-[#8BA2B9] hover:text-[#F0F9FF]"><ArrowLeft size={13} /> all beaches</Link>
           </nav>
         </div>

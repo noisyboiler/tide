@@ -70,9 +70,9 @@ function CoastMapButton() {
   const { pathname } = useLocation();
   if (pathname === "/map") return null;
   return (
-    <Link to="/map" data-testid="coast-map-fab" aria-label="Open the coast map"
+    <Link to="/map" data-testid="coast-map-fab" aria-label="Open the coastal map"
       className="fixed bottom-6 right-4 z-40 flex items-center gap-2 rounded-full border border-[#7DD3FC]/40 bg-[#0B1724]/90 px-4 py-2.5 font-mono text-[11px] lowercase text-[#E0F2FE] shadow-[0_8px_30px_rgba(0,0,0,0.45)] backdrop-blur-md transition-colors hover:border-[#38BDF8] hover:bg-[#102235] sm:bottom-6 sm:right-6">
-      <Globe2 size={15} className="text-[#38BDF8]" /> coast map
+      <Globe2 size={15} className="text-[#38BDF8]" /> coastal map
     </Link>
   );
 }

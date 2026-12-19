@@ -84,7 +84,7 @@ export function RightSidebar() {
       <CoverOfTheWeek />
       <p className="px-2 font-mono text-[11px] text-[#577390]">
         Tide · a calmer sea of conversation ·{" "}
-        <Link to="/map" data-testid="sidebar-map-link" className="hover:text-[#8BA2B9]">coast map</Link> ·{" "}
+        <Link to="/map" data-testid="sidebar-map-link" className="hover:text-[#8BA2B9]">coastal map</Link> ·{" "}
         <Link to="/privacy" data-testid="sidebar-privacy-link" className="hover:text-[#8BA2B9]">privacy</Link> ·{" "}
         <Link to="/data-deletion" data-testid="sidebar-data-deletion-link" className="hover:text-[#8BA2B9]">data deletion</Link>
       </p>

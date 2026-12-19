@@ -36,7 +36,7 @@ export function CalmestNearMe() {
       <Popover.Portal>
         <Popover.Content side="bottom" align="start" sideOffset={10} data-testid="calmest-near-me-card"
           className="tide-pop z-50 w-72 rounded-2xl border border-[#1E3A57] bg-[#0B1724]/95 p-4 text-[#F0F9FF] shadow-2xl backdrop-blur-xl">
-          {me.status === "denied" || me.status === "unsupported" ? <p data-testid="calmest-near-me-blocked" className="text-xs text-[#C9DCEC]">location is blocked in your browser. allow it to find calm water nearby, or <Link to="/beaches" className="text-[#7DD3FC] hover:underline">browse beaches</Link></p>
+          {me.status === "denied" || me.status === "unsupported" ? <p data-testid="calmest-near-me-blocked" className="text-xs text-[#C9DCEC]">location is blocked in your browser. allow it to find calm water nearby, or <Link to="/beaches" className="text-[#7DD3FC] hover:underline">explore beaches</Link></p>
             : !ready ? <p className="text-xs text-[#8BA2B9]">allow your location so tide can look along your coast…</p>
             : error ? <p className="text-xs text-[#FF6B6B]">{error}</p>
             : beach === undefined ? <p className="text-xs text-[#8BA2B9]">checking the waves within an hour or so…</p>

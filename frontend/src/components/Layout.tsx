@@ -35,7 +35,7 @@ function useNav() {
     { to: "/search", label: "Explore", icon: Compass, id: "nav-explore", active: pathname === "/search" },
     { to: "/notifications", label: "Notifications", icon: Bell, id: "nav-notifications", active: pathname === "/notifications" },
     { to: "/treasure", label: "Treasure Chest", icon: Gem, id: "nav-treasure", active: pathname === "/treasure" },
-    { to: "/map", label: "Coast Map", icon: Globe2, id: "nav-coast-map", active: false },
+    { to: "/map", label: "Coastal Map", icon: Globe2, id: "nav-coast-map", active: false },
     { to: `/u/${user?.handle}`, label: "Profile", icon: UserIcon, id: "nav-profile", active: pathname === `/u/${user?.handle}` },
   ];
 }

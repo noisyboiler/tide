@@ -80,10 +80,10 @@ export default function Landing() {
           <div className="tide-rise mt-10 flex flex-col items-start gap-3" style={{ animationDelay: "240ms" }}>
             <div className="flex flex-wrap gap-3">
               <Link to="/beaches" data-testid="landing-browse-beaches-btn" className="tide-btn flex items-center gap-2.5 rounded-full bg-[#F0F9FF] px-7 py-3.5 text-base font-semibold text-[#070F18] shadow-[0_0_40px_rgba(56,189,248,0.25)] hover:bg-white">
-                <TreePalm size={18} className="text-[#0EA5E9]" /> browse beaches
+                <TreePalm size={18} className="text-[#0EA5E9]" /> explore beaches
               </Link>
               <Link to="/map" data-testid="landing-coast-map-btn" className="tide-btn flex items-center gap-2.5 rounded-full border border-[#7DD3FC]/40 bg-[#070F18]/50 px-7 py-3.5 text-base font-semibold text-[#E0F2FE] backdrop-blur-md hover:bg-[#070F18]/80">
-                <Map size={18} className="text-[#7DD3FC]" /> coast map
+                <Map size={18} className="text-[#7DD3FC]" /> coastal map
               </Link>
               <CalmestNearMe />
             </div>
@@ -96,7 +96,7 @@ export default function Landing() {
         <BeachSearch />
       </div>
       <nav className="fixed bottom-1.5 left-6 z-20 flex gap-4 font-mono text-[10px] text-[#8BA2B9] opacity-30 transition-opacity duration-300 hover:opacity-100 focus-within:opacity-100 sm:bottom-8 sm:left-10" data-testid="landing-footer-links">
-        <Link to="/map" data-testid="landing-map-link" className="hover:text-[#F0F9FF]">coast map</Link>
+        <Link to="/map" data-testid="landing-map-link" className="hover:text-[#F0F9FF]">coastal map</Link>
         <Link to="/beaches" data-testid="landing-beaches-link" className="hover:text-[#F0F9FF]">beaches</Link>
         <Link to="/privacy" data-testid="landing-privacy-link" className="hover:text-[#F0F9FF]">privacy</Link>
         <Link to="/data-deletion" data-testid="landing-data-deletion-link" className="hover:text-[#F0F9FF]">data deletion</Link>
