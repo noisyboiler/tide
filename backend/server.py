@@ -1461,7 +1461,25 @@ BALTIC_LANE = {"greenland-osm-2026-12": (tiles(59.8, 61.3, -48.5, -44.5, 0.25) +
                                       + tiles(56.0, 58.1, 21.0, 24.5, 0.2) + tiles(57.8, 59.7, 21.7, 28.2, 0.25) + tiles(59.8, 60.6, 21.0, 27.8, 0.25)
                                       + tiles(60.6, 65.9, 21.0, 25.5, 0.25) + tiles(55.3, 60.7, 12.5, 19.1, 0.25),
                                       ("poland", "germany", "lithuania", "latvia", "estonia", "finland", "sweden", "denmark"))}
-SLOW_RUNS = {"greenland-osm-2026-12": 6, "baltic-osm-2026-12": 8, "alaska-osm-2026-12": 6, "antarctica-osm-2026-12": 6, "russia-osm-2026-12": 6, **{k: 20 for k in ASIA_LANE}, "africa-osm-2026-12": 20, **{k: 20 for k in PACIFIC_LANE}, "italy-osm-2026-12": 20, "brazil-osm-2026-12": 20, "france-osm-2026-12": 20, "croatia-osm-2026-12": 20}
+def grid(south: float, north: float, west: float, east: float, dlat: float, dlon: float) -> list:
+    return [(round(la, 3), round(min(la + dlat, north), 3), round(lo, 3), round(min(lo + dlon, east), 3))
+            for la in [south + i * dlat for i in range(math.ceil((north - south) / dlat))]
+            for lo in [west + j * dlon for j in range(math.ceil((east - west) / dlon))]]
+
+
+CHANNEL = ("jersey", "guernsey", "sark", "herm", "alderney", "bailiwick")
+NORTH_LANE = {
+    "shetland-osm-2026-12": (tiles(59.5, 60.9, -1.8, -0.7, 0.15), ("shetland",)),
+    "shetland-coves-2026-12": (tiles(59.5, 60.9, -1.8, -0.7, 0.15), ("shetland",), "cove"),
+    "channel-all-2026-12": (tiles(49.15, 49.28, -2.27, -1.98, 0.07) + tiles(49.40, 49.75, -2.70, -2.15, 0.07), CHANNEL),
+    "channel-coves-2026-12": (tiles(49.15, 49.28, -2.27, -1.98, 0.07) + tiles(49.40, 49.75, -2.70, -2.15, 0.07), CHANNEL, "cove"),
+    "svalbard-osm-2026-12": (grid(76.3, 80.9, 10.0, 34.0, 0.6, 2.0), ("svalbard",)),
+    "russia-north-osm-2026-12": (grid(68.3, 70.5, 28.0, 41.5, 0.5, 1.0) + grid(63.8, 67.0, 32.0, 44.5, 0.5, 1.0) + grid(67.5, 69.8, 44.0, 61.0, 0.5, 1.0)
+                                 + grid(66.0, 77.0, 61.0, 113.0, 1.0, 2.0) + grid(69.0, 73.0, 113.0, 180.0, 1.0, 3.0)
+                                 + grid(64.0, 67.0, 172.0, 180.0, 1.0, 2.0) + grid(64.0, 67.0, -180.0, -169.0, 1.0, 2.0), ("russia",)),
+    "greenland-all-osm-2026-12": (grid(59.6, 78.0, -74.0, -44.0, 1.0, 2.0) + grid(59.6, 72.0, -44.0, -18.0, 1.0, 2.0) + grid(72.0, 84.0, -74.0, -11.0, 1.0, 3.0), ("greenland",)),
+}
+SLOW_RUNS = {**{k: 6 for k in NORTH_LANE}, "greenland-osm-2026-12": 6, "baltic-osm-2026-12": 8, "alaska-osm-2026-12": 6, "antarctica-osm-2026-12": 6, "russia-osm-2026-12": 6, **{k: 20 for k in ASIA_LANE}, "africa-osm-2026-12": 20, **{k: 20 for k in PACIFIC_LANE}, "italy-osm-2026-12": 20, "brazil-osm-2026-12": 20, "france-osm-2026-12": 20, "croatia-osm-2026-12": 20}
 RELABEL = [("Somerset", 51.1, 51.6, -3.78, -2.85), ("Dorset", 50.4, 50.85, -2.95, -1.68), ("Devon", 50.1, 51.3, -4.5, -2.95), ("Cornwall", 49.8, 51.0, -6.5, -4.5)]
 
 
@@ -1748,6 +1766,7 @@ async def seed_famous_beaches() -> None:
     spawn(seed_boxes(RUSSIA_LANE))
     spawn(seed_boxes(POLAR_LANE))
     spawn(seed_boxes(BALTIC_LANE))
+    spawn(seed_boxes(NORTH_LANE))
     spawn(access_sweep())
     spawn(seed_antarctica())
     await seed_boxes()
@@ -2063,6 +2082,33 @@ async def swim_scores():
     now = datetime.now(timezone.utc)
     return {"grid": GRID, "scores": {g["cell"]: swim_score(g["temp"], g["wave"], daylight_hours(g["lat"], now))
                                      for g in await sea_grid() if g.get("temp") is not None and g.get("wave") is not None}}
+
+
+SWIM_LEAGUE: dict = {}
+
+
+@api.get("/swim-league")
+async def swim_league():
+    if SWIM_LEAGUE.get("at", 0) > time.time() - 1800:
+        return SWIM_LEAGUE["data"]
+    now = datetime.now(timezone.utc)
+    scores = {g["cell"]: swim_score(g["temp"], g["wave"], daylight_hours(g["lat"], now))["score"]
+              for g in await sea_grid() if g.get("temp") is not None and g.get("wave") is not None}
+    groups: dict = {}
+    async for b in db.beaches.find({"country_slug": {"$exists": True}, "region_slug": {"$exists": True}}, {"_id": 0, "area": 1, "lat": 1, "lon": 1, "country_slug": 1, "region_slug": 1}):
+        sc = scores.get(grid_key(b["lat"], b["lon"]))
+        parts = [x.strip() for x in (b.get("area") or "").split(",")]
+        if sc is None or len(parts) < 2 or not b.get("region_slug"):
+            continue
+        g = groups.setdefault((b["country_slug"], b["region_slug"]), {"name": f"{parts[-2]}, {parts[-1]}", "sum": 0, "n": 0})
+        g["sum"] += sc
+        g["n"] += 1
+    rows = [{"name": g["name"], "slug": f"{c}--{r}", "to": f"/beaches/{c}/{r}", "count": round(g["sum"] / g["n"]), "beaches": g["n"]}
+            for (c, r), g in groups.items() if g["n"] >= 5]
+    rows.sort(key=lambda x: (-x["count"], -x["beaches"]))
+    data = {"items": rows[:60], "regions": len(rows), "updated_at": now.isoformat()}
+    SWIM_LEAGUE.update(at=time.time(), data=data)
+    return data
 
 
 @api.get("/beach-highlights")
@@ -3201,9 +3247,10 @@ async def surf_news():
 @api.get("/shark-map")
 async def shark_map():
     d = await get_news("shark")
+    since = (datetime.now(timezone.utc) - timedelta(days=NEWS_TOPICS["shark"][1])).strftime("%Y-%m-%d")
     spots: list = []
     for x in d["items"]:
-        if x.get("lat") is None:
+        if x.get("lat") is None or x["date"] < since:
             continue
         rep_ = {"title": x["title"], "url": x["url"], "source": x.get("source"), "date": x["date"]}
         near_spot = next((sp for sp in spots if km_between((sp["lat"], sp["lon"]), (x["lat"], x["lon"])) <= 15), None)

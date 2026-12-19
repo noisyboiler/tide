@@ -18,7 +18,7 @@ import { EventsNearMe } from "../components/EventsNearMe";
 import { WeatherNow } from "../components/WeatherNow";
 import { NearestBeaches } from "../components/NearestBeaches";
 import { NewsBox } from "../components/SharkNews";
-import { BeachLeague } from "../components/BeachLeague";
+import { BeachLeague, SwimLeague } from "../components/BeachLeague";
 import { WeatherAmbience } from "../components/WeatherAmbience";
 import { useHomeSpot } from "../components/WeatherNow";
 import { api, mediaUrl } from "../lib/api";
@@ -102,6 +102,7 @@ export default function Landing() {
               <CalmestNearMe />
             </div>
           </div>
+          <div data-testid="home-column" className="flex w-full max-w-2xl flex-col [&>*]:w-full [&>*]:max-w-none">
           <BeachOfTheDay className="mt-10" picked={focus} />
           <WeatherNow focus={focus} className="mt-3" />
           {!focus && <NearestBeaches className="mt-4" />}
@@ -110,6 +111,8 @@ export default function Landing() {
           {!focus && <NewsBox topic="surf" className="mt-10" />}
           {!focus && <NewsBox topic="shark" className="mt-3" />}
           {!focus && <BeachLeague className="mt-3" />}
+          {!focus && <SwimLeague className="mt-3" />}
+          </div>
         </div>
         <LandingFooter />
       </div>

@@ -18,10 +18,10 @@ export function BeachLeague({ className = "" }: { className?: string }) {
   return <League rows={rows} title="beach league table" summary={`${total.toLocaleString()} beaches · ${rows.length} countries`} unit="countries" testid="beach-league" className={className} />;
 }
 
-export function League({ rows: raw, title, summary, unit, testid, className = "" }: { rows: LeagueRow[]; title: string; summary: string; unit: string; testid: string; className?: string }) {
+export function League({ rows: raw, title, summary, unit, testid, className = "", note = "beaches found on Tide so far. new coasts are still being added, so the table keeps changing", max }: { rows: LeagueRow[]; title: string; summary: string; unit: string; testid: string; className?: string; note?: string; max?: number }) {
   const [all, setAll] = useState(false);
   const rows = [...raw].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-  const top = rows[0].count;
+  const top = max ?? rows[0].count;
   const shown = all ? rows : rows.slice(0, 10);
   return (
     <section data-testid={testid} className={`${className} max-w-2xl rounded-3xl border border-[#1E3A57]/70 bg-[#070F18]/60 p-4 backdrop-blur-md`}>
@@ -50,7 +50,15 @@ export function League({ rows: raw, title, summary, unit, testid, className = ""
           <ChevronDown size={13} className={`transition-transform ${all ? "rotate-180" : ""}`} /> {all ? "show top 10" : `show all ${rows.length} ${unit}`}
         </button>
       )}
-      <p className="mt-2 text-[9px] text-[#577390]">beaches found on Tide so far. new coasts are still being added, so the table keeps changing</p>
+      <p className="mt-2 text-[9px] text-[#577390]">{note}</p>
     </section>
   );
+}
+
+export function SwimLeague({ className = "" }: { className?: string }) {
+  const [rows, setRows] = useState<LeagueRow[] | null>(null);
+  useEffect(() => { api<{ items: LeagueRow[] }>("/swim-league").then((r) => setRows(r.items)).catch(() => setRows([])); }, []);
+  if (!rows?.length) return null;
+  return <League rows={rows} max={100} title="best swimming league" summary="average swim score out of 100, right now" unit="regions" testid="swim-league" className={className}
+    note="each region's beaches averaged on today's sea temperature, waves and daylight. regions need at least 5 scored beaches. an estimate, not a safety check" />;
 }

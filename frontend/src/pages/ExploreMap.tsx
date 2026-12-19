@@ -297,9 +297,9 @@ export default function ExploreMap() {
             className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${rainOn ? "border-[#60A5FA] bg-[#60A5FA] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#60A5FA]"}`}>
             <CloudRain size={15} /> rain
           </button>
-          <button data-testid="map-sharks-toggle" onClick={() => { setSharksOn((v) => !v); setShark(null); }} aria-pressed={sharksOn} aria-label="Show recent shark reports"
+          <button data-testid="map-sharks-toggle" onClick={() => { setSharksOn((v) => !v); setShark(null); }} aria-pressed={sharksOn} aria-label="Show recent shark attacks"
             className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${sharksOn ? "border-[#FCA5A5] bg-[#FCA5A5] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#FCA5A5]"}`}>
-            <Info size={15} /> sharks
+            <Info size={15} /> shark attacks
           </button>
           <button data-testid="map-events-toggle" onClick={() => { setEventsOn((v) => !v); setSpot(null); setEvSearch(null); }} aria-pressed={eventsOn} aria-label="Show upcoming local events"
             className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${eventsOn ? "border-[#F472B6] bg-[#F472B6] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#F472B6]"}`}>
