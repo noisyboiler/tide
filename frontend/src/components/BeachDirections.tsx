@@ -1,30 +1,41 @@
-import { Navigation } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Bus, Car, Footprints, Navigation } from "lucide-react";
+import { api } from "../lib/api";
+import { directionsUrl, duration } from "../lib/directions";
 import { useMyLocation } from "../lib/location";
 import { track } from "../lib/track";
 
-const km = (a: [number, number], b: [number, number]) => {
-  const r = Math.PI / 180, dLa = (b[0] - a[0]) * r, dLo = (b[1] - a[1]) * r;
-  const h = Math.sin(dLa / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLo / 2) ** 2;
-  return 12742 * Math.asin(Math.sqrt(h));
-};
-const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+interface Travel { straight_km: number; drive?: { min: number; km: number }; walk?: { min: number; km: number } }
 
 export function BeachDirections({ name, lat, lon }: { name: string; lat: number; lon: number }) {
   const me = useMyLocation();
-  const here = me.status === "granted" && me.lat !== undefined && me.lon !== undefined ? ([me.lat, me.lon] as [number, number]) : null;
-  const away = here ? km(here, [lat, lon]) : null;
-  const href = isIos()
-    ? `https://maps.apple.com/?daddr=${lat},${lon}&q=${encodeURIComponent(name)}`
-    : `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}`;
+  const ready = me.status === "granted" && me.nameLat !== undefined && me.nameLon !== undefined;
+  const [t, setT] = useState<Travel | null>(null);
+  useEffect(() => {
+    setT(null);
+    if (!ready) return;
+    api<Travel>(`/travel?from_lat=${me.nameLat}&from_lon=${me.nameLon}&to_lat=${lat}&to_lon=${lon}`).then(setT).catch(() => {});
+  }, [ready, me.nameLat, me.nameLon, lat, lon]);
+  const go = (mode: "drive" | "walk" | "transit") => track("beach_directions", { beach_name: name, mode });
+  const here = t && t.straight_km < 0.3;
   return (
-    <a data-testid="beach-directions-btn" href={href} target="_blank" rel="noreferrer" onClick={() => track("beach_directions", { beach_name: name, has_origin: !!here })}
-      aria-label={`Directions to ${name}${away != null ? `, about ${Math.round(away)} km away` : ""}`}
-      className="tide-btn flex h-12 items-center gap-2 rounded-full border border-[#38BDF8]/50 bg-[#38BDF8]/15 px-5 text-sm font-semibold text-[#E0F2FE] backdrop-blur-md transition-colors hover:bg-[#38BDF8]/25">
-      <Navigation size={15} className="text-[#7DD3FC]" />
-      <span className="flex flex-col items-start leading-tight">
-        directions
-        {away != null && <span data-testid="beach-directions-distance" className="font-mono text-[10px] font-normal text-[#BAE6FD]">{away < 1 ? "you're here" : `${away < 10 ? away.toFixed(1) : Math.round(away)} km from you`}</span>}
-      </span>
-    </a>
+    <div className="flex flex-col items-start gap-1.5">
+      <a data-testid="beach-directions-btn" href={directionsUrl(lat, lon, name)} target="_blank" rel="noreferrer" onClick={() => go("drive")} aria-label={`Directions to ${name}`}
+        className="tide-btn flex h-12 items-center gap-2 rounded-full border border-[#38BDF8]/50 bg-[#38BDF8]/15 px-5 text-sm font-semibold text-[#E0F2FE] backdrop-blur-md transition-colors hover:bg-[#38BDF8]/25">
+        <Navigation size={15} className="text-[#7DD3FC]" /> directions
+      </a>
+      {t && (
+        <div data-testid="beach-travel-times" className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10px] text-[#BAE6FD]">
+          {here ? <span>you're here</span> : (
+            <>
+              {t.drive && <a href={directionsUrl(lat, lon, name, "drive")} target="_blank" rel="noreferrer" onClick={() => go("drive")} data-testid="beach-travel-drive" className="flex items-center gap-1 hover:text-white"><Car size={11} /> {duration(t.drive.min)} · {Math.round(t.drive.km)} km</a>}
+              {t.walk && <a href={directionsUrl(lat, lon, name, "walk")} target="_blank" rel="noreferrer" onClick={() => go("walk")} data-testid="beach-travel-walk" className="flex items-center gap-1 hover:text-white"><Footprints size={11} /> {duration(t.walk.min)}</a>}
+              <a href={directionsUrl(lat, lon, name, "transit")} target="_blank" rel="noreferrer" onClick={() => go("transit")} data-testid="beach-travel-transit" className="flex items-center gap-1 hover:text-white"><Bus size={11} /> transit times</a>
+              {!t.drive && <span>{Math.round(t.straight_km)} km away</span>}
+            </>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

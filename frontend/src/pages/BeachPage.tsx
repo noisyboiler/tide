@@ -26,6 +26,7 @@ import { WeatherWarning } from "../components/WeatherWarning";
 import { IceNotice } from "../components/IceNotice";
 import { WeatherAmbience } from "../components/WeatherAmbience";
 import { BeachDirections } from "../components/BeachDirections";
+import { BeachAccess } from "../components/BeachAccess";
 import { setSeaWave } from "../lib/seaAmbience";
 import { BeachSwimScore } from "../components/SwimScore";
 import { TideRange } from "../components/TideRange";
@@ -212,6 +213,7 @@ export default function BeachPage() {
         </div>
         <BeachWeather lat={b.lat} lon={b.lon} name={b.name} />
         <BeachPlanner slug={b.slug} name={b.name} />
+        <BeachAccess slug={b.slug} />
         <div className="mt-10"><Photos b={b} /></div>
         {walksNear(b.lat, b.lon).map((w) => <div key={w.id} className="mt-6"><TidalWalkCard w={w} /></div>)}
         <div className="mt-6"><LowTideWalks slug={b.slug} lat={b.lat} lon={b.lon} /></div>

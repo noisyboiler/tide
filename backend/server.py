@@ -3182,6 +3182,81 @@ async def shark_map():
     return {"items": out, "updating": d["updating"]}
 
 
+ACCESS_LOCK = asyncio.Lock()
+TRAVEL_CACHE: dict = {}
+
+
+async def nominatim_near(params: dict, lat: float, lon: float, km: float) -> list[dict]:
+    dlat, dlon = km / 111, km / (111 * max(math.cos(math.radians(lat)), 0.2))
+    async with ACCESS_LOCK:
+        try:
+            async with httpx.AsyncClient(timeout=15, headers=OSM_HEADERS) as client:
+                r = await client.get("https://nominatim.openstreetmap.org/search", params={
+                    **params, "viewbox": f"{lon - dlon},{lat + dlat},{lon + dlon},{lat - dlat}", "bounded": 1, "format": "jsonv2", "limit": 25, "extratags": 1, "accept-language": "en"})
+            r.raise_for_status()
+            rows = r.json()
+        finally:
+            await asyncio.sleep(1.1)
+    out = []
+    for x in rows if isinstance(rows, list) else []:
+        try:
+            la, lo = float(x["lat"]), float(x["lon"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        tags = x.get("extratags") or {}
+        out.append({"name": x.get("name") or None, "lat": la, "lon": lo, "km": round(km_between((lat, lon), (la, lo)), 2),
+                    "fee": tags.get("fee"), "capacity": tags.get("capacity"), "access": tags.get("access"), "type": x.get("type")})
+    return sorted(out, key=lambda r: r["km"])
+
+
+@api.get("/beach-pages/{slug}/access")
+async def beach_access(slug: str):
+    saved = await db.beach_access.find_one({"slug": slug}, {"_id": 0})
+    if saved and saved.get("at", 0) > time.time() - 30 * 86400:
+        return saved
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "lat": 1, "lon": 1})
+    if not b:
+        raise HTTPException(404, "Beach not found")
+    try:
+        parking = await nominatim_near({"amenity": "parking"}, b["lat"], b["lon"], 1.5)
+        bus = await nominatim_near({"q": "bus stop"}, b["lat"], b["lon"], 1.2)
+    except (httpx.HTTPError, ValueError):
+        if saved:
+            return saved
+        raise HTTPException(503, "Parking and bus stops are out of reach right now")
+    parking = [p for p in parking if p["access"] not in ("private", "customers", "no")][:5]
+    bus = [p for p in bus if p["type"] in ("bus_stop", "platform", "stop_position", "station")][:5]
+    doc = {"slug": slug, "parking": parking, "bus": bus, "at": time.time()}
+    await db.beach_access.update_one({"slug": slug}, {"$set": doc}, upsert=True)
+    return doc
+
+
+@api.get("/travel")
+async def travel(from_lat: float = Query(ge=-90, le=90), from_lon: float = Query(ge=-180, le=180), to_lat: float = Query(ge=-90, le=90), to_lon: float = Query(ge=-180, le=180)):
+    key = (round(from_lat, 2), round(from_lon, 2), round(to_lat, 3), round(to_lon, 3))
+    hit = TRAVEL_CACHE.get(key)
+    if hit and hit[0] > time.time() - 3 * 3600:
+        return hit[1]
+    straight = km_between(key[:2], key[2:])
+    modes = [("drive", "routed-car")] + ([("walk", "routed-foot")] if straight <= 25 else [])
+    out: dict = {"straight_km": round(straight, 1)}
+    async with httpx.AsyncClient(timeout=15, headers=OSM_HEADERS) as client:
+        for mode, path in modes:
+            if straight > 1500:
+                break
+            try:
+                r = await client.get(f"https://routing.openstreetmap.de/{path}/route/v1/driving/{key[1]},{key[0]};{key[3]},{key[2]}", params={"overview": "false"})
+                route = (r.json().get("routes") or [None])[0] if r.status_code == 200 else None
+            except (httpx.HTTPError, ValueError):
+                route = None
+            if route:
+                out[mode] = {"min": round(route["duration"] / 60), "km": round(route["distance"] / 1000, 1)}
+    if len(TRAVEL_CACHE) > 5000:
+        TRAVEL_CACHE.clear()
+    TRAVEL_CACHE[key] = (time.time(), out)
+    return out
+
+
 @api.get("/beaches-near")
 async def beaches_near(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180)):
     here = (round(lat, 2), round(lon, 2))

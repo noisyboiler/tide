@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, CalendarDays, CloudRain, Crosshair, Info, Loader2, MapPin, Shuffle, TreePalm, Video, Waves, X } from "lucide-react";
 import L from "leaflet";
-import { CircleMarker, MapContainer, Marker, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
+import { CircleMarker, MapContainer, Marker, Popup, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
+import { directionsUrl } from "../lib/directions";
 import { MapHit, MapSearch } from "../components/MapSearch";
 import { Cam, WebcamViewer } from "../components/BeachWebcams";
 import { RainChip, RainLayer, useRadar } from "../components/RainRadar";
@@ -307,8 +308,15 @@ export default function ExploreMap() {
           const sc = scores.scores[gridKey(b.lat, b.lon, scores.grid)]?.score;
           const c = colourBy === "temp" ? tempColour(t) : sc === undefined ? "#577390" : scoreColour(sc);
           return (
-            <Marker key={b.slug} position={[b.lat, b.lon]} icon={pinIcon(b, c)} eventHandlers={{ click: () => navigate(`/beach/${b.slug}`) }}>
-              <Tooltip direction="top" offset={[0, -20]} className="tide-tip"><PinTip b={b} t={t} sc={sc} /></Tooltip>
+            <Marker key={b.slug} position={[b.lat, b.lon]} icon={pinIcon(b, c)} eventHandlers={{ click: () => navigate(`/beach/${b.slug}`), contextmenu: (e) => e.target.openPopup() }}>
+              <Tooltip direction="top" offset={[0, -20]} className="tide-tip"><PinTip b={b} t={t} sc={sc} /><span className="block font-mono text-[9px] text-[#8BA2B9]">right-click or long-press for directions</span></Tooltip>
+              <Popup className="tide-pop" closeButton={false} offset={[0, -16]}>
+                <span className="flex flex-col gap-1.5 p-1">
+                  <b className="text-sm">{b.name}</b>
+                  <a href={directionsUrl(b.lat, b.lon, b.name)} target="_blank" rel="noreferrer" data-testid={`map-pin-directions-${b.slug}`} className="font-mono text-[11px] text-[#0369A1] underline">directions</a>
+                  <a href={`/beach/${b.slug}`} onClick={(e) => { e.preventDefault(); navigate(`/beach/${b.slug}`); }} className="font-mono text-[11px] text-[#0369A1] underline">open beach page</a>
+                </span>
+              </Popup>
             </Marker>
           );
         })}
