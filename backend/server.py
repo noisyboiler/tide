@@ -1356,25 +1356,44 @@ def spawn(coro) -> None:
     task.add_done_callback(BG_TASKS.discard)
 
 
+async def photos_now(b: dict) -> None:
+    slug = b["slug"]
+    known = {x["page"] for x in BACKGROUNDS}
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            found = [f for f in await commons_photos_near(client, b["lat"], b["lon"], b["name"]) if f["page"] not in known]
+            fresh = (found[:10] if b.get("auto_photos") else await rank_photos(client, found)) if found else []
+    except Exception as exc:  # leave old photos in place and retry on a later run
+        logger.info("beach photos %s: %s", slug, exc)
+        return
+    if fresh:
+        await db.beach_photos.update_one({"slug": slug}, {"$set": {"slug": slug, "photos": fresh, "updated_at": now_iso()}}, upsert=True)
+    elif found:
+        await db.beach_photos.update_one({"slug": slug}, {"$set": {"photos": [], "updated_at": now_iso()}})
+    kept = (await db.beach_photos.find_one({"slug": slug}, {"_id": 0, "photos": 1}) or {}).get("photos", [])
+    await db.beaches.update_one({"slug": slug}, {"$set": {"photos_fetched": True, "photos_version": PHOTOS_VERSION, "photo_count": len(kept)}})
+
+
+PAGE_PHOTO_JOBS: dict = {}
+
+
+async def photos_for_visit(b: dict) -> None:
+    job = PAGE_PHOTO_JOBS.get(b["slug"])
+    if not job:
+        job = PAGE_PHOTO_JOBS[b["slug"]] = asyncio.create_task(photos_now(b))
+        job.add_done_callback(lambda _: PAGE_PHOTO_JOBS.pop(b["slug"], None))
+    try:
+        await asyncio.wait_for(asyncio.shield(job), 12)
+    except asyncio.TimeoutError:
+        pass
+
+
 async def fetch_photos_for(slug: str) -> None:
     async with PHOTO_LOCK:
         b = await db.beaches.find_one({"slug": slug, "photos_version": {"$ne": PHOTOS_VERSION}}, {"_id": 0})
         if not b:
             return
-        known = {x["page"] for x in BACKGROUNDS}
-        try:
-            async with httpx.AsyncClient(timeout=20) as client:
-                found = [f for f in await commons_photos_near(client, b["lat"], b["lon"], b["name"]) if f["page"] not in known]
-                fresh = (found[:10] if b.get("auto_photos") else await rank_photos(client, found)) if found else []
-        except Exception as exc:  # leave old photos in place and retry on a later run
-            logger.info("beach photos %s: %s", slug, exc)
-            return
-        if fresh:
-            await db.beach_photos.update_one({"slug": slug}, {"$set": {"slug": slug, "photos": fresh, "updated_at": now_iso()}}, upsert=True)
-        elif found:
-            await db.beach_photos.update_one({"slug": slug}, {"$set": {"photos": [], "updated_at": now_iso()}})
-        kept = (await db.beach_photos.find_one({"slug": slug}, {"_id": 0, "photos": 1}) or {}).get("photos", [])
-        await db.beaches.update_one({"slug": slug}, {"$set": {"photos_fetched": True, "photos_version": PHOTOS_VERSION, "photo_count": len(kept)}})
+        await photos_now(b)
         await asyncio.sleep(0.5)
 
 
@@ -2021,8 +2040,10 @@ async def beach_page(slug: str):
     ups = await db.coastal_photos.find({"is_deleted": False, "lat": {"$gte": b["lat"] - 0.36, "$lte": b["lat"] + 0.36}}, {"_id": 0}).limit(200).to_list(200)
     ups = [p for p in ups if p.get("lon") is not None and km_between(here, (p["lat"], p["lon"])) <= 40][:8]
     owners = {u["user_id"]: u async for u in db.users.find({"user_id": {"$in": [p["owner_id"] for p in ups]}}, {"_id": 0, "user_id": 1, "name": 1, "handle": 1})}
-    async with httpx.AsyncClient(timeout=8) as client:
-        conditions = await cached_conditions(client, b["lat"], b["lon"])
+    async def conds():
+        async with httpx.AsyncClient(timeout=8) as client:
+            return await cached_conditions(client, b["lat"], b["lon"])
+    conditions, _ = await asyncio.gather(conds(), photos_for_visit(b) if b.get("photos_version") != PHOTOS_VERSION else asyncio.sleep(0))
     stored = (await db.beach_photos.find_one({"slug": slug}, {"_id": 0, "photos": 1}) or {}).get("photos", [])
     seen = {p["url"] for p in picked}
     own = [{**{k: p[k] for k in SCENE_KEYS if p.get(k) is not None}, "km": round(km_between(here, (p["lat"], p["lon"])), 1)} for p in stored if p["url"] not in seen]
