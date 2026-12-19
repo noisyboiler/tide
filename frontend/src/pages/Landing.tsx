@@ -3,7 +3,7 @@ import { BeachSearch } from "../components/BeachSearch";
 import { CalmerNearby } from "../components/CalmerNearby";
 import { SafetyBadge } from "../components/SafetyBadge";
 import { Link } from "react-router-dom";
-import { Map, TreePalm } from "lucide-react";
+import { Map, TreePalm, Video } from "lucide-react";
 import { Logo } from "../components/Logo";
 import { useAuth } from "../lib/auth";
 import { Dismissible, ShowHiddenLink } from "../components/Dismissible";
@@ -97,6 +97,9 @@ export default function Landing() {
             <div className="flex flex-wrap gap-3">
               <Link to="/beaches" data-testid="landing-browse-beaches-btn" className="tide-btn flex items-center gap-2.5 rounded-full bg-[#F0F9FF] px-7 py-3.5 text-base font-semibold text-[#070F18] shadow-[0_0_40px_rgba(56,189,248,0.25)] hover:bg-white">
                 <TreePalm size={18} className="text-[#0EA5E9]" /> explore beaches
+              </Link>
+              <Link to="/cams" data-testid="landing-explore-cams-btn" className="tide-btn flex items-center gap-2.5 rounded-full border border-[#7DD3FC]/40 bg-[#070F18]/50 px-7 py-3.5 text-base font-semibold text-[#E0F2FE] backdrop-blur-md hover:bg-[#070F18]/80">
+                <Video size={18} className="text-[#7DD3FC]" /> explore cams
               </Link>
               <Link to="/map" data-testid="landing-coast-map-btn" className="tide-btn flex items-center gap-2.5 rounded-full border border-[#7DD3FC]/40 bg-[#070F18]/50 px-7 py-3.5 text-base font-semibold text-[#E0F2FE] backdrop-blur-md hover:bg-[#070F18]/80">
                 <Map size={18} className="text-[#7DD3FC]" /> coastal map

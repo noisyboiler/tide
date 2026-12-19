@@ -2784,6 +2784,34 @@ async def webcams_map(s: float = Query(ge=-90, le=90), n: float = Query(ge=-90, 
     return result
 
 
+@api.get("/beach-cams")
+async def beach_cams(offset: int = Query(0, ge=0, le=950), country: Optional[str] = Query(None, max_length=60), live: bool = False):
+    cc = None
+    if country:
+        import pycountry
+        try:
+            cc = pycountry.countries.search_fuzzy(country)[0].alpha_2
+        except LookupError:
+            return {"items": [], "more": False}
+    key = ("list", offset, cc, live)
+    hit = WEBCAM_CACHE.get(key)
+    if hit and hit[0] > time.time() - 600:
+        return hit[1]
+    params = {"categories": "beach", "sortKey": "popularity", "sortDirection": "desc", "limit": 48, "offset": offset, "include": "images,location,player,urls,categories"}
+    if cc:
+        params["countries"] = cc
+    rows = await windy(params)
+    cams = [c for c in (cam_row(x) for x in rows) if c and c["lat"] is not None and (c["live"] or not live)]
+    for c in cams:
+        near = await db.beaches.find({"lat": {"$gt": c["lat"] - 0.03, "$lt": c["lat"] + 0.03}, "lon": {"$gt": c["lon"] - 0.045, "$lt": c["lon"] + 0.045}},
+                                     {"_id": 0, "slug": 1, "name": 1, "lat": 1, "lon": 1}).to_list(60)
+        best = min(near, key=lambda b: km_between((c["lat"], c["lon"]), (b["lat"], b["lon"])), default=None)
+        c["beach_link"] = {"slug": best["slug"], "name": best["name"]} if best and km_between((c["lat"], c["lon"]), (best["lat"], best["lon"])) <= 3 else None
+    result = {"items": cams, "more": len(rows) == 48}
+    WEBCAM_CACHE[key] = (time.time(), result)
+    return result
+
+
 @api.get("/cam-of-the-day")
 async def cam_of_the_day():
     now = datetime.now(timezone.utc)
