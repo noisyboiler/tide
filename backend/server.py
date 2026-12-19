@@ -2637,6 +2637,19 @@ async def beach_events(slug: str):
     return {"status": status, "items": (saved or {}).get("items") or [] if fresh else [], "searched_at": (saved or {}).get("at")}
 
 
+@api.get("/events-near")
+async def events_near(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180)):
+    here = (round(lat, 2), round(lon, 2))
+    span = min(0.6 / max(math.cos(math.radians(here[0])), 0.2), 3)
+    rows = await db.beaches.find({"lat": {"$gt": here[0] - 0.6, "$lt": here[0] + 0.6}, "lon": {"$gt": here[1] - span, "$lt": here[1] + span}},
+                                 {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1}).to_list(2000)
+    rows = [r for r in rows if r.get("slug") and r["name"].strip().lower() not in GENERIC_BEACH]
+    best = min(rows, key=lambda r: km_between(here, (r["lat"], r["lon"])), default=None)
+    if not best or km_between(here, (best["lat"], best["lon"])) > 60:
+        return {"beach": None}
+    return {"beach": {**best, "km": round(km_between(here, (best["lat"], best["lon"])), 1)}}
+
+
 @api.post("/beach-pages/{slug}/events/search")
 async def start_event_search(slug: str):
     if not await db.beaches.find_one({"slug": slug}, {"_id": 1}):

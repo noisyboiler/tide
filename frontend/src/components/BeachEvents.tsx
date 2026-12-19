@@ -8,7 +8,7 @@ interface Res { status: "none" | "searching" | "ready" | "failed"; items: Ev[]; 
 
 const fmt = (d?: string | null) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) : "");
 
-export function BeachEvents({ slug, name }: { slug: string; name: string }) {
+export function BeachEvents({ slug, name, title, className = "mt-10" }: { slug: string; name: string; title?: string; className?: string }) {
   const [r, setR] = useState<Res | null>(null);
   const cur = useRef(slug);
   cur.current = slug;
@@ -29,8 +29,8 @@ export function BeachEvents({ slug, name }: { slug: string; name: string }) {
   };
   if (!r) return null;
   return (
-    <section data-testid="beach-events" className="mt-10">
-      <h2 className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.25em] text-[#F472B6]"><CalendarDays size={13} /> upcoming events near {name}</h2>
+    <section data-testid="beach-events" className={className}>
+      <h2 className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.25em] text-[#F472B6]"><CalendarDays size={13} /> {title || `upcoming events near ${name}`}</h2>
       {r.status === "none" && (
         <button data-testid="beach-events-find" onClick={find} className="mt-4 flex items-center gap-2 rounded-full border border-[#F472B6]/50 px-4 py-2 text-sm text-[#FBCFE8] transition-colors hover:bg-[#F472B6]/10">
           <Search size={14} /> find events on local websites
