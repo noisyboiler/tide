@@ -3649,6 +3649,8 @@ async def beach_fact(slug: str):
 
 
 FACT_WARM = {"busy": False}
+BEACH_TITLE = re.compile(r"(?i)\b(beach|beaches|bay|cove|sands|strand|playa|plage|praia|spiaggia|plaża|lido|shore|bucht|machair|lagoon)\b")
+BEACH_FACTS = {"fact.facts.0": {"$exists": True}, "fact.title": {"$regex": BEACH_TITLE.pattern}, "photo_count": {"$gt": 0}}
 
 
 async def warm_facts(n: int) -> None:
@@ -3658,8 +3660,13 @@ async def warm_facts(n: int) -> None:
     try:
         pool = [d async for d in db.beaches.find({"photo_count": {"$gt": 0}, "fact": {"$exists": False}}, {"_id": 0, "slug": 1}).sort("views", -1).limit(400)]
         random.shuffle(pool)
-        for d in pool[:n]:
-            await beach_fact(d["slug"])
+        made = 0
+        for d in pool[:n * 4]:
+            if made >= n:
+                break
+            w = await beach_wiki(d["slug"])
+            if w.get("title") and BEACH_TITLE.search(w["title"]) and (await beach_fact(d["slug"])).get("fact"):
+                made += 1
     finally:
         FACT_WARM["busy"] = False
 
@@ -3667,10 +3674,10 @@ async def warm_facts(n: int) -> None:
 @api.get("/fun-facts")
 async def fun_facts(n: int = Query(12, ge=1, le=30)):
     rows = [d async for d in db.beaches.aggregate([
-        {"$match": {"fact.facts.0": {"$exists": True}, "photo_count": {"$gt": 0}}},
+        {"$match": BEACH_FACTS},
         {"$sample": {"size": n}},
         {"$project": {"_id": 0, "slug": 1, "name": 1, "area": 1, "facts": "$fact.facts", "source": "$fact.source"}}])]
-    if await db.beaches.count_documents({"fact.facts.0": {"$exists": True}}) < 60:
+    if await db.beaches.count_documents(BEACH_FACTS) < 60:
         spawn(warm_facts(8))
     out = []
     for r in rows:
