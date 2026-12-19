@@ -1321,7 +1321,7 @@ def place_slugs(area: str) -> dict:
     return {"country_slug": slugify(parts[-1]) if parts else "", "region_slug": slugify(parts[-2]) if len(parts) >= 2 else ""}
 
 
-async def remember_beaches(rows: list[dict], auto_photos: bool = True) -> list[dict]:
+async def remember_beaches(rows: list[dict], auto_photos: bool = True, fetch: bool = True) -> list[dict]:
     out = []
     for row in rows:
         lat, lon = round(row["lat"], 4), round(row["lon"], 4)
@@ -1337,7 +1337,8 @@ async def remember_beaches(rows: list[dict], auto_photos: bool = True) -> list[d
                    **place_slugs(row.get("area", "")), "auto_photos": auto_photos}
             try:
                 await db.beaches.insert_one(doc.copy())
-                spawn(fetch_photos_for(doc["slug"]))
+                if fetch:
+                    spawn(fetch_photos_for(doc["slug"]))
             except DuplicateKeyError:
                 doc = await db.beaches.find_one({"lat": lat, "lon": lon}, {"_id": 0, "slug": 1}) or doc
         out.append({**row, "slug": doc["slug"]})
@@ -1596,6 +1597,145 @@ async def seed_boxes(lane: dict = BOX_SEEDS) -> None:
         logger.info("box seed %s: %d beaches", run, total)
 
 
+BULK_OVERPASS = ("https://overpass.openstreetmap.fr/api/interpreter", "https://overpass-api.de/api/interpreter",
+                 "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter")
+BULK_Q = '[out:json][timeout:120];way["natural"="coastline"]({b})->.c;nwr["natural"="beach"]["name"]({b})(around.c:1500);out tags center;'
+
+
+class OverpassTooBig(Exception):
+    pass
+
+
+async def overpass_bulk(client: httpx.AsyncClient, box: tuple, first: int) -> list:
+    q = BULK_Q.format(b=f"{box[0]},{box[2]},{box[1]},{box[3]}")
+    errors = 0
+    for i in range(len(BULK_OVERPASS)):
+        url = BULK_OVERPASS[(first + i) % len(BULK_OVERPASS)]
+        try:
+            r = await client.post(url, data={"data": q})
+            if r.status_code in (429, 503, 504):
+                errors += 1
+                continue
+            r.raise_for_status()
+            d = r.json()
+        except (httpx.HTTPError, ValueError):
+            errors += 1
+            continue
+        if "runtime error" in (d.get("remark") or ""):
+            if "Query timed out" in d["remark"] or "out of memory" in d["remark"]:
+                raise OverpassTooBig()
+            errors += 1
+            continue
+        return d.get("elements", [])
+    raise httpx.HTTPError(f"all overpass servers failed ({errors})")
+
+
+class Places:
+    def __init__(self) -> None:
+        self.country: dict = {}
+        self.region: dict = {}
+        self.rg = None
+
+    async def lookup(self, pts: list) -> list:
+        if self.rg is None:
+            import reverse_geocoder
+            self.rg = await asyncio.to_thread(lambda: reverse_geocoder.RGeocoder(mode=1, verbose=False))
+        return await asyncio.to_thread(self.rg.query, pts)
+
+    @staticmethod
+    def region_key(g: dict) -> str:
+        return g["admin2"] if g["cc"] == "GB" and g.get("admin2") else g.get("admin1") or ""
+
+    async def learn(self) -> None:
+        docs = [d async for d in db.beaches.find({"area": {"$regex": ","}}, {"_id": 0, "lat": 1, "lon": 1, "area": 1})]
+        geo = await self.lookup([(d["lat"], d["lon"]) for d in docs]) if docs else []
+        cc: dict = {}
+        reg: dict = {}
+        for d, g in zip(docs, geo):
+            parts = [x.strip() for x in d["area"].split(",") if x.strip()]
+            cc.setdefault(g["cc"], Counter())[parts[-1]] += 1
+            if len(parts) >= 3:
+                reg.setdefault((g["cc"], self.region_key(g)), Counter())[parts[-2]] += 1
+        self.country = {k: c.most_common(1)[0][0] for k, c in cc.items() if c.most_common(1)[0][1] >= 2}
+        self.region = {k: c.most_common(1)[0][0] for k, c in reg.items() if c.most_common(1)[0][1] >= 2}
+
+    async def areas(self, pts: list) -> list[str]:
+        import pycountry
+        out = []
+        for g in await self.lookup(pts):
+            country = self.country.get(g["cc"])
+            if not country:
+                c = pycountry.countries.get(alpha_2=g["cc"])
+                country = (getattr(c, "common_name", None) or c.name) if c else g["cc"]
+            region = self.region.get((g["cc"], self.region_key(g))) or self.region_key(g)
+            out.append(", ".join(x for x in dict.fromkeys([g["name"], region, country]) if x))
+        return out
+
+
+BULK_RUN = "osm-bulk-coast-2026-12"
+BULK_STEP = 3.0
+
+
+async def bulk_worker(n: int, places: Places) -> None:
+    async with httpx.AsyncClient(timeout=150, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool)"}) as client:
+        while True:
+            t = await db.bulk_tiles.find_one_and_update({"status": "todo"}, {"$set": {"status": "doing"}}, sort=[("priority", -1)])
+            if not t:
+                return
+            box = tuple(t["box"])
+            try:
+                els = await overpass_bulk(client, box, n)
+            except OverpassTooBig:
+                half_la, half_lo = (box[1] - box[0]) / 2, (box[3] - box[2]) / 2
+                kids = [{"box": [box[0] + i * half_la, box[0] + (i + 1) * half_la, box[2] + j * half_lo, box[2] + (j + 1) * half_lo], "status": "todo", "priority": t["priority"]}
+                        for i in range(2) for j in range(2)]
+                await db.bulk_tiles.insert_many(kids)
+                await db.bulk_tiles.update_one({"_id": t["_id"]}, {"$set": {"status": "split"}})
+                continue
+            except httpx.HTTPError as exc:
+                logger.info("bulk osm %s busy: %s", box, exc)
+                await db.bulk_tiles.update_one({"_id": t["_id"]}, {"$set": {"status": "todo"}, "$inc": {"tries": 1, "priority": -1}})
+                await asyncio.sleep(90)
+                continue
+            rows, seen = [], set()
+            for e in els:
+                tags = e.get("tags", {})
+                name = (tags.get("name:en") or tags.get("name") or "").strip()
+                lat, lon = (e.get("lat"), e.get("lon")) if e["type"] == "node" else ((e.get("center") or {}).get("lat"), (e.get("center") or {}).get("lon"))
+                if not name or lat is None or name.lower() in GENERIC_BEACH or re.search(r"(?i)naturist|nudist|\bfkk\b", name) or tags.get("access") == "private":
+                    continue
+                if not (box[0] <= lat < box[1] and box[2] <= lon < box[3]) or (name.lower(), round(lat, 3), round(lon, 3)) in seen:
+                    continue
+                seen.add((name.lower(), round(lat, 3), round(lon, 3)))
+                rows.append({"name": name[:120], "lat": lat, "lon": lon})
+            fresh = [r for r in rows if not await is_known_beach(r)]
+            if fresh:
+                for r, area in zip(fresh, await places.areas([(r["lat"], r["lon"]) for r in fresh])):
+                    r["area"] = area
+                await remember_beaches(fresh, fetch=False)
+            await db.bulk_tiles.update_one({"_id": t["_id"]}, {"$set": {"status": "done", "found": len(rows), "added": len(fresh), "at": now_iso()}})
+            await db.seed_runs.update_one({"run": BULK_RUN}, {"$inc": {"found": len(fresh), "tiles": 1}}, upsert=True)
+            await asyncio.sleep(1)
+
+
+async def bulk_osm_import() -> None:
+    await asyncio.sleep(30)
+    if not await db.bulk_tiles.find_one({}, {"_id": 1}):
+        counts = Counter()
+        async for b in db.beaches.find({}, {"_id": 0, "lat": 1, "lon": 1}):
+            counts[(math.floor(b["lat"] / BULK_STEP), math.floor(b["lon"] / BULK_STEP))] += 1
+        tiles_ = [{"box": [la * BULK_STEP, (la + 1) * BULK_STEP, lo * BULK_STEP, (lo + 1) * BULK_STEP], "status": "todo",
+                   "priority": counts.get((la, lo), 0) + sum(counts.get((la + a, lo + b), 0) for a in (-1, 0, 1) for b in (-1, 0, 1)) / 10}
+                  for la in range(int(-57 // BULK_STEP), int(81 // BULK_STEP)) for lo in range(int(-180 // BULK_STEP), int(180 // BULK_STEP))]
+        await db.bulk_tiles.insert_many(tiles_)
+    await db.bulk_tiles.update_many({"status": "doing"}, {"$set": {"status": "todo"}})
+    places = Places()
+    await places.learn()
+    await asyncio.gather(*(bulk_worker(i, places) for i in range(2)))
+    await db.seed_runs.update_one({"run": BULK_RUN}, {"$set": {"count": 1, "created_at": now_iso()}}, upsert=True)
+    logger.info("bulk osm import finished")
+
+
 async def seed_coasts() -> None:
     for run, rows in COAST_SEEDS.items():
         if await db.seed_runs.find_one({"run": run}):
@@ -1767,6 +1907,7 @@ async def seed_famous_beaches() -> None:
     spawn(seed_boxes(POLAR_LANE))
     spawn(seed_boxes(BALTIC_LANE))
     spawn(seed_boxes(NORTH_LANE))
+    spawn(bulk_osm_import())
     spawn(access_sweep())
     spawn(seed_antarctica())
     await seed_boxes()
