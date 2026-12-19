@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Bus, Car, Footprints, Navigation } from "lucide-react";
+import { AlarmClock, Bus, Car, Footprints, Navigation } from "lucide-react";
 import { api } from "../lib/api";
 import { directionsUrl, duration } from "../lib/directions";
 import { useMyLocation } from "../lib/location";
@@ -7,7 +7,28 @@ import { track } from "../lib/track";
 
 interface Travel { straight_km: number; drive?: { min: number; km: number }; walk?: { min: number; km: number } }
 
-export function BeachDirections({ name, lat, lon }: { name: string; lat: number; lon: number }) {
+interface Leave { mode?: string; travel_min?: number; plans: { goal: string; day: string; arrive: string; leave: string; late: boolean; rating?: string | null }[]; no_daylight_low?: boolean }
+
+function LeaveTimes({ slug, from }: { slug: string; from: [number, number] }) {
+  const [l, setL] = useState<Leave | null>(null);
+  useEffect(() => { api<Leave>(`/beach-pages/${slug}/leave?from_lat=${from[0]}&from_lon=${from[1]}`).then(setL).catch(() => {}); }, [slug, from[0], from[1]]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!l?.plans.length) return null;
+  return (
+    <ul data-testid="beach-leave-times" className="mt-1 space-y-0.5 text-[11px] text-[#E0F2FE]">
+      {l.plans.map((p) => (
+        <li key={p.goal} data-testid={`beach-leave-${p.goal.replace(/\s+/g, "-")}`} className="flex items-center gap-1.5">
+          <AlarmClock size={11} className="shrink-0 text-[#FCD34D]" />
+          {p.late
+            ? <span>leave now for the {p.goal}{p.rating ? ` (${p.rating})` : ""} at {p.arrive}{p.day === "tomorrow" ? " tomorrow" : ""}: you'd arrive about {l.travel_min} min later</span>
+            : <span>leave <b>{p.leave}</b>{p.day === "tomorrow" ? " tomorrow" : ""} to arrive for the {p.goal}{p.rating ? ` (${p.rating})` : ""} at {p.arrive}</span>}
+        </li>
+      ))}
+      {l.no_daylight_low && <li className="text-[10px] text-[#8BA2B9]">no low tide in daylight today or tomorrow</li>}
+    </ul>
+  );
+}
+
+export function BeachDirections({ name, lat, lon, slug }: { name: string; lat: number; lon: number; slug: string }) {
   const me = useMyLocation();
   const ready = me.status === "granted" && me.nameLat !== undefined && me.nameLon !== undefined;
   const [t, setT] = useState<Travel | null>(null);
@@ -36,6 +57,7 @@ export function BeachDirections({ name, lat, lon }: { name: string; lat: number;
           )}
         </div>
       )}
+      {t && !here && ready && <LeaveTimes slug={slug} from={[me.nameLat!, me.nameLon!]} />}
     </div>
   );
 }

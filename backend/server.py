@@ -3205,28 +3205,47 @@ async def nominatim_near(params: dict, lat: float, lon: float, km: float) -> lis
             continue
         tags = x.get("extratags") or {}
         out.append({"name": x.get("name") or None, "lat": la, "lon": lo, "km": round(km_between((lat, lon), (la, lo)), 2),
-                    "fee": tags.get("fee"), "capacity": tags.get("capacity"), "access": tags.get("access"), "type": x.get("type")})
+                    "fee": tags.get("fee"), "capacity": tags.get("capacity"), "access": tags.get("access"), "type": x.get("type"),
+                    "wheelchair": tags.get("wheelchair") or tags.get("toilets:wheelchair"), "hours": tags.get("opening_hours"), "tags": tags})
     return sorted(out, key=lambda r: r["km"])
 
 
 @api.get("/beach-pages/{slug}/access")
 async def beach_access(slug: str):
     saved = await db.beach_access.find_one({"slug": slug}, {"_id": 0})
-    if saved and saved.get("at", 0) > time.time() - 30 * 86400:
+    if saved and saved.get("at", 0) > time.time() - 30 * 86400 and saved.get("v") == 2:
         return saved
-    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "lat": 1, "lon": 1})
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "lat": 1, "lon": 1, "name": 1})
     if not b:
         raise HTTPException(404, "Beach not found")
     try:
         parking = await nominatim_near({"amenity": "parking"}, b["lat"], b["lon"], 1.5)
         bus = await nominatim_near({"q": "bus stop"}, b["lat"], b["lon"], 1.2)
+        toilets = await nominatim_near({"amenity": "toilets"}, b["lat"], b["lon"], 1.0)
+        showers = await nominatim_near({"amenity": "shower"}, b["lat"], b["lon"], 1.0)
+        cafes = await nominatim_near({"amenity": "cafe"}, b["lat"], b["lon"], 1.0)
+        guards = await nominatim_near({"q": "lifeguard"}, b["lat"], b["lon"], 1.5)
+        selfs = await nominatim_near({"q": b["name"]}, b["lat"], b["lon"], 1.0)
     except (httpx.HTTPError, ValueError):
         if saved:
             return saved
         raise HTTPException(503, "Parking and bus stops are out of reach right now")
     parking = [p for p in parking if p["access"] not in ("private", "customers", "no")][:5]
     bus = [p for p in bus if p["type"] in ("bus_stop", "platform", "stop_position", "station")][:5]
-    doc = {"slug": slug, "parking": parking, "bus": bus, "at": time.time()}
+    beach_tags = next((x.get("tags") or {} for x in selfs if x["type"] == "beach"), {})
+    trim = lambda rows: [{k: v for k, v in r.items() if k != "tags"} for r in rows]
+    toilets_ok = [t for t in toilets if (t.get("tags") or {}).get("wheelchair") in ("yes", "designated") or (t.get("tags") or {}).get("toilets:wheelchair") in ("yes", "designated")]
+    wheelchair_tags = " ".join(f"{k}={v}" for k, v in beach_tags.items()).lower()
+    access = {
+        "step_free": beach_tags.get("wheelchair") in ("yes", "designated", "limited") and beach_tags.get("wheelchair"),
+        "beach_wheelchair": bool(re.search(r"beach_wheelchair|beach wheelchair|amphibious|tiralo|hippocampe|audiolaplage", wheelchair_tags)),
+        "accessible_toilets": len(toilets_ok),
+        "accessible_parking": sum(1 for p in parking if (p.get("tags") or {}).get("capacity:disabled") not in (None, "no", "0") or (p.get("tags") or {}).get("wheelchair") == "yes"),
+        "note": beach_tags.get("wheelchair:description"),
+    }
+    doc = {"slug": slug, "v": 2, "parking": trim(parking), "bus": trim(bus), "toilets": trim(toilets[:4]), "showers": trim(showers[:3]), "cafes": trim(cafes[:4]),
+           "lifeguards": trim([g for g in guards if re.search(r"(?i)lifeguard|rettung|sauvet|socorr|salvataggio|ratown|wopr|dlrg", f"{g['name'] or ''} {g['type']}")][:3]),
+           "accessibility": access, "at": time.time()}
     await db.beach_access.update_one({"slug": slug}, {"$set": doc}, upsert=True)
     return doc
 
@@ -3255,6 +3274,47 @@ async def travel(from_lat: float = Query(ge=-90, le=90), from_lon: float = Query
         TRAVEL_CACHE.clear()
     TRAVEL_CACHE[key] = (time.time(), out)
     return out
+
+
+@api.get("/beach-pages/{slug}/leave")
+async def beach_leave(slug: str, from_lat: float = Query(ge=-90, le=90), from_lon: float = Query(ge=-180, le=180)):
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "lat": 1, "lon": 1})
+    if not b:
+        raise HTTPException(404, "Beach not found")
+    trip = await travel(from_lat, from_lon, b["lat"], b["lon"])
+    walk_ok = trip.get("walk") and trip["walk"]["min"] <= 30
+    leg = ("walk", trip["walk"]) if walk_ok else ("drive", trip["drive"]) if trip.get("drive") else (None, None)
+    if not leg[1]:
+        return {"plans": [], "reason": "no route found"}
+    wx = await get_weather(b["lat"], b["lon"])
+    off = timedelta(seconds=wx.get("utc_offset_seconds") or 0)
+    now = datetime.now(timezone.utc) + off
+    need = timedelta(minutes=leg[1]["min"] + 10)
+    goals = []
+    for day in (0, 1):
+        t = await tides(round(b["lat"], 2), round(b["lon"], 2), day)
+        if not t.get("date"):
+            continue
+        for e in t.get("events") or []:
+            stamp = datetime.fromisoformat(f"{t['date']}T{e['time']}")
+            if e["type"] == "low" and t.get("sunrise") and t["sunrise"] <= e["time"] <= (t.get("sunset") or "23:59") and stamp - need > now.replace(tzinfo=None):
+                goals.append(("low tide", stamp, "today" if day == 0 else "tomorrow"))
+                break
+        if goals:
+            break
+    swim = (await best_swim_time(b["lat"], b["lon"]))["best"]
+    if swim:
+        date = now.date() + timedelta(days=0 if swim["day"] == "today" else 1)
+        goals.append(("calmest swim", datetime.fromisoformat(f"{date}T{swim['time']}"), swim["day"]))
+    plans = []
+    for goal, arrive, day in goals:
+        leave = arrive - need
+        late = leave < now.replace(tzinfo=None)
+        if late and now.replace(tzinfo=None) - leave > timedelta(minutes=45):
+            continue
+        plans.append({"goal": goal, "day": day, "arrive": arrive.strftime("%H:%M"), "leave": leave.strftime("%H:%M"), "late": late,
+                      "rating": swim["rating"] if goal == "calmest swim" and swim else None})
+    return {"mode": leg[0], "travel_min": leg[1]["min"], "plans": plans, "no_daylight_low": not any(g[0] == "low tide" for g in goals)}
 
 
 @api.get("/beaches-near")

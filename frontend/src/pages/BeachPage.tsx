@@ -203,7 +203,7 @@ export default function BeachPage() {
           <div className="flex items-end gap-3">
             <Link to={`/map?lat=${b.lat.toFixed(4)}&lon=${b.lon.toFixed(4)}&z=12`} data-testid="beach-page-map-link" aria-label={`Show ${b.name} on the coastal map`} title="open the coastal map here"
               className="block transition-transform hover:scale-105"><PhotoMap lat={b.lat} lon={b.lon} className="w-40 hover:border-[#38BDF8]" testId="beach-page-map" /></Link>
-            <BeachDirections name={b.name} lat={b.lat} lon={b.lon} />
+            <BeachDirections name={b.name} lat={b.lat} lon={b.lon} slug={b.slug} />
             <ShareBeachButton name={b.name} area={b.area} slug={b.slug} />
           </div>
         </div>
