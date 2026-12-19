@@ -1859,7 +1859,7 @@ async def beach_page(slug: str):
     own = [{**{k: p[k] for k in SCENE_KEYS if p.get(k) is not None}, "km": round(km_between(here, (p["lat"], p["lon"])), 1)} for p in stored if p["url"] not in seen]
     best = [p for p in own if p.get("quality")]
     photos = (best + sorted([p for p in own if not p.get("quality")] + picked, key=lambda p: p["km"]))[:12]
-    return {**{k: b[k] for k in ("slug", "name", "area", "lat", "lon")}, "conditions": conditions, "safety": swim_safety(conditions),
+    return {**{k: b[k] for k in ("slug", "name", "area", "lat", "lon")}, "conditions": conditions, "safety": swim_safety(conditions, b["lat"]),
             "photos": [coastal_out(p, owners.get(p["owner_id"])) for p in ups] + photos}
 
 
@@ -2324,12 +2324,40 @@ COLLECTIONS = {
     "surf": {"title": "surf today", "blurb": "rideable waves of 1 to 2.5 m from today's sea readings. for surfers, not swimmers: check local conditions"},
     "family": {"title": "calm for families", "blurb": "flat water under half a metre and the warmest seas right now"},
     "coves": {"title": "hidden coves", "blurb": "small coves, calas and calanques tucked into the coast"},
+    "polar": {"title": "ice and penguins", "blurb": "the wildest beaches at the ends of the earth, from Antarctic penguin shores to Arctic ice coasts, with live cams from the polar stations. look, don't swim"},
 }
 COLLECTION_CACHE: dict = {}
 BEACH_ROW = {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1, "views": 1}
 
 
+async def polar_cams() -> list[dict]:
+    hit = WEBCAM_CACHE.get("polar")
+    if hit and hit[0] > time.time() - 480:
+        return hit[1]
+    cams: list[dict] = []
+    for bbox in ("-50,180,-90,-180", "90,180,63,-180"):
+        try:
+            rows = await windy({"bbox": bbox, "zoom": 3, "limit": 50, "include": "images,location,player,urls,categories"})
+        except HTTPException:
+            rows = []
+        cams += [c for c in (cam_row(x) for x in rows) if c and c["lat"] is not None]
+    WEBCAM_CACHE["polar"] = (time.time(), cams)
+    return cams
+
+
+async def polar_collection() -> list[dict]:
+    rows = await db.beaches.find({"$or": [{"lat": {"$lte": -50}}, {"lat": {"$gte": 63}}]}, {**BEACH_ROW, "photo_count": 1}).to_list(3000)
+    cams = await polar_cams()
+    for b in rows:
+        near = min(((km_between((b["lat"], b["lon"]), (c["lat"], c["lon"])), c) for c in cams), key=lambda x: x[0], default=None)
+        b["cam"] = {k: near[1][k] for k in ("id", "title", "preview", "link", "live")} if near and near[0] <= 40 else None
+    rows.sort(key=lambda b: (not b["cam"], b["lat"] > -60, not b.get("photo_count"), -abs(b["lat"])))
+    return rows[:120]
+
+
 async def collection_rows(key: str) -> list[dict]:
+    if key == "polar":
+        return await polar_collection()
     if key == "coves":
         rows = await db.beaches.find({"name": COVE_RE, "photo_count": {"$gt": 0}}, BEACH_ROW).sort([("photo_count", -1), ("views", -1)]).limit(120).to_list(120)
         return rows
@@ -2385,19 +2413,24 @@ async def collection(key: str):
     if key not in COLLECTIONS:
         raise HTTPException(404, "No such collection")
     hit = COLLECTION_CACHE.get(key)
-    if hit and hit[0] > time.time() - 1200:
+    if hit and hit[0] > time.time() - (480 if key == "polar" else 1200):
         return hit[1]
     rows = await collection_rows(key)
-    if key != "coves":
+    if key not in ("coves", "polar"):
         async with httpx.AsyncClient(timeout=8) as client:
             reads = await asyncio.gather(*(own_reading(client, b) for b in rows[:90]))
         fits = (lambda c: c.get("wave_height") is not None and 1.0 <= c["wave_height"] <= 2.5) if key == "surf" else (
             lambda c: c.get("wave_height") is not None and c["wave_height"] < 0.5 and (c.get("water_temp") or 0) >= 17)
         rows = [{**b, "wave": c["wave_height"], "temp": c.get("water_temp"), "period": c.get("wave_period")} for b, c in zip(rows, reads) if c and fits(c)]
     covers = await asyncio.gather(*(beach_cover(b) for b in rows[:60]), return_exceptions=True)
-    items = [{**{k: v for k, v in b.items() if k != "views"}, "photo": (c or {}).get("url") if isinstance(c, dict) else None} for b, c in zip(rows, covers)]
+    items = [{**{k: v for k, v in b.items() if k not in ("views", "photo_count")}, "photo": (c or {}).get("url") if isinstance(c, dict) else None} for b, c in zip(rows, covers)]
+    if key == "polar":
+        items = [{**x, "photo": x["photo"] or (x.get("cam") or {}).get("preview")} for x in items]
     items = [x for x in items if x["photo"]] + [x for x in items if not x["photo"]]
     result = {"key": key, **COLLECTIONS[key], "items": items[:48]}
+    if key == "polar":
+        cams = await polar_cams()
+        result["cams"] = sorted(cams, key=lambda c: c["lat"])[:12]
     if items:
         COLLECTION_CACHE[key] = (time.time(), result)
     return result
@@ -2947,10 +2980,18 @@ async def search_beaches(q: str = Query(min_length=2, max_length=80), lat: Optio
     return await with_swim_safety(out)
 
 
-def swim_safety(c: Optional[dict]) -> Optional[dict]:
+def swim_safety(c: Optional[dict], lat: Optional[float] = None) -> Optional[dict]:
+    t = (c or {}).get("water_temp")
+    polar = lat is not None and abs(lat) >= 55
+    if t is not None and t <= 0:
+        return {"level": "danger", "kind": "ice", "text": f"sea ice likely · freezing water, {t:.0f}°C"}
+    if t is not None and t < 5:
+        return {"level": "danger", "kind": "ice" if polar else "cold", "text": f"freezing water · {t:.0f}°C, cold shock risk"}
+    if (not c or c.get("wave_height") is None) and polar:
+        return {"level": "danger", "kind": "ice", "text": "sea ice may cover the water · no wave reading"}
     if not c or c.get("wave_height") is None:
         return {"level": "unknown", "text": "swim conditions unavailable · check local signs"}
-    h, t = c["wave_height"], c.get("water_temp")
+    h = c["wave_height"]
     if h >= 1.25:
         return {"level": "danger", "text": f"not safe to swim · {h:.1f} m waves"}
     if t is not None and t < 12:
@@ -2963,7 +3004,7 @@ def swim_safety(c: Optional[dict]) -> Optional[dict]:
 async def with_swim_safety(rows: list[dict]) -> list[dict]:
     async with httpx.AsyncClient(timeout=8) as client:
         conds = await asyncio.gather(*(cached_conditions(client, r["lat"], r["lon"]) for r in rows), return_exceptions=True)
-    return [{**r, "safety": swim_safety(None if isinstance(c, Exception) else c)} for r, c in zip(rows, conds)]
+    return [{**r, "safety": swim_safety(None if isinstance(c, Exception) else c, r.get("lat"))} for r, c in zip(rows, conds)]
 
 
 PLACE_CACHE: dict = {}

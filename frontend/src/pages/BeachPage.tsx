@@ -22,6 +22,7 @@ import { BeachEvents } from "../components/BeachEvents";
 import { BeachWeather } from "../components/BeachWeather";
 import { BeachPlanner } from "../components/BeachPlanner";
 import { WeatherWarning } from "../components/WeatherWarning";
+import { IceNotice } from "../components/IceNotice";
 import { setSeaWave } from "../lib/seaAmbience";
 import { BeachSwimScore } from "../components/SwimScore";
 import { TideRange } from "../components/TideRange";
@@ -35,7 +36,7 @@ import { tidyTitle } from "../components/PhotoInfoCard";
 interface BeachData {
   slug: string; name: string; area: string; lat: number; lon: number;
   conditions: { water_temp?: number | null; wave_height?: number | null; wave_period?: number | null } | null;
-  safety?: { level: "danger" | "warn" | "ok" | "unknown"; text: string } | null;
+  safety?: { level: "danger" | "warn" | "ok" | "unknown"; text: string; kind?: string } | null;
   photos: (Scene & { km?: number })[];
 }
 
@@ -190,7 +191,8 @@ export default function BeachPage() {
             <h1 data-testid="beach-page-name" className="mt-2 font-display text-4xl font-bold tracking-tight sm:text-5xl lg:text-6xl">{b.name}</h1>
             <p className="mt-2 flex items-center gap-1.5 text-sm text-[#C9DCEC]"><MapPin size={14} className="text-[#FF6B6B]" />{b.area || formatCoords(b.lat, b.lon)}</p>
             {b.safety && <div className="mt-3"><SafetyBadge s={b.safety} testId="beach-page-safety" big /></div>}
-            {b.safety?.level === "danger" && <CalmerNearby slug={b.slug} />}
+            {b.safety?.kind === "ice" && <IceNotice text={b.safety.text} />}
+            {b.safety?.level === "danger" && !b.safety.kind && <CalmerNearby slug={b.slug} />}
             <WeatherWarning lat={b.lat} lon={b.lon} />
           </div>
           <div className="flex items-end gap-3">
