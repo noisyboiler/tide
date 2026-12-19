@@ -63,7 +63,7 @@ export default function ExploreCams() {
           <Link to="/" aria-label="Back to Tide"><Logo /></Link>
           <Link to="/beaches" className="flex items-center gap-1.5 font-mono text-xs text-[#C9DCEC] hover:text-white"><ArrowLeft size={13} /> all beaches</Link>
         </div>
-        <p className="mt-12 flex items-center gap-2 font-mono text-xs uppercase tracking-[0.25em] text-[#7DD3FC]"><Video size={13} /> explore beach cams</p>
+        <p className="mt-12 flex items-center gap-2 font-mono text-xs uppercase tracking-[0.25em] text-[#7DD3FC]"><Video size={13} /> explore beach live feeds</p>
         <h1 data-testid="explore-cams-title" className="mt-2 font-display text-4xl font-bold tracking-tight sm:text-5xl">beach webcams</h1>
         <p className="mt-3 max-w-2xl text-sm text-[#C9DCEC]">webcams looking at beaches around the world{byDistance ? ", closest to you first" : ", most watched first"}. tap one to watch, or jump to the tides for the beach in view</p>
         <div className="mt-6 flex flex-wrap items-center gap-2">
