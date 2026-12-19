@@ -8,6 +8,7 @@ import { Logo } from "../components/Logo";
 import { TideLoader } from "../components/TideLoader";
 import { WeekendForecast } from "../components/WeekendForecast";
 import { RegionMap } from "../components/RegionMap";
+import { League } from "../components/BeachLeague";
 
 interface Item { slug: string; name: string; area: string; lat: number; lon: number }
 const PAGE_SIZE = 150;
@@ -101,14 +102,9 @@ export default function CountryBeaches() {
         <p className="mt-3 text-sm text-[#8BA2B9]">{region && `${countryName} · `}{items.length.toLocaleString()} beaches · times are local to each beach</p>
         {region && items.length > 0 && <RegionMap pins={items} />}
         {regions.length > 1 && (
-          <nav data-testid="region-links" aria-label="Regions" className="mt-6 flex flex-wrap gap-2">
-            {regions.map(([r, n]) => (
-              <Link key={r} to={`/beaches/${country}/${countrySlug(r)}`} data-testid={`region-link-${countrySlug(r)}`}
-                className="rounded-full border border-[#1E3A57] bg-[#0B1724] px-3 py-1.5 text-xs text-[#C9DCEC] transition-colors hover:border-[#38BDF8] hover:text-[#F0F9FF]">
-                {r} <span className="font-mono text-[10px] text-[#577390]">{n}</span>
-              </Link>
-            ))}
-          </nav>
+          <League testid="region-league" className="mt-6" title={`region league · ${countryName}`} unit="regions"
+            summary={`${items.length.toLocaleString()} beaches · ${regions.length} regions`}
+            rows={regions.map(([r, n]) => ({ name: r, slug: countrySlug(r), count: n, to: `/beaches/${country}/${countrySlug(r)}` }))} />
         )}
         {items.length > 0 ? (
           <>
