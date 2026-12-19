@@ -1440,7 +1440,9 @@ BOX_SEEDS = {
     "france-osm-2026-12": ([tuple(b) for b in OSM_FILL["FR"]], ("france",)),
     "croatia-osm-2026-12": ([tuple(b) for b in OSM_FILL["HR"]], ("croatia",)),
 }
-SLOW_RUNS = {"italy-osm-2026-12": 20, "brazil-osm-2026-12": 20, "france-osm-2026-12": 20, "croatia-osm-2026-12": 20}
+ASIA_LANE = {f"{c.lower()}-osm-2026-12": ([tuple(b) for b in OSM_FILL[k]], (c.lower(),)) for k, c in
+             [("MV", "Maldives"), ("TH", "Thailand"), ("JP", "Japan"), ("CN", "China")]}
+SLOW_RUNS = {**{k: 20 for k in ASIA_LANE}, "italy-osm-2026-12": 20, "brazil-osm-2026-12": 20, "france-osm-2026-12": 20, "croatia-osm-2026-12": 20}
 RELABEL = [("Somerset", 51.1, 51.6, -3.78, -2.85), ("Dorset", 50.4, 50.85, -2.95, -1.68), ("Devon", 50.1, 51.3, -4.5, -2.95), ("Cornwall", 49.8, 51.0, -6.5, -4.5)]
 
 
@@ -1514,8 +1516,8 @@ SEED_GAP = 3
 BUSY = (429, 503, 629)
 
 
-async def seed_boxes() -> None:
-    for run, (boxes, must, *q) in BOX_SEEDS.items():
+async def seed_boxes(lane: dict = BOX_SEEDS) -> None:
+    for run, (boxes, must, *q) in lane.items():
         state = await db.seed_runs.find_one({"run": run}) or {}
         if state.get("count") is not None and "next" not in state:
             continue
@@ -1571,6 +1573,7 @@ SA_BOX = (-60, 16, -95, -30)
 ASIA_BOX = (-12, 62, 25, 155)
 CARIB_BOX = (5, 33, -120, -58)
 WORLD_BOX = (-90, 90, -180, 180)
+AFRICA_BOX = (-48, 38, -26, 64)
 EUROPE = [("Q142", "France"), ("Q29", "Spain"), ("Q45", "Portugal"), ("Q38", "Italy"), ("Q41", "Greece"), ("Q27", "Ireland"),
           ("Q145", "United Kingdom"), ("Q224", "Croatia"), ("Q229", "Cyprus"), ("Q233", "Malta"), ("Q222", "Albania"), ("Q236", "Montenegro"),
           ("Q225", "Bosnia and Herzegovina"), ("Q215", "Slovenia"), ("Q219", "Bulgaria"), ("Q218", "Romania"), ("Q212", "Ukraine"),
@@ -1597,7 +1600,21 @@ EUROPE = [("Q142", "France"), ("Q29", "Spain"), ("Q45", "Portugal"), ("Q38", "It
             ("Q781", "Antigua and Barbuda"), ("Q763", "Saint Kitts and Nevis"), ("Q784", "Dominica"), ("Q21203", "Aruba"), ("Q25279", "Curaçao"), ("Q26273", "Sint Maarten"),
             ("Q5785", "Cayman Islands"), ("Q18221", "Turks and Caicos Islands"), ("Q25305", "British Virgin Islands"), ("Q25228", "Anguilla"), ("Q13353", "Montserrat"),
             ("Q1183", "Puerto Rico")]),
-          ("Q142", "Guadeloupe", (15.8, 16.6, -61.9, -60.9)), ("Q142", "Martinique", (14.3, 14.95, -61.3, -60.75)), ("Q55", "Bonaire", (12.0, 12.35, -68.45, -68.15))]
+          ("Q142", "Guadeloupe", (15.8, 16.6, -61.9, -60.9)), ("Q142", "Martinique", (14.3, 14.95, -61.3, -60.75)), ("Q55", "Bonaire", (12.0, 12.35, -68.45, -68.15)),
+          # Africa
+          *((q, c, AFRICA_BOX) for q, c in [("Q1028", "Morocco"), ("Q262", "Algeria"), ("Q948", "Tunisia"), ("Q1016", "Libya"), ("Q79", "Egypt"), ("Q1049", "Sudan"),
+            ("Q986", "Eritrea"), ("Q977", "Djibouti"), ("Q1045", "Somalia"), ("Q114", "Kenya"), ("Q924", "Tanzania"), ("Q1029", "Mozambique"), ("Q258", "South Africa"),
+            ("Q1030", "Namibia"), ("Q916", "Angola"), ("Q974", "DR Congo"), ("Q971", "Republic of the Congo"), ("Q1000", "Gabon"), ("Q983", "Equatorial Guinea"),
+            ("Q1009", "Cameroon"), ("Q1033", "Nigeria"), ("Q962", "Benin"), ("Q945", "Togo"), ("Q117", "Ghana"), ("Q1008", "Ivory Coast"), ("Q1014", "Liberia"),
+            ("Q1044", "Sierra Leone"), ("Q1006", "Guinea"), ("Q1007", "Guinea-Bissau"), ("Q1041", "Senegal"), ("Q1005", "The Gambia"), ("Q1025", "Mauritania"),
+            ("Q1011", "Cape Verde"), ("Q1039", "São Tomé and Príncipe"), ("Q1019", "Madagascar"), ("Q1027", "Mauritius"), ("Q1042", "Seychelles"), ("Q970", "Comoros")]),
+          ("Q142", "Réunion", (-21.45, -20.85, 55.2, 55.9)), ("Q142", "Mayotte", (-13.05, -12.6, 44.95, 45.35)),
+          # Oceania
+          *((q, c, WORLD_BOX) for q, c in [("Q408", "Australia"), ("Q664", "New Zealand"), ("Q712", "Fiji"), ("Q691", "Papua New Guinea"), ("Q683", "Samoa"),
+            ("Q678", "Tonga"), ("Q686", "Vanuatu"), ("Q685", "Solomon Islands"), ("Q710", "Kiribati"), ("Q702", "Micronesia"), ("Q709", "Marshall Islands"),
+            ("Q695", "Palau"), ("Q697", "Nauru"), ("Q672", "Tuvalu"), ("Q26988", "Cook Islands"), ("Q34020", "Niue")]),
+          ("Q142", "French Polynesia", (-28, -7, -155, -134)), ("Q142", "New Caledonia", (-23, -19, 163, 169)), ("Q30", "Guam", (13.2, 13.7, 144.6, 145.0)),
+          ("Q30", "American Samoa", (-14.6, -14.1, -171, -168)), ("Q30", "Northern Mariana Islands", (14.0, 20.6, 144.8, 146.1))]
 WIKIDATA_Q = """SELECT ?b ?bLabel ?coord (SAMPLE(?townLabel) AS ?town) (SAMPLE(?regLabel) AS ?region) WHERE {
   ?b wdt:P31/wdt:P279* wd:Q40080; wdt:P17 wd:%s; wdt:P625 ?coord.
   OPTIONAL { ?b wdt:P131 ?t. ?t rdfs:label ?townLabel. FILTER(LANG(?townLabel) IN ("en", "es", "pt", "fr", "nl")) }
@@ -1671,6 +1688,7 @@ async def seed_famous_beaches() -> None:
     await fill_place_slugs()
     await seed_coasts()
     spawn(seed_europe())
+    spawn(seed_boxes(ASIA_LANE))
     await seed_boxes()
     if await db.beaches.count_documents({}) >= len(FAMOUS_BEACHES) // 2:
         return
