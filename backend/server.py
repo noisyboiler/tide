@@ -2314,6 +2314,68 @@ async def beach_highlights():
     return {"warmest": warm, "top_scores": top}
 
 
+def sea_hazard(lat: float, lon: float, month: int) -> Optional[str]:
+    if -26 < lat < -9 and 112 < lon < 154 and (month >= 10 or month <= 5):
+        return "box jellyfish season and saltwater crocodiles: swim only inside stinger nets at patrolled beaches"
+    return None
+
+
+async def photo_beach_in(g: dict) -> Optional[dict]:
+    la, lo = map(float, g["cell"].split(","))
+    b = await db.beaches.find_one({"lat": {"$gte": la, "$lt": la + GRID}, "lon": {"$gte": lo, "$lt": lo + GRID}, "photo_count": {"$gt": 0}},
+                                  {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1}, sort=[("views", -1)])
+    if not b:
+        return None
+    photo = ((await db.beach_photos.find_one({"slug": b["slug"]}, {"_id": 0, "photos": 1}) or {}).get("photos") or [None])[0]
+    return {**b, "photo": re.sub(r"/\d+px-", "/960px-", photo["url"]), "artist": photo.get("artist")} if photo else None
+
+
+REEF_ZONES = [  # (south, north, west, east, name)
+    (12.0, 30.0, 32.0, 44.0, "Red Sea"), (-1.0, 7.5, 72.0, 74.0, "Maldives"), (-5.0, -3.5, 55.0, 56.0, "Seychelles"), (-20.6, -19.9, 57.2, 57.9, "Mauritius"),
+    (-6.6, -5.6, 39.0, 39.7, "Zanzibar"), (10.0, 27.0, -88.0, -60.0, "Caribbean"), (24.3, 25.3, -81.9, -80.2, "Florida Keys"), (20.5, 27.0, -79.5, -72.5, "Bahamas"),
+    (18.8, 22.3, -160.5, -154.7, "Hawaii"), (8.5, 12.5, 117.0, 126.5, "Visayas and Palawan"), (-11.0, -5.0, 114.0, 125.0, "Bali and Nusa Tenggara"), (-2.5, 0.5, 129.5, 131.5, "Raja Ampat"),
+    (6.0, 10.0, 97.5, 100.5, "Andaman Sea"), (9.3, 10.2, 99.8, 100.2, "Ko Tao"), (5.5, 6.0, 102.6, 102.8, "Perhentian"), (2.6, 3.0, 104.0, 104.3, "Tioman"),
+    (4.0, 7.5, 115.5, 119.5, "Sabah"), (24.0, 27.0, 123.5, 128.5, "Okinawa"), (-19.5, -15.5, 176.5, 180.0, "Fiji"), (-18.0, -16.0, -152.5, -149.0, "French Polynesia"),
+    (-23.5, -15.0, 145.0, 153.0, "Great Barrier Reef"), (-22.8, -21.5, 113.5, 114.3, "Ningaloo"), (9.5, 12.0, -86.0, -83.5, "Pacific Costa Rica"), (22.8, 24.5, -110.5, -109.3, "Baja California Sur"),
+]
+
+
+def reef_zone(lat: float, lon: float) -> Optional[str]:
+    return next((z[4] for z in REEF_ZONES if z[0] <= lat <= z[1] and z[2] <= lon <= z[3]), None)
+
+
+@api.get("/snorkel-picks")
+async def snorkel_picks():
+    month = datetime.now(timezone.utc).month
+    cells = sorted((g for g in await sea_grid() if g.get("temp") is not None and g.get("wave") is not None and g["temp"] >= 24 and g["wave"] < 0.6),
+                   key=lambda g: (round(g["wave"], 1), -g["temp"]))
+    picks, countries = [], set()
+    for g in cells:
+        la, lo = map(float, g["cell"].split(","))
+        zone = reef_zone(la + GRID / 2, lo + GRID / 2)
+        if not zone or zone in countries or sea_hazard(la + GRID / 2, lo + GRID / 2, month):
+            continue
+        b = await photo_beach_in(g)
+        if not b:
+            continue
+        countries.add(zone)
+        picks.append({**b, "water_temp": round(g["temp"], 1), "wave_height": round(g["wave"], 2), "reef": zone})
+        if len(picks) >= 4:
+            break
+    return {"items": picks}
+
+
+@api.get("/warmest-beach")
+async def warmest_beach():
+    cells = sorted((g for g in await sea_grid() if g.get("temp") is not None), key=lambda g: -g["temp"])[:40]
+    for g in cells:
+        b = await photo_beach_in(g)
+        if b:
+            return {**b, "water_temp": round(g["temp"], 1), "wave_height": g.get("wave"), "warmest_anywhere": round(cells[0]["temp"], 1),
+                    "hazard": sea_hazard(b["lat"], b["lon"], datetime.now(timezone.utc).month)}
+    return {"slug": None}
+
+
 DRIVE_KM = 60
 NEAR_ME_CACHE: dict = {}
 
@@ -4680,8 +4742,23 @@ app.add_middleware(
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 
 
+AREA_FIXES = [(r"^Territórios? d[aeo]s? [^,]+, ", ""), (r"Noordelijk Territorium", "Northern Territory")]
+
+
+async def fix_areas() -> None:
+    for pat, rep in AREA_FIXES:
+        async for b in db.beaches.find({"area": {"$regex": pat}}, {"_id": 1, "area": 1}):
+            area = re.sub(pat, rep, b["area"])
+            parts = [x.strip() for x in area.split(",")]
+            upd = {"area": area}
+            if len(parts) >= 2:
+                upd.update(region_slug=slugify(parts[-2]), country_slug=slugify(parts[-1]))
+            await db.beaches.update_one({"_id": b["_id"]}, {"$set": upd})
+
+
 @app.on_event("startup")
 async def startup():
+    spawn(fix_areas())
     app.state.index_task = asyncio.create_task(ensure_indexes())
     try:
         await seed_samples()
