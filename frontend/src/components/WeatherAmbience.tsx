@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { setSeaWeather } from "../lib/seaAmbience";
 import { useWeather } from "../lib/weather";
 import { RainCanvas } from "./RainCanvas";
+import { GlassDrops } from "./GlassDrops";
 
 type Mood = "rain" | "storm" | "snow" | "fog" | "cloud" | "sun" | "night" | "drizzle";
 
@@ -33,7 +34,7 @@ export function WeatherAmbience({ lat, lon, className = "fixed inset-0" }: { lat
   const slant = `${Math.round(8 + wind / 3)}deg`;
   return (
     <div data-testid="weather-ambience" data-mood={mood} aria-hidden="true" className={`wx pointer-events-none z-[1] overflow-hidden ${className}`} style={{ ["--slant" as string]: slant }}>
-      {(mood === "rain" || mood === "storm" || mood === "drizzle") && <><div className="wx-mist" /><RainCanvas intensity={rain} slant={Math.round(4 + wind / 3)} /></>}
+      {(mood === "rain" || mood === "storm" || mood === "drizzle") && <><div className="wx-mist" /><RainCanvas intensity={rain} slant={Math.round(4 + wind / 3)} />{rain >= 0.8 && <GlassDrops count={className.includes("fixed") ? 14 : 7} />}</>}
       {mood === "storm" && <div className="wx-flash" />}
       {mood === "snow" && <><div className="wx-snow" /><div className="wx-snow wx-snow-far" /></>}
       {mood === "fog" && <><div className="wx-fog" /><div className="wx-fog wx-fog-2" /></>}

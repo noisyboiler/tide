@@ -40,6 +40,8 @@ export function makeSea() {
   let rainGain: GainNode | null = null;
   let windGain: GainNode | null = null;
   let thunderTimer: ReturnType<typeof setTimeout> | null = null;
+  let patterTimer: ReturnType<typeof setInterval> | null = null;
+  let tick: AudioBuffer | null = null;
   let wx: SeaWeather = { rain: 0, wind: 0, thunder: false };
   const layers = (c: AudioContext, out: AudioNode) => {
     const rain = whiteNoise(c), hp = c.createBiquadFilter(), lp = c.createBiquadFilter();
@@ -68,10 +70,33 @@ export function makeSea() {
     n.start(t); n.stop(t + 6.5);
     thunderTimer = setTimeout(rumble, 18000 + Math.random() * 25000);
   };
+  const patter = () => {
+    if (!ctx || !master || wx.rain <= 0) return;
+    const c = ctx, out = master, now = c.currentTime;
+    if (!tick) {
+      tick = c.createBuffer(1, Math.round(c.sampleRate * 0.03), c.sampleRate);
+      const d = tick.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (c.sampleRate * 0.004));
+    }
+    const rate = 4 + 90 * wx.rain ** 1.5;
+    let at = now + Math.random() * 0.02;
+    while ((at += -Math.log(1 - Math.random()) / rate) < now + 0.12) {
+      const src = c.createBufferSource(), bp = c.createBiquadFilter(), g = c.createGain(), pan = c.createStereoPanner();
+      src.buffer = tick;
+      src.playbackRate.value = 0.7 + Math.random() * 0.9;
+      bp.type = "bandpass"; bp.frequency.value = 1500 + Math.random() * 5000; bp.Q.value = 1.5 + Math.random() * 3;
+      g.gain.value = (0.04 + Math.random() * 0.12) * (0.5 + wx.rain * 0.7);
+      pan.pan.value = Math.random() * 1.6 - 0.8;
+      src.connect(bp).connect(g).connect(pan).connect(out);
+      src.start(at);
+    }
+  };
   const applyWeather = () => {
     if (!ctx || !rainGain || !windGain) return;
     const t = ctx.currentTime;
-    rainGain.gain.setTargetAtTime(wx.rain * 0.22, t, 2);
+    rainGain.gain.setTargetAtTime(wx.rain ** 1.3 * 0.2, t, 2);
+    if (patterTimer) { clearInterval(patterTimer); patterTimer = null; }
+    if (wx.rain > 0) patterTimer = setInterval(patter, 100);
     windGain.gain.setTargetAtTime(wx.wind * 0.5, t, 2);
     if (thunderTimer) { clearTimeout(thunderTimer); thunderTimer = null; }
     if (wx.thunder) thunderTimer = setTimeout(rumble, 4000);
@@ -129,6 +154,7 @@ export function makeSea() {
     const m = master, old = nodes, c = ctx;
     master = null; nodes = []; lfos = []; filters = []; rainGain = null; windGain = null;
     if (thunderTimer) { clearTimeout(thunderTimer); thunderTimer = null; }
+    if (patterTimer) { clearInterval(patterTimer); patterTimer = null; }
     m.gain.cancelScheduledValues(c.currentTime);
     m.gain.setValueAtTime(m.gain.value, c.currentTime);
     m.gain.linearRampToValueAtTime(0, c.currentTime + 1.2);

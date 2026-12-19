@@ -264,6 +264,19 @@ body {
 .wx > div { position: absolute; inset: 0; }
 .wx-rain { inset: -20% !important; background-image: repeating-linear-gradient(calc(90deg + var(--slant)), transparent 0 14px, rgba(186,230,253,0.18) 14px 15px, transparent 15px 34px); background-size: 60px 140px; animation: wx-fall 0.55s linear infinite; opacity: 0.9; }
 .wx-mist { background: linear-gradient(180deg, rgba(71,85,105,0.28), rgba(148,163,184,0.08) 55%, rgba(203,213,225,0.12)); backdrop-filter: blur(0.6px) saturate(0.85); }
+.wx-glass { position: absolute; inset: 0; }
+.wx-drop, .wx-bead { position: absolute; border-radius: 50% 50% 46% 46% / 58% 58% 42% 42%; backdrop-filter: blur(1.5px) brightness(1.15) contrast(1.1);
+  background: radial-gradient(circle at 35% 30%, rgba(255,255,255,0.55) 0 12%, transparent 26%), radial-gradient(circle at 50% 70%, rgba(186,230,253,0.18), rgba(15,23,42,0.12) 70%);
+  box-shadow: inset 0 -1px 2px rgba(255,255,255,0.35), inset 0 2px 3px rgba(2,6,23,0.35), 0 1px 2px rgba(2,6,23,0.3); }
+.wx-bead { border-radius: 50%; opacity: 0.7; }
+.wx-drop { animation: wx-slide linear infinite; }
+.wx-drop::after { content: ""; position: absolute; left: 35%; bottom: 95%; width: 30%; height: 120px; border-radius: 9px;
+  background: linear-gradient(to top, rgba(186,230,253,0.16), transparent); filter: blur(0.5px); }
+.wx-drop-still { animation-name: wx-creep; }
+.wx-drop-still::after { display: none; }
+@keyframes wx-slide { 0% { transform: translateY(0); opacity: 0; } 4% { opacity: 1; } 20% { transform: translateY(6vh); } 28% { transform: translateY(7vh); } 55% { transform: translateY(40vh); } 62% { transform: translateY(42vh); } 100% { transform: translateY(110vh); opacity: 0.9; } }
+@keyframes wx-creep { 0%, 70% { transform: translateY(0); } 100% { transform: translateY(14px); } }
+@media (prefers-reduced-motion: reduce) { .wx-drop { animation: none !important; } }
 .wx-rain.wx-light { opacity: 0.45; animation-duration: 0.9s; }
 @keyframes wx-fall { from { background-position: 0 0; } to { background-position: -30px 140px; } }
 .wx-flash { background: rgba(224,242,254,0.5); opacity: 0; animation: wx-flash 9s infinite; }
