@@ -18,9 +18,10 @@ export function NewsBox({ topic, className = "" }: { topic: keyof typeof TOPICS;
   const [items, setItems] = useState<Story[] | null>(null);
   const [stale, setStale] = useState<string | null>(null);
   useEffect(() => {
-    api<{ items: Story[]; stale?: boolean; updated_at?: string | null }>(t.path)
+    const load = (retry: boolean): Promise<unknown> => api<{ items: Story[]; stale?: boolean; updated_at?: string | null }>(t.path)
       .then((r) => { setItems(r.items); setStale(r.stale && r.updated_at ? new Date(r.updated_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : null); })
-      .catch(() => setItems([]));
+      .catch(() => (retry ? setTimeout(() => load(false), 4000) : setItems([])));
+    load(true);
   }, [t.path]);
   if (!items?.length) return null;
   return (

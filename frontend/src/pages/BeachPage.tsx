@@ -48,6 +48,17 @@ const BEACH_KM = 5;
 const FALLBACK = "https://images.unsplash.com/photo-1508624217470-5ef0f947d8be?auto=format&fit=crop&w=2000&q=80";
 const dayLabel = (iso: string, i: number) => i === 0 ? "today" : i === 1 ? "tomorrow" : new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", day: "numeric" });
 
+const LICENSES: [RegExp, string][] = [[/^CC0/i, "https://creativecommons.org/publicdomain/zero/1.0/"], [/public domain|^PD/i, "https://creativecommons.org/publicdomain/mark/1.0/"]];
+const licenseUrl = (l: string) => {
+  const cc = l.match(/^CC[ -](BY(?:-SA|-ND|-NC|-NC-SA|-NC-ND)?)[ -]?(\d\.\d)?/i);
+  if (cc) return `https://creativecommons.org/licenses/${cc[1].toLowerCase()}/${cc[2] || "4.0"}/`;
+  return LICENSES.find(([r]) => r.test(l))?.[1];
+};
+const imageLd = (p: Scene) => ({ "@type": "ImageObject", contentUrl: mediaUrl(p.url), name: tidyTitle(p.title),
+  ...(p.artist ? { creditText: p.artist, creator: { "@type": "Person", name: p.artist } } : {}),
+  ...(p.license && licenseUrl(p.license) ? { license: licenseUrl(p.license) } : {}),
+  ...(p.page ? { acquireLicensePage: p.page } : {}) });
+
 function useBeachLd(b: BeachData | null) {
   useEffect(() => {
     if (!b) return;
@@ -60,7 +71,8 @@ function useBeachLd(b: BeachData | null) {
       ...(region ? [[region, `${site}/beaches/${countrySlug(country)}/${countrySlug(region)}`]] : []), [b.name, `${site}/beach/${b.slug}`]];
     el.text = JSON.stringify([
       { "@context": "https://schema.org", "@type": "Beach", name: b.name, address: b.area, url: `${site}/beach/${b.slug}`,
-        geo: { "@type": "GeoCoordinates", latitude: b.lat, longitude: b.lon }, ...(b.photos[0] ? { image: mediaUrl(b.photos[0].url) } : {}) },
+        geo: { "@type": "GeoCoordinates", latitude: b.lat, longitude: b.lon },
+        ...(b.photos.length ? { image: b.photos.filter((p) => (p.km ?? 0) <= BEACH_KM).slice(0, 20).map(imageLd) } : {}) },
       { "@context": "https://schema.org", "@type": "BreadcrumbList",
         itemListElement: crumbs.map(([name, item], i) => ({ "@type": "ListItem", position: i + 1, name, item })) },
     ]);

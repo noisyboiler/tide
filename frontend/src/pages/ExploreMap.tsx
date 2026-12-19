@@ -173,7 +173,10 @@ export default function ExploreMap() {
   const [sharksOn, setSharksOn] = useState(false);
   const [accCount, setAccCount] = useState<{ shown: number; checked: number } | null>(null);
   const [shark, setShark] = useState<SharkSpot | null>(null);
-  const sharks = useSharks(sharksOn);
+  const allSharks = useSharks(sharksOn);
+  const [sharkWeek, setSharkWeek] = useState(true);
+  const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  const sharks = allSharks && (sharkWeek ? allSharks.filter((x) => x.date >= weekAgo) : allSharks);
   const [spot, setSpot] = useState<EventSpot | null>(null);
   const [evSearch, setEvSearch] = useState<string | null>(null);
   const [own, setOwn] = useState<Record<string, { temp?: number | null; wave?: number | null }>>({});
@@ -341,7 +344,17 @@ export default function ExploreMap() {
       {(show === "dogs" || show === "accessible") && accCount && <p data-testid="map-access-hint" className="absolute bottom-20 left-1/2 z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#0B1724]/90 px-3 py-1.5 font-mono text-[10px] text-[#C9DCEC]">{accCount.shown} {show === "dogs" ? "dog-friendly" : "accessible"} beaches in view · {accCount.checked.toLocaleString()} beaches checked so far, more added every hour</p>}
       {rainOn && <RainChip frames={radar.frames} i={radar.i} />}
       {sharksOn && shark && <SharkPanel s={shark} onClose={() => setShark(null)} />}
-      {sharksOn && sharks && !sharks.length && <p data-testid="map-sharks-none" className="absolute bottom-20 left-1/2 z-[1000] -translate-x-1/2 rounded-full bg-[#0B1724]/90 px-3 py-1.5 font-mono text-[10px] text-[#C9DCEC]">no shark reports in the last 30 days, or still checking the news</p>}
+      {sharksOn && allSharks && !!allSharks.length && (
+        <div data-testid="map-sharks-range" className="absolute bottom-28 left-1/2 z-[1000] flex -translate-x-1/2 rounded-full border border-[#1E3A57] bg-[#0B1724]/90 p-0.5 font-mono text-[10px] backdrop-blur-md">
+          {([[true, "this week"], [false, "last 30 days"]] as const).map(([w, label]) => (
+            <button key={label} data-testid={`map-sharks-${w ? "week" : "month"}`} onClick={() => { setSharkWeek(w); setShark(null); }} aria-pressed={sharkWeek === w}
+              className={`rounded-full px-2.5 py-1 transition-colors ${sharkWeek === w ? "bg-[#FCA5A5] text-[#070F18]" : "text-[#C9DCEC] hover:text-white"}`}>
+              {label} · {w ? allSharks.filter((x) => x.date >= weekAgo).length : allSharks.length}
+            </button>
+          ))}
+        </div>
+      )}
+      {sharksOn && sharks && !sharks.length && <p data-testid="map-sharks-none" className="absolute bottom-20 left-1/2 z-[1000] -translate-x-1/2 rounded-full bg-[#0B1724]/90 px-3 py-1.5 font-mono text-[10px] text-[#C9DCEC]">{allSharks?.length ? "no shark reports this week" : "no shark reports in the last 30 days, or still checking the news"}</p>}
       {eventsOn && spot && <EventsPanel s={spot} onClose={() => setSpot(null)} />}
       {eventsOn && <EventsSearching name={evSearch} />}
       {eventsOn && <p data-testid="map-events-hint" className="absolute left-1/2 top-[4.5rem] z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#0B1724]/80 px-3 py-1 font-mono text-[9px] text-[#8BA2B9]">{zoom < 10 ? "zoom in on a stretch of coast to look up its events" : "events from local websites"}</p>}

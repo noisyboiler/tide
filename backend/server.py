@@ -1,5 +1,6 @@
 import html
 import asyncio
+from xml.sax.saxutils import escape as xml_escape
 import hashlib
 import hmac
 import json
@@ -1929,15 +1930,25 @@ async def another_beach(exclude: str = Query(default="", max_length=120)):
 @api.get("/sitemap-beaches.xml")
 async def beach_sitemap(page: int = Query(default=1, ge=1, le=20)):
     site = "https://tide.cool"
-    docs = await db.beaches.find({}, {"_id": 0, "slug": 1, "area": 1}).sort("slug", 1).skip((page - 1) * 40000).limit(40000).to_list(40000)
+    docs = await db.beaches.find({}, {"_id": 0, "slug": 1, "lat": 1, "lon": 1}).sort("slug", 1).skip((page - 1) * 40000).limit(40000).to_list(40000)
+    pics: dict = {}
+    if docs:
+        async for p in db.beach_photos.find({"slug": {"$gte": docs[0]["slug"], "$lte": docs[-1]["slug"]}, "photos.0": {"$exists": True}},
+                                            {"_id": 0, "slug": 1, "photos.url": 1, "photos.lat": 1, "photos.lon": 1}):
+            pics[p["slug"]] = p["photos"]
     urls = []
     if page == 1:
         rows = await db.beaches.aggregate([{"$group": {"_id": {"c": "$country_slug", "r": "$region_slug"}}}]).to_list(20000)
         countries = sorted({g["_id"]["c"] for g in rows if g["_id"].get("c")})
         regions = sorted({f'{g["_id"]["c"]}/{g["_id"]["r"]}' for g in rows if g["_id"].get("c") and g["_id"].get("r")})
         urls = [f"<url><loc>{site}/beaches/{c}</loc><changefreq>daily</changefreq><priority>0.6</priority></url>" for c in countries + regions]
-    urls += [f"<url><loc>{site}/beach/{d['slug']}</loc><changefreq>daily</changefreq><priority>0.7</priority></url>" for d in docs]
-    body = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + "".join(urls) + "</urlset>"
+    for d in docs:
+        imgs = [x["url"] for x in pics.get(d["slug"], []) if x.get("url", "").startswith("http") and
+                (x.get("lat") is None or km_between((d["lat"], d["lon"]), (x["lat"], x["lon"])) <= 5)][:20]
+        tags = "".join(f"<image:image><image:loc>{xml_escape(u)}</image:loc></image:image>" for u in imgs)
+        urls.append(f"<url><loc>{site}/beach/{d['slug']}</loc><changefreq>daily</changefreq><priority>0.7</priority>{tags}</url>")
+    body = ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
+            'xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">' + "".join(urls) + "</urlset>")
     return Response(content=body, media_type="application/xml")
 
 
