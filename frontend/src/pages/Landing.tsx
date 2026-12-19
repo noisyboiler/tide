@@ -17,7 +17,7 @@ import { CamOfTheDay } from "../components/CamOfTheDay";
 import { EventsNearMe } from "../components/EventsNearMe";
 import { WeatherNow } from "../components/WeatherNow";
 import { NearestBeaches } from "../components/NearestBeaches";
-import { SharkNews } from "../components/SharkNews";
+import { NewsBox } from "../components/SharkNews";
 import { api, mediaUrl } from "../lib/api";
 import { nearestPhoto } from "../lib/geo";
 import { Bg, loadBackgrounds, NextViewButton, RotatingBackground, useBackgrounds } from "../components/RotatingBackground";
@@ -76,7 +76,7 @@ export default function Landing() {
       <RotatingBackground bg={beachBg || current} />
       <div className="absolute inset-0 bg-gradient-to-r from-[#070F18] via-[#070F18]/85 to-[#070F18]/30" />
       <div className="grain absolute inset-0" />
-      <div className="relative z-10 mx-auto flex min-h-screen max-w-6xl flex-col px-6 pb-32 pt-8 sm:px-10 sm:pb-44">
+      <div className="relative z-10 mx-auto flex min-h-screen max-w-6xl flex-col px-6 pb-28 pt-8 sm:px-10 sm:pb-12">
         <Logo />
         <div className="flex flex-1 flex-col justify-center py-16">
           <p className="tide-rise mb-5 font-mono text-xs tracking-[0.3em] text-[#38BDF8]">tides and beaches</p>
@@ -100,17 +100,26 @@ export default function Landing() {
           <BeachOfTheDay className="mt-10" picked={focus} />
           <WeatherNow focus={focus} className="mt-3" />
           {!focus && <NearestBeaches className="mt-4" />}
-          {!focus && <SharkNews className="mt-3" />}
+          {!focus && <NewsBox topic="surf" className="mt-3" />}
+          {!focus && <NewsBox topic="shark" className="mt-3" />}
           {!focus && <CamOfTheDay className="mt-3" />}
           {!focus && <EventsNearMe className="mt-3" />}
         </div>
+        <LandingFooter />
       </div>
       <NextViewButton onNext={beachBg ? nextSlide : next} bg={beachBg || current} total={total} />
       <div className="fixed left-1/2 top-20 z-30 -translate-x-1/2 sm:top-6">
         <BeachSearch />
       </div>
-      <div className="fixed bottom-6 left-4 z-30 flex gap-2 sm:bottom-20 sm:left-10"><SeaSoundsToggle pill /><InstallApp pill /></div>
-      <nav className="fixed bottom-1.5 left-6 z-20 flex gap-4 font-mono text-[10px] text-[#8BA2B9] opacity-30 transition-opacity duration-300 hover:opacity-100 focus-within:opacity-100 sm:bottom-8 sm:left-10" data-testid="landing-footer-links">
+    </div>
+  );
+}
+
+function LandingFooter() {
+  return (
+    <footer className="mt-4 flex flex-col items-start gap-5" data-testid="landing-footer">
+      <div className="flex flex-wrap gap-2"><SeaSoundsToggle pill /><InstallApp pill /></div>
+      <nav className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-[10px] text-[#8BA2B9] opacity-40 transition-opacity duration-300 hover:opacity-100 focus-within:opacity-100" data-testid="landing-footer-links">
         <Link to="/map" data-testid="landing-map-link" className="hover:text-[#F0F9FF]">coastal map</Link>
         <Link to="/beaches" data-testid="landing-beaches-link" className="hover:text-[#F0F9FF]">beaches</Link>
         <Link to="/privacy" data-testid="landing-privacy-link" className="hover:text-[#F0F9FF]">privacy</Link>
@@ -119,6 +128,6 @@ export default function Landing() {
         <a href="mailto:noisyboiler@googlemail.com" data-testid="landing-contact-link" className="hover:text-[#F0F9FF]">contact: noisyboiler@googlemail.com</a>
         <ShowHiddenLink className="hover:text-[#F0F9FF]" />
       </nav>
-    </div>
+    </footer>
   );
 }

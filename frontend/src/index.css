@@ -256,3 +256,5 @@ body {
 .tide-cam:hover { transform: scale(1.18); }
 .tide-ev { display: flex; height: 28px; min-width: 28px; align-items: center; justify-content: center; gap: 2px; padding: 0 5px; border-radius: 9999px; background: #F472B6; color: #070F18; border: 1.5px solid #FDF2F8; box-shadow: 0 0 12px rgba(244,114,182,0.6); font: 700 10px ui-monospace, monospace; transition: transform 150ms; }
 .tide-ev:hover { transform: scale(1.15); }
+.tide-shark { display: flex; height: 26px; width: 26px; align-items: center; justify-content: center; border-radius: 9999px; background: #0B1724; color: #FCA5A5; border: 1.5px solid #FCA5A5; box-shadow: 0 0 10px rgba(252,165,165,0.45); transition: transform 150ms; }
+.tide-shark:hover { transform: scale(1.15); }

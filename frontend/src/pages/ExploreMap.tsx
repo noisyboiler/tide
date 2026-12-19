@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, CalendarDays, CloudRain, Crosshair, Loader2, MapPin, Shuffle, TreePalm, Video, Waves, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, CloudRain, Crosshair, Info, Loader2, MapPin, Shuffle, TreePalm, Video, Waves, X } from "lucide-react";
 import L from "leaflet";
 import { CircleMarker, MapContainer, Marker, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import { MapHit, MapSearch } from "../components/MapSearch";
 import { Cam, WebcamViewer } from "../components/BeachWebcams";
 import { RainChip, RainLayer, useRadar } from "../components/RainRadar";
+import { SharkLayer, SharkPanel, SharkSpot, useSharks } from "../components/MapSharks";
 import { EventSpot, EventsLayer, EventsPanel, EventsSearching } from "../components/MapEvents";
 import "leaflet/dist/leaflet.css";
 import { api } from "../lib/api";
@@ -167,6 +168,9 @@ export default function ExploreMap() {
   const [eventsOn, setEventsOn] = useState(false);
   const [rainOn, setRainOn] = useState(false);
   const radar = useRadar(rainOn);
+  const [sharksOn, setSharksOn] = useState(false);
+  const [shark, setShark] = useState<SharkSpot | null>(null);
+  const sharks = useSharks(sharksOn);
   const [spot, setSpot] = useState<EventSpot | null>(null);
   const [evSearch, setEvSearch] = useState<string | null>(null);
   const [own, setOwn] = useState<Record<string, { temp?: number | null; wave?: number | null }>>({});
@@ -263,6 +267,10 @@ export default function ExploreMap() {
             className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${rainOn ? "border-[#60A5FA] bg-[#60A5FA] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#60A5FA]"}`}>
             <CloudRain size={15} /> rain
           </button>
+          <button data-testid="map-sharks-toggle" onClick={() => { setSharksOn((v) => !v); setShark(null); }} aria-pressed={sharksOn} aria-label="Show recent shark reports"
+            className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${sharksOn ? "border-[#FCA5A5] bg-[#FCA5A5] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#FCA5A5]"}`}>
+            <Info size={15} /> sharks
+          </button>
           <button data-testid="map-events-toggle" onClick={() => { setEventsOn((v) => !v); setSpot(null); setEvSearch(null); }} aria-pressed={eventsOn} aria-label="Show upcoming local events"
             className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${eventsOn ? "border-[#F472B6] bg-[#F472B6] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#F472B6]"}`}>
             <CalendarDays size={15} /> events
@@ -275,6 +283,7 @@ export default function ExploreMap() {
         <TileLayer url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' />
         <Viewport onView={onView} />
         {rainOn && radar.frames && <RainLayer frames={radar.frames} i={radar.i} />}
+        {sharksOn && sharks && <SharkLayer spots={sharks} onPick={(x) => { setShark(x); setActive(null); setSpot(null); }} />}
         {wavesOn && waves?.map(([la, lo, h]) => (
           <CircleMarker key={`w${la},${lo}`} center={[la, lo]} radius={zoom <= 4 ? 7 : zoom <= 6 ? 13 : zoom <= 8 ? 22 : 32} interactive={false}
             pathOptions={{ stroke: false, fillColor: waveColour(h), fillOpacity: zoom <= 6 ? 0.55 : 0.3 }} />
@@ -311,6 +320,8 @@ export default function ExploreMap() {
       {show !== "photos" && <TempLegend colourBy={colourBy} setColourBy={setColourBy} />}
       {wavesOn && <WaveLegend />}
       {rainOn && <RainChip frames={radar.frames} i={radar.i} />}
+      {sharksOn && shark && <SharkPanel s={shark} onClose={() => setShark(null)} />}
+      {sharksOn && sharks && !sharks.length && <p data-testid="map-sharks-none" className="absolute bottom-20 left-1/2 z-[1000] -translate-x-1/2 rounded-full bg-[#0B1724]/90 px-3 py-1.5 font-mono text-[10px] text-[#C9DCEC]">no shark reports in the last 30 days, or still checking the news</p>}
       {eventsOn && spot && <EventsPanel s={spot} onClose={() => setSpot(null)} />}
       {eventsOn && <EventsSearching name={evSearch} />}
       {eventsOn && <p data-testid="map-events-hint" className="absolute left-1/2 top-[4.5rem] z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#0B1724]/80 px-3 py-1 font-mono text-[9px] text-[#8BA2B9]">{zoom < 10 ? "zoom in on a stretch of coast to look up its events" : "events from local websites"}</p>}

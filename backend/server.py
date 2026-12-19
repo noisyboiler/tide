@@ -2929,6 +2929,27 @@ def geomag_lat(lat: float, lon: float) -> float:
     return math.degrees(math.asin(math.sin(la) * math.sin(pl) + math.cos(la) * math.cos(pl) * math.cos(lo - pn)))
 
 
+async def sky_cams(lat: float, lon: float) -> list[dict]:
+    key = ("sky", round(lat, 1), round(lon, 1))
+    hit = WEBCAM_CACHE.get(key)
+    if hit and hit[0] > time.time() - 480:
+        return hit[1]
+    here = (lat, lon)
+    try:
+        if lat <= -60:
+            rows = [{**c, "km": round(km_between(here, (c["lat"], c["lon"])))} for c in await polar_cams() if c["lat"] <= -60]
+        else:
+            got = await windy({"nearby": f"{lat:.4f},{lon:.4f},250", "limit": 20, "include": "images,location,player,urls,categories"})
+            rows = [c for c in (cam_row(x, here) for x in got) if c]
+    except HTTPException:
+        return []
+    rows.sort(key=lambda c: c.get("km") or 0)
+    seen: set = set()
+    rows = [c for c in rows if not (c["title"] in seen or seen.add(c["title"]))][:4]
+    WEBCAM_CACHE[key] = (time.time(), rows)
+    return rows
+
+
 @api.get("/beach-pages/{slug}/aurora")
 async def beach_aurora(slug: str):
     b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "lat": 1, "lon": 1})
@@ -2945,7 +2966,8 @@ async def beach_aurora(slug: str):
     now = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
     dark = [now + timedelta(hours=i) for i in range(24) if sun_elevation(b["lat"], b["lon"], now + timedelta(hours=i)) < -6]
     mag = geomag_lat(b["lat"], b["lon"])
-    base = {"show": True, "hemisphere": "southern" if b["lat"] < 0 else "northern", "mag_lat": round(mag, 1)}
+    base = {"show": True, "hemisphere": "southern" if b["lat"] < 0 else "northern", "mag_lat": round(mag, 1),
+            "cams": await sky_cams(b["lat"], b["lon"]) if abs(b["lat"]) >= 55 else []}
     if not dark:
         return {**base, "status": "light", "chance": 0, "text": "too light for auroras tonight: the sun stays up or close to the horizon"}
     slots = []
@@ -2983,39 +3005,131 @@ async def beach_aurora(slug: str):
             "dark_from": fmt(dark[0]), "dark_to": fmt(dark[-1] + timedelta(hours=1))}
 
 
-NEWS_CACHE: dict = {}
+NEWS_TTL = 6 * 3600
+NEWS_JOBS: dict = {}
+NEWS_TOPICS = {
+    "shark": ("Find news reports from the last 30 days (up to {today}) of real shark bites or attacks on people anywhere in the world. "
+              "Use reputable news sites. One entry per article, at most 10, newest first. For each give the place it happened as precisely as reported "
+              "(beach or town, region, country). "
+              'Reply with ONLY a JSON array: [{{"title": str, "url": "exact article url", "source": "site name", "date": "YYYY-MM-DD", "place": str or null, "country": str or null}}]', 30),
+    "surf": ("Find the latest surfing news from the last 14 days (up to {today}): pro tour and contest results, big-wave sessions, surf culture and notable swells. "
+             "Use reputable surf and news sites (World Surf League, Surfer, Stab, Surfline, The Inertia, national newspapers). At most 10 articles, newest first. "
+             'Reply with ONLY a JSON array: [{{"title": str, "url": "exact article url", "source": "site name", "date": "YYYY-MM-DD", "place": str or null, "country": str or null}}]', 14),
+}
+
+
+async def geocode_place(q: str) -> Optional[tuple]:
+    try:
+        async with httpx.AsyncClient(timeout=10, headers=OSM_HEADERS) as client:
+            r = await client.get("https://nominatim.openstreetmap.org/search", params={"q": q, "format": "jsonv2", "limit": 1, "accept-language": "en"})
+        r.raise_for_status()
+        hit = (r.json() or [None])[0]
+        return (float(hit["lat"]), float(hit["lon"])) if hit else None
+    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+        return None
+
+
+async def refresh_news(topic: str) -> None:
+    from emergentintegrations.llm.chat import LlmChat, StreamDone, TextDelta, UserMessage
+    prompt, days = NEWS_TOPICS[topic]
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    since = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%d")
+    try:
+        async with EVENT_LOCK:
+            chat = LlmChat(api_key=os.environ["EMERGENT_LLM_KEY"], session_id=f"news-{topic}-{int(time.time())}",
+                           system_message="You find recent news on the web and answer with strict JSON only.").with_model("anthropic", "claude-sonnet-5-5") \
+                .with_tools([{"type": "web_search_20250305", "name": "web_search", "max_uses": 5}])
+            text = ""
+            async for ev in chat.stream_message(UserMessage(text=prompt.format(today=today))):
+                if isinstance(ev, TextDelta):
+                    text += ev.content
+                elif isinstance(ev, StreamDone):
+                    break
+        m = re.search(r"\[[\s\S]*\]", text)
+        if not m:
+            raise ValueError("no JSON list in reply")
+        raw = json.loads(m.group(0))
+        items, seen = [], set()
+        for a in raw if isinstance(raw, list) else []:
+            if not isinstance(a, dict) or not str(a.get("url", "")).startswith("http") or not a.get("title") or a["url"] in seen:
+                continue
+            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(a.get("date") or "")) or not since <= a["date"] <= today:
+                continue
+            seen.add(a["url"])
+            place = a.get("place") if isinstance(a.get("place"), str) else None
+            if place:
+                place = ", ".join(x for x in (re.sub(r"(?i)^(off|near|about|at)\s+", "", p.strip()) for p in place.split(",")) if x and not re.search(r"\d+\s*(km|mi|miles)\b", x)) or None
+            where = None
+            if topic == "shark" and place:
+                parts = [x.strip() for x in place.split(",") if x.strip()]
+                for k in range(min(len(parts) - 1, 2) + 1):
+                    where = await geocode_place(", ".join(parts[k:]))
+                    await asyncio.sleep(1.1)
+                    if where:
+                        break
+            items.append({"title": str(a["title"])[:200], "url": a["url"], "source": str(a.get("source") or "")[:60] or None, "date": a["date"],
+                          "place": place, "lat": where[0] if where else None, "lon": where[1] if where else None})
+        items.sort(key=lambda x: x["date"], reverse=True)
+        await db.news.update_one({"topic": topic}, {"$set": {"topic": topic, "items": items, "at": time.time(), "error": None}}, upsert=True)
+    except Exception as exc:
+        logger.warning("news %s failed: %s", topic, exc)
+        await db.news.update_one({"topic": topic}, {"$set": {"topic": topic, "failed_at": time.time(), "error": str(exc)[:200]}}, upsert=True)
+    finally:
+        NEWS_JOBS.pop(topic, None)
+
+
+async def get_news(topic: str) -> dict:
+    doc = await db.news.find_one({"topic": topic}, {"_id": 0}) or {}
+    stale = (doc.get("at") or 0) < time.time() - NEWS_TTL and (doc.get("failed_at") or 0) < time.time() - 900
+    if stale and topic not in NEWS_JOBS:
+        NEWS_JOBS[topic] = True
+        spawn(refresh_news(topic))
+    since = (datetime.now(timezone.utc) - timedelta(days=NEWS_TOPICS[topic][1])).strftime("%Y-%m-%d")
+    return {"items": [x for x in doc.get("items") or [] if x["date"] >= since], "updating": topic in NEWS_JOBS}
 
 
 @api.get("/shark-news")
 async def shark_news():
-    hit = NEWS_CACHE.get("shark")
-    if hit and hit[0] > time.time() - 3600:
-        return hit[1]
-    try:
-        async with httpx.AsyncClient(timeout=30, headers={"User-Agent": "TideBeaches/1.0 (+https://tide.cool)"}) as client:
-            r = await client.get("https://api.gdeltproject.org/api/v2/doc/doc", params={
-                "query": '"shark attack"', "mode": "artlist", "format": "json", "maxrecords": 75, "timespan": "30d", "sort": "datedesc"})
-        r.raise_for_status()
-        arts = r.json().get("articles") or []
-    except (httpx.HTTPError, ValueError):
-        if hit:
-            return hit[1]
-        raise HTTPException(503, "Shark news is out of reach right now")
-    seen, items = set(), []
-    for a in arts:
-        title = re.sub(r"\s+", " ", a.get("title") or "").strip()
-        key = re.sub(r"[^a-z]", "", title.lower())[:40]
-        if "shark" not in title.lower() or a.get("language") != "English" or key in seen or not str(a.get("url", "")).startswith("http"):
+    d = await get_news("shark")
+    return {**d, "items": d["items"][:6]}
+
+
+@api.get("/surf-news")
+async def surf_news():
+    d = await get_news("surf")
+    return {**d, "items": d["items"][:6]}
+
+
+@api.get("/shark-map")
+async def shark_map():
+    d = await get_news("shark")
+    groups: dict = {}
+    for x in d["items"]:
+        if x.get("lat") is None:
             continue
-        seen.add(key)
-        d = a.get("seendate") or ""
-        items.append({"title": title, "url": a["url"], "source": a.get("domain"), "date": f"{d[:4]}-{d[4:6]}-{d[6:8]}" if len(d) >= 8 else None,
-                      "image": a.get("socialimage") or None, "country": a.get("sourcecountry")})
-        if len(items) >= 6:
-            break
-    result = {"items": items}
-    NEWS_CACHE["shark"] = (time.time(), result)
-    return result
+        name = re.sub(r"(?i)^(off|near|about|at)\s+", "", (x.get("place") or "").split(",")[0]).strip().lower()
+        groups.setdefault(name, []).append(x)
+    spots: dict = {}
+    for xs in groups.values():
+        cells: dict = {}
+        for x in xs:
+            cells.setdefault((round(x["lat"] / 0.2), round(x["lon"] / 0.2)), []).append(x)
+        main = max(cells.values(), key=len)[0]
+        k = (round(main["lat"] / 0.2), round(main["lon"] / 0.2))
+        reps = [{"title": x["title"], "url": x["url"], "source": x.get("source"), "date": x["date"]} for x in xs]
+        if k in spots:
+            spots[k]["reports"] += reps
+        else:
+            spots[k] = {"place": main["place"], "lat": main["lat"], "lon": main["lon"], "date": max(x["date"] for x in xs), "reports": reps}
+    out = []
+    for sp in spots.values():
+        span = 0.25 / max(math.cos(math.radians(sp["lat"])), 0.2)
+        near = await db.beaches.find({"lat": {"$gt": sp["lat"] - 0.25, "$lt": sp["lat"] + 0.25}, "lon": {"$gt": sp["lon"] - span, "$lt": sp["lon"] + span}},
+                                     {"_id": 0, "slug": 1, "name": 1, "lat": 1, "lon": 1}).to_list(400)
+        near = sorted(({"slug": b["slug"], "name": b["name"], "km": round(km_between((sp["lat"], sp["lon"]), (b["lat"], b["lon"])), 1)} for b in near
+                       if b.get("slug") and b["name"].strip().lower() not in GENERIC_BEACH), key=lambda b: b["km"])
+        out.append({**sp, "beaches": [b for b in near if b["km"] <= 25][:8]})
+    return {"items": out, "updating": d["updating"]}
 
 
 @api.get("/beaches-near")

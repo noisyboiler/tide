@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react";
-import { Cloud, Sparkles } from "lucide-react";
+import { Cloud, Sparkles, Video } from "lucide-react";
+import { Cam, WebcamViewer } from "./BeachWebcams";
 import { api } from "../lib/api";
 
 interface Aurora { show: boolean; hemisphere?: string; status?: "light" | "dark"; text?: string; chance?: number; level?: string; activity?: number; kp?: number;
-  clouds?: number | null; dark_from?: string; dark_to?: string }
+  clouds?: number | null; dark_from?: string; dark_to?: string; cams?: Cam[] }
 
 const TONE: Record<string, string> = { high: "#4ADE80", fair: "#A3E635", low: "#FBBF24", "very low": "#8BA2B9" };
 
 export function AuroraCard({ slug, lat }: { slug: string; lat: number }) {
   const [a, setA] = useState<Aurora | null>(null);
+  const [cam, setCam] = useState<Cam | null>(null);
   useEffect(() => {
     setA(null);
     if (Math.abs(lat) < 50) return;
@@ -33,6 +35,21 @@ export function AuroraCard({ slug, lat }: { slug: string; lat: number }) {
           </ul>
         </div>
       )}
+      {!!a.cams?.length && (
+        <div data-testid="aurora-cams" className="mt-5">
+          <p className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.2em] text-[#86EFAC]"><Video size={11} /> watch the sky live</p>
+          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {a.cams.map((c) => (
+              <button key={c.id} data-testid={`aurora-cam-${c.id}`} onClick={() => setCam(c)} className="group overflow-hidden rounded-xl border border-[#1E3A57] bg-[#070F18] text-left transition-colors hover:border-[#4ADE80]">
+                <img src={c.preview} alt={c.title} loading="lazy" className="aspect-video w-full object-cover transition-transform duration-500 group-hover:scale-105" />
+                <span className="block truncate px-2 py-1 text-[10px] text-[#C9DCEC]">{c.title}{c.km != null ? ` · ${Math.round(c.km)} km` : ""}</span>
+              </button>
+            ))}
+          </div>
+          <p className="mt-1 font-mono text-[9px] text-[#577390]">webcams by <a href="https://www.windy.com/webcams" target="_blank" rel="noreferrer" className="underline">windy.com</a></p>
+        </div>
+      )}
+      {cam && <WebcamViewer cam={cam} onClose={() => setCam(null)} />}
       <p className="mt-3 text-[10px] text-[#577390]">space weather: NOAA SWPC · a rough guide, auroras are hard to predict. look away from town lights, towards the {a.hemisphere === "southern" ? "south" : "north"}</p>
     </section>
   );
