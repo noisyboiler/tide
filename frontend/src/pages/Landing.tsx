@@ -61,7 +61,7 @@ function useBeachSlides(focus: FocusPlace | null) {
 }
 
 export default function Landing() {
-  usePageMeta("Tide · tide times and beautiful beaches", "Free tide times, high and low tides, sunrise, sunset, sea temperature, wave height and the best time to swim at beaches worldwide, with photos of beautiful beaches.", "/");
+  usePageMeta("Tide · tide times and beautiful beaches", "Free tide times, sea temperature, waves and safe swims for 47,000+ beaches worldwide, plus live beach cams, coastal walks, photos and things to do nearby.", "/");
   const { user } = useAuth();
   const focus = useFocusPlace();
   const { current, next, goTo, total } = useBackgrounds(!!focus);
