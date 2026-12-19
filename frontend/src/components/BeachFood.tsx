@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Beer, Coffee, ExternalLink, IceCreamCone, Navigation, Sandwich, UtensilsCrossed, Wine } from "lucide-react";
+import { Beer, Coffee, ExternalLink, Globe, IceCreamCone, Navigation, Sandwich, Search, UtensilsCrossed, Wine } from "lucide-react";
 import { api } from "../lib/api";
 import { directionsUrl } from "../lib/directions";
 
@@ -9,17 +9,25 @@ const ICONS: Record<string, typeof Beer> = { pub: Beer, bar: Wine, "café": Coff
 const walk = (km: number) => Math.max(1, Math.round((km * 1.3) / 4.8 * 60));
 const lookUp = (p: Place, town: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([p.name, town].filter(Boolean).join(", "))}`;
 
+const webSearch = (p: Place, town: string) => `https://www.google.com/search?q=${encodeURIComponent([p.name, town, p.kind].filter(Boolean).join(" "))}`;
+const pill = "inline-flex items-center gap-1 rounded-full border border-[#1E3A57] px-2.5 py-1 font-mono text-[10px] text-[#C9DCEC] transition-colors hover:border-[#38BDF8] hover:text-white";
+
 function Row({ p, i, town }: { p: Place; i: number; town: string }) {
   const Icon = ICONS[p.kind] || UtensilsCrossed;
   return (
-    <li className="flex items-center gap-3 rounded-xl border border-[#1E3A57] bg-[#070F18]/60 px-3 py-2">
-      <Icon size={16} className="shrink-0 text-[#FDBA74]" />
-      <a href={p.website || lookUp(p, town)} target="_blank" rel="noreferrer" data-testid={`beach-food-link-${i}`} className="group min-w-0 flex-1">
-        <span className="flex items-center gap-1 truncate text-sm group-hover:text-[#7DD3FC]">{p.name} <ExternalLink size={10} className="shrink-0 text-[#577390]" /></span>
-        <span className="block truncate font-mono text-[10px] text-[#8BA2B9]">{[p.kind, p.cuisine, `${walk(p.km)} min walk`, p.outdoor ? "outdoor seats" : null, p.website ? "website" : "reviews and menu"].filter(Boolean).join(" · ")}</span>
-      </a>
-      <a href={directionsUrl(p.lat, p.lon, p.name)} target="_blank" rel="noreferrer" aria-label={`Directions to ${p.name}`} data-testid={`beach-food-directions-${i}`}
-        className="shrink-0 rounded-full p-1.5 text-[#577390] transition-colors hover:bg-[#102235] hover:text-[#7DD3FC]"><Navigation size={13} /></a>
+    <li className="flex items-start gap-3 rounded-xl border border-[#1E3A57] bg-[#070F18]/60 px-3 py-2.5">
+      <Icon size={16} className="mt-0.5 shrink-0 text-[#FDBA74]" />
+      <span className="min-w-0 flex-1">
+        <a href={lookUp(p, town)} target="_blank" rel="noreferrer" data-testid={`beach-food-link-${i}`} className="block truncate text-sm hover:text-[#7DD3FC]">{p.name}</a>
+        <span className="block truncate font-mono text-[10px] text-[#8BA2B9]">{[p.kind, p.cuisine, `${walk(p.km)} min walk`, p.outdoor ? "outdoor seats" : null].filter(Boolean).join(" · ")}</span>
+        <span className="mt-1.5 flex flex-wrap gap-1.5">
+          {p.website
+            ? <a href={p.website} target="_blank" rel="noreferrer" data-testid={`beach-food-website-${i}`} className={pill}><Globe size={10} /> website</a>
+            : <a href={webSearch(p, town)} target="_blank" rel="noreferrer" data-testid={`beach-food-find-website-${i}`} className={pill}><Search size={10} /> find website</a>}
+          <a href={directionsUrl(p.lat, p.lon, p.name)} target="_blank" rel="noreferrer" data-testid={`beach-food-directions-${i}`} className={pill}><Navigation size={10} /> directions</a>
+          <a href={lookUp(p, town)} target="_blank" rel="noreferrer" data-testid={`beach-food-reviews-${i}`} className={pill}><ExternalLink size={10} /> reviews</a>
+        </span>
+      </span>
     </li>
   );
 }
