@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Crosshair, Loader2, MapPin, Shuffle, TreePalm, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Crosshair, Loader2, MapPin, Shuffle, TreePalm, Waves, X } from "lucide-react";
 import L from "leaflet";
 import { CircleMarker, MapContainer, Marker, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
+import { MapHit, MapSearch } from "../components/MapSearch";
 import "leaflet/dist/leaflet.css";
 import { api } from "../lib/api";
 import { gridKey, kmBetween } from "../lib/geo";
@@ -23,6 +24,20 @@ const TEMP_SCALE: [number, string, string][] = [[10, "#3B6FD8", "under 10°"], [
 const tempColour = (t?: number) => (t === undefined ? "#577390" : TEMP_SCALE.find(([max]) => t < max)![1]);
 
 const SCORE_SCALE: [string, string][] = [["#FF6B6B", "under 25"], ["#FB923C", "25–49"], ["#FBBF24", "50–74"], ["#34D399", "75 +"]];
+
+const WAVE_SCALE: [number, string, string][] = [[0.5, "#34D399", "under 0.5 m"], [1, "#22B8CF", "0.5–1 m"], [1.5, "#FBBF24", "1–1.5 m"], [2.5, "#FB923C", "1.5–2.5 m"], [Infinity, "#FF6B6B", "2.5 m +"]];
+const waveColour = (h: number) => WAVE_SCALE.find(([max]) => h < max)![1];
+
+function WaveLegend() {
+  return (
+    <div data-testid="map-wave-legend" className="fixed bottom-44 left-4 z-[1000] rounded-xl border border-[#1E3A57] bg-[#0B1724]/90 px-3 py-2 backdrop-blur-md sm:bottom-24">
+      <p className="font-mono text-[9px] uppercase tracking-[0.2em] text-[#8BA2B9]">waves now</p>
+      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
+        {WAVE_SCALE.map(([, c, l]) => <span key={l} className="flex items-center gap-1 font-mono text-[10px] text-[#C9DCEC]"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: c }} />{l}</span>)}
+      </div>
+    </div>
+  );
+}
 
 function TempLegend({ colourBy, setColourBy }: { colourBy: "temp" | "score"; setColourBy: (v: "temp" | "score") => void }) {
   const scaleItems: [string, string][] = colourBy === "temp" ? TEMP_SCALE.map(([, c, l]) => [c, l]) : SCORE_SCALE;
@@ -134,6 +149,14 @@ export default function ExploreMap() {
   const [temps, setTemps] = useState<{ grid: number; temps: Record<string, number> }>({ grid: 0.5, temps: {} });
   const [scores, setScores] = useState<{ grid: number; scores: Record<string, SwimScore> }>({ grid: 0.5, scores: {} });
   const [colourBy, setColourBy] = useState<"temp" | "score">("temp");
+  const [wavesOn, setWavesOn] = useState(false);
+  const [zoom, setZoom] = useState(4);
+  const [waves, setWaves] = useState<[number, number, number][] | null>(null);
+  const [hit, setHit] = useState<MapHit | null>(null);
+  useEffect(() => {
+    if (wavesOn && !waves) api<{ waves: Record<string, [number, number, number]> }>("/wave-grid").then((r) => setWaves(Object.values(r.waves))).catch(() => setWaves([]));
+  }, [wavesOn, waves]);
+  const fly = (h: MapHit) => { setHit(h); map?.flyTo([h.lat, h.lon], h.zoom, { duration: 1.4 }); };
   const req = useRef(0);
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -147,6 +170,7 @@ export default function ExploreMap() {
   }, []);
   const onView = (m: L.Map) => {
     const b = m.getBounds(), id = ++req.current, c = m.getCenter();
+    setZoom(m.getZoom());
     setParams({ lat: c.lat.toFixed(4), lon: c.lng.toFixed(4), z: String(m.getZoom()) }, { replace: true });
     const q = `grid=${pinGrid(m.getZoom())}&s=${Math.max(-90, b.getSouth()).toFixed(3)}&n=${Math.min(90, b.getNorth()).toFixed(3)}&w=${Math.max(-540, b.getWest()).toFixed(3)}&e=${Math.min(540, b.getEast()).toFixed(3)}`;
     api<{ items: BeachPin[]; total: number }>(`/beach-pins?${q}`).then((r) => { if (id === req.current) { setBeaches(r.items); setInView(r.total); } }).catch(() => {});
@@ -186,6 +210,10 @@ export default function ExploreMap() {
                 className={`rounded-full px-3 py-1.5 transition-colors ${show === v ? "bg-[#38BDF8] text-[#070F18]" : "text-[#8BA2B9] hover:text-[#F0F9FF]"}`}>{v}</button>
             ))}
           </div>
+          <button data-testid="map-wave-toggle" onClick={() => setWavesOn((v) => !v)} aria-pressed={wavesOn} aria-label="Shade the sea by wave height"
+            className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${wavesOn ? "border-[#38BDF8] bg-[#38BDF8] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#38BDF8]"}`}>
+            <Waves size={15} /> waves
+          </button>
           <button data-testid="map-locate-btn" onClick={locate} aria-label="Go to my location" className={btn}>{locating ? <Loader2 size={16} className="animate-spin" /> : <Crosshair size={16} />}</button>
           <button data-testid="map-random-btn" onClick={random} disabled={show === "beaches"} aria-label="Fly to a random photo" className={btn}><Shuffle size={16} /></button>
         </div>
@@ -193,6 +221,11 @@ export default function ExploreMap() {
       <MapContainer center={start.current.c} zoom={start.current.z} minZoom={2} maxZoom={17} worldCopyJump zoomControl={false} className="tide-map absolute inset-0" data-testid="map-canvas">
         <TileLayer url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' />
         <Viewport onView={onView} />
+        {wavesOn && waves?.map(([la, lo, h]) => (
+          <CircleMarker key={`w${la},${lo}`} center={[la, lo]} radius={zoom <= 4 ? 7 : zoom <= 6 ? 13 : zoom <= 8 ? 22 : 32} interactive={false}
+            pathOptions={{ stroke: false, fillColor: waveColour(h), fillOpacity: zoom <= 6 ? 0.55 : 0.3 }} />
+        ))}
+        {hit?.kind === "place" && <CircleMarker center={[hit.lat, hit.lon]} radius={8} pathOptions={{ color: "#FFFFFF", weight: 2, fillColor: "#FF6B6B", fillOpacity: 0.9 }}><Tooltip permanent direction="top" offset={[0, -8]} className="tide-tip">{hit.name}</Tooltip></CircleMarker>}
         <MapHandle set={setMap} />
         {show !== "beaches" && placed.map((p) => (
           <CircleMarker key={`p${p.i}`} center={[p.lat, p.lon]} radius={active?.i === p.i ? 7 : 4}
@@ -215,6 +248,9 @@ export default function ExploreMap() {
         <button data-testid="map-zoom-out-btn" onClick={() => map?.zoomOut()} aria-label="Zoom out" className={btn}>−</button>
       </div>
       {show !== "photos" && <TempLegend colourBy={colourBy} setColourBy={setColourBy} />}
+      {wavesOn && <WaveLegend />}
+      {wavesOn && waves?.length === 0 && <p data-testid="map-wave-empty" className="absolute left-1/2 top-24 z-[1000] -translate-x-1/2 rounded-full bg-[#0B1724]/90 px-4 py-2 font-mono text-[11px] text-[#8BA2B9]">wave readings are out of reach right now</p>}
+      <div className="absolute bottom-5 left-1/2 z-[1000] -translate-x-1/2"><MapSearch onPick={fly} /></div>
       {active && <PhotoPanel p={active} onClose={() => setActive(null)} onFull={(c) => {
         const list = placed.filter((x) => x.i === active.i || kmBetween(c, [x.lat, x.lon]) <= BEACH_KM);
         setFull({ list, start: list.findIndex((x) => x.i === active.i) });

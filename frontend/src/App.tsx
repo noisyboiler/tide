@@ -52,7 +52,7 @@ function Gate() {
   );
 }
 
-const SEARCH_PAGES = ["/beach", "/map", "/tidal-walks", "/sitemap", "/privacy", "/data-deletion"];
+const SEARCH_PAGES = ["/beach", "/tidal-walks", "/sitemap", "/privacy", "/data-deletion"];
 
 function FloatingSearch() {
   const { pathname } = useLocation();

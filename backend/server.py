@@ -2173,6 +2173,56 @@ async def calmer_nearby(slug: str):
     return result
 
 
+PLACE_TAGS = ["place:city", "place:town", "place:village", "place:hamlet", "place:island", "place:suburb"]
+MAP_SEARCH_CACHE: dict = {}
+
+
+async def photon_places(q: str) -> list[dict]:
+    async with httpx.AsyncClient(timeout=6, headers=OSM_HEADERS) as client:
+        r = await client.get("https://photon.komoot.io/api/", params=[("q", q), ("limit", "6"), ("lang", "en"), *(("osm_tag", t) for t in PLACE_TAGS)])
+    r.raise_for_status()
+    out = []
+    for f in r.json().get("features") or []:
+        p, c = f.get("properties") or {}, (f.get("geometry") or {}).get("coordinates")
+        if p.get("name") and c:
+            out.append({"kind": "place", "name": p["name"], "area": osm_area(None, p.get("county") or p.get("state"), p.get("country")), "lat": c[1], "lon": c[0],
+                        "zoom": {"city": 11, "island": 10}.get(p.get("osm_value"), 13)})
+    return out
+
+
+@api.get("/map-search")
+async def map_search(q: str = Query(min_length=2, max_length=80)):
+    key = q.strip().lower()
+    if key in MAP_SEARCH_CACHE:
+        return MAP_SEARCH_CACHE[key]
+    words = [re.escape(w) for w in q.strip().split() if w]
+    beaches = await db.beaches.find({"$and": [{"name": {"$regex": w, "$options": "i"}} for w in words]},
+                                    {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1}).sort("views", -1).limit(6).to_list(6)
+    if not beaches:
+        beaches = await db.beaches.find({"$and": [{"area": {"$regex": w, "$options": "i"}} for w in words]},
+                                        {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1}).sort("views", -1).limit(4).to_list(4)
+    try:
+        places = await photon_places(q.strip())
+    except (httpx.HTTPError, ValueError):
+        try:
+            places = [{"kind": "place", "zoom": 12, **r} for r in await nominatim_beaches(q.strip(), limit=8, types=("city", "town", "village", "hamlet", "island", "suburb", "administrative"))][:6]
+        except (httpx.HTTPError, ValueError):
+            places = []
+    items = [{"kind": "beach", "zoom": 14, **b} for b in beaches] + places
+    items.sort(key=lambda x: x["name"].lower() != key)
+    result = {"items": items}
+    if places or beaches:
+        if len(MAP_SEARCH_CACHE) > 3000:
+            MAP_SEARCH_CACHE.clear()
+        MAP_SEARCH_CACHE[key] = result
+    return result
+
+
+@api.get("/wave-grid")
+async def wave_grid():
+    return {"grid": GRID, "waves": {g["cell"]: [round(g["lat"], 3), round(g["lon"], 3), round(g["wave"], 2)] for g in await sea_grid() if g.get("wave") is not None}}
+
+
 @api.get("/beaches")
 async def search_beaches(q: str = Query(min_length=2, max_length=80), lat: Optional[float] = Query(default=None, ge=-90, le=90), lon: Optional[float] = Query(default=None, ge=-180, le=180)):
     bias = (round(lat, 1), round(lon, 1)) if lat is not None and lon is not None else None
