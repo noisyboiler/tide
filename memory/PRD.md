@@ -230,3 +230,4 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Dec 19: Beach food rows have explicit buttons: website (OSM) or 'find website' (Google search), directions, reviews (Google Maps).
 - Dec 19: Open-now tags (lib/openNow.ts using opening_hours npm + beach utc_offset from /api/weather) on beach food rows and map popups. Coastal map 'food' toggle (MapFood.tsx): café cup / pub glass / restaurant fork pins within 900 m of a beach, GET /api/food-map (0.1° tiles cached 14 days in db.food_tiles, zoom >= 13), popup with open tag, website/find website, directions, beach link.
 - Dec 19: Sunset drinks pick (SunsetDrinks.tsx) inside beach food section: pub/bar/café with outdoor seats, open at sunset (openAt) or hours unknown, nearest; switches to 'tomorrow' after sunset; directions button.
+- Dec 19: Sunset drinks card shows nearest webcam thumbnail (live first) as 'live sky'; tap opens WebcamViewer.

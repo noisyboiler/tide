@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Navigation, Sunset } from "lucide-react";
+import { Navigation, Sunset, Video } from "lucide-react";
+import { Cam, WebcamViewer } from "./BeachWebcams";
 import { api } from "../lib/api";
 import { directionsUrl } from "../lib/directions";
 import { localNowMinutes, openAt } from "../lib/openNow";
@@ -8,7 +9,12 @@ interface Spot { name: string; kind: string; lat: number; lon: number; km: numbe
 
 export function SunsetDrinks({ slug, items, offset, town }: { slug: string; items: Spot[]; offset?: number; town: string }) {
   const [sunset, setSunset] = useState<string | null>(null);
-  useEffect(() => { api<{ sunset?: string | null }>(`/beach-pages/${slug}/sun`).then((r) => setSunset(r.sunset || null)).catch(() => {}); }, [slug]);
+  const [cam, setCam] = useState<Cam | null>(null);
+  const [watch, setWatch] = useState(false);
+  useEffect(() => {
+    api<{ sunset?: string | null }>(`/beach-pages/${slug}/sun`).then((r) => setSunset(r.sunset || null)).catch(() => {});
+    api<{ items: Cam[] }>(`/beach-pages/${slug}/webcams`).then((r) => setCam([...r.items].sort((a, b) => Number(b.live) - Number(a.live) || (a.km ?? 99) - (b.km ?? 99))[0] || null)).catch(() => {});
+  }, [slug]);
   if (!sunset || offset == null) return null;
   const [h, m] = sunset.split(":").map(Number);
   const tomorrow = localNowMinutes(offset) > h * 60 + m + 20;
@@ -30,8 +36,19 @@ export function SunsetDrinks({ slug, items, offset, town }: { slug: string; item
           className="block truncate font-display text-lg font-semibold hover:text-[#FED7AA]">{p.name}</a>
         <span className="block font-mono text-[11px] text-[#C9DCEC]">{p.kind} with outdoor seats · {walk} min walk · sunset {sunset}{open ? " · open then" : " · check it's open"}</span>
       </span>
+      {cam && (
+        <button data-testid="sunset-drinks-cam" onClick={() => setWatch(true)} title={`${cam.title}${cam.km != null ? ` · ${cam.km} km away` : ""}`}
+          className="group relative h-16 w-28 shrink-0 overflow-hidden rounded-xl border border-[#FB923C]/40">
+          <img src={cam.preview} alt={`Webcam: ${cam.title}`} loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110" />
+          <span className="absolute inset-0 bg-gradient-to-t from-[#070F18]/85 to-transparent" />
+          <span className="absolute bottom-1 left-1.5 flex items-center gap-1 whitespace-nowrap font-mono text-[9px] text-[#FED7AA]">
+            {cam.live && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#FF6B6B]" />}<Video size={9} /> {cam.live ? "live sky" : "sky now"}
+          </span>
+        </button>
+      )}
       <a href={directionsUrl(p.lat, p.lon, p.name)} target="_blank" rel="noreferrer" data-testid="sunset-drinks-directions"
         className="flex items-center gap-1.5 rounded-full border border-[#FB923C]/50 px-3 py-1.5 font-mono text-[11px] text-[#FED7AA] transition-colors hover:bg-[#FB923C]/20"><Navigation size={12} /> directions</a>
+      {watch && cam && <WebcamViewer cam={cam} onClose={() => setWatch(false)} />}
     </div>
   );
 }
