@@ -2107,8 +2107,15 @@ async def swim_league():
             for (c, r), g in groups.items() if g["n"] >= 5]
     rows.sort(key=lambda x: (-x["count"], -x["beaches"]))
     data = {"items": rows[:60], "regions": len(rows), "updated_at": now.isoformat()}
-    SWIM_LEAGUE.update(at=time.time(), data=data)
+    SWIM_LEAGUE.update(at=time.time(), data=data, rank={x["slug"]: (i + 1, x["count"]) for i, x in enumerate(rows)}, total=len(rows))
     return data
+
+
+@api.get("/swim-league/rank")
+async def swim_league_rank(country: str, region: str):
+    await swim_league()
+    hit = SWIM_LEAGUE["rank"].get(f"{country}--{region}")
+    return {"rank": hit[0], "score": hit[1], "of": SWIM_LEAGUE["total"]} if hit else {"rank": None}
 
 
 @api.get("/beach-highlights")
