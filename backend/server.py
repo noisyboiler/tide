@@ -2444,10 +2444,47 @@ def sun_position(lat: float, lon: float, when: datetime) -> tuple[float, float]:
     return math.degrees(alt), ha
 
 
-@api.get("/sunset-cams")
-async def sunset_cams():
+def crossings(lat: float, lon: float, start: datetime, level: float) -> list[tuple[datetime, bool]]:
+    out, prev = [], None
+    for m in range(0, 1441, 2):
+        t = start + timedelta(minutes=m)
+        alt = sun_position(lat, lon, t)[0]
+        if prev is not None and (prev < level) != (alt < level):
+            out.append((t, alt > prev))
+        prev = alt
+    return out
+
+
+@api.get("/beach-pages/{slug}/sun")
+async def beach_sun(slug: str):
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "lat": 1, "lon": 1})
+    if not b:
+        raise HTTPException(404, "Beach not found")
+    try:
+        week = await fetch_week_tides(b["lat"], b["lon"])
+        offset = week.get("utc_offset_seconds") or 0
+        tz = week.get("timezone") or ""
+    except Exception:
+        offset, tz = round(b["lon"] / 15) * 3600, ""
+    local_now = datetime.now(timezone.utc) + timedelta(seconds=offset)
+    start = datetime(local_now.year, local_now.month, local_now.day, tzinfo=timezone.utc) - timedelta(seconds=offset)
+    fmt = lambda t: (t + timedelta(seconds=offset)).strftime("%H:%M")
+    horizon, golden = crossings(b["lat"], b["lon"], start, -0.833), crossings(b["lat"], b["lon"], start, 6)
+    rise = next((t for t, up in horizon if up), None)
+    set_ = next((t for t, up in horizon if not up), None)
+    g_up = next((t for t, up in golden if up), None)
+    g_down = next((t for t, up in golden if not up), None)
+    alt = sun_position(b["lat"], b["lon"], datetime.now(timezone.utc))[0]
+    return {"timezone": tz, "sunrise": rise and fmt(rise), "sunset": set_ and fmt(set_),
+            "golden_morning": [fmt(rise), fmt(g_up)] if rise and g_up else None, "golden_evening": [fmt(g_down), fmt(set_)] if g_down and set_ else None,
+            "polar": None if rise or set_ else ("day" if alt > 0 else "night"), "sun_now": round(alt, 1),
+            "golden_now": -0.833 <= alt <= 6}
+
+
+@api.get("/sun-cams")
+async def sun_cams(phase: str = Query(default="sunset", pattern="^(sunset|sunrise)$")):
     now = datetime.now(timezone.utc)
-    hit = WEBCAM_CACHE.get("sunset")
+    hit = WEBCAM_CACHE.get(phase)
     if hit and hit[0] > time.time() - 420:
         return hit[1]
     pages = await asyncio.gather(*(windy({"categories": "beach,coast", "sortKey": "popularity", "sortDirection": "desc", "limit": 50, "offset": off,
@@ -2458,12 +2495,18 @@ async def sunset_cams():
             continue
         seen.add(c["id"])
         alt, ha = sun_position(c["lat"], c["lon"], now)
-        if ha > 0 and -5 <= alt <= 7:
-            items.append({**c, "sun": round(alt, 1), "minutes": round(alt / 0.25) if alt > 0 else 0})
-    items.sort(key=lambda c: (not re.search(r"\b(west|south-west|north-west|sunset)\b", c["title"], re.I), abs(c["sun"] - 1)))
-    result = {"items": items[:24], "checked": len(seen), "at": now.isoformat()}
-    WEBCAM_CACHE["sunset"] = (time.time(), result)
+        if (ha > 0) == (phase == "sunset") and -5 <= alt <= 7:
+            items.append({**c, "sun": round(alt, 1), "minutes": round(abs(alt) / 0.25)})
+    facing = r"\b(west|south-west|north-west|sunset)\b" if phase == "sunset" else r"\b(east|south-east|north-east|sunrise)\b"
+    items.sort(key=lambda c: (not re.search(facing, c["title"], re.I), abs(c["sun"] - 1)))
+    result = {"items": items[:24], "checked": len(seen), "at": now.isoformat(), "phase": phase}
+    WEBCAM_CACHE[phase] = (time.time(), result)
     return result
+
+
+@api.get("/sunset-cams")
+async def sunset_cams():
+    return await sun_cams("sunset")
 
 
 @api.get("/beach-pages/{slug}/webcams")

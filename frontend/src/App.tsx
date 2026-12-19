@@ -33,7 +33,8 @@ function Gate() {
   if (location.pathname === "/beaches") return <BeachesIndex />;
   if (location.pathname === "/sitemap") return <SiteMap />;
   if (location.pathname === "/tidal-walks") return <TidalWalksPage />;
-  if (location.pathname === "/sunset-cams") return <SunsetCams />;
+  if (location.pathname === "/sunset-cams") return <SunsetCams key="sunset" phase="sunset" />;
+  if (location.pathname === "/sunrise-cams") return <SunsetCams key="sunrise" phase="sunrise" />;
   if (location.pathname.startsWith("/collections/")) return <Routes><Route path="/collections/:key" element={<CollectionPage />} /></Routes>;
   if (location.pathname.startsWith("/beaches/")) return <Routes><Route path="/beaches/:country" element={<CountryBeaches />} /><Route path="/beaches/:country/:region" element={<CountryBeaches />} /></Routes>;
   if (location.pathname.startsWith("/beach/")) return <Routes><Route path="/beach/:slug" element={<BeachPage />} /></Routes>;
@@ -57,7 +58,7 @@ function Gate() {
   );
 }
 
-const SEARCH_PAGES = ["/beach", "/tidal-walks", "/collections", "/sunset-cams", "/sitemap", "/privacy", "/data-deletion"];
+const SEARCH_PAGES = ["/beach", "/tidal-walks", "/collections", "/sunset-cams", "/sunrise-cams", "/sitemap", "/privacy", "/data-deletion"];
 
 function FloatingSearch() {
   const { pathname } = useLocation();
