@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Crosshair, Loader2, MapPin, Shuffle, TreePalm, Video, Waves, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, Crosshair, Loader2, MapPin, Shuffle, TreePalm, Video, Waves, X } from "lucide-react";
 import L from "leaflet";
 import { CircleMarker, MapContainer, Marker, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import { MapHit, MapSearch } from "../components/MapSearch";
 import { Cam, WebcamViewer } from "../components/BeachWebcams";
+import { EventSpot, EventsLayer, EventsPanel, EventsSearching } from "../components/MapEvents";
 import "leaflet/dist/leaflet.css";
 import { api } from "../lib/api";
 import { gridKey, kmBetween } from "../lib/geo";
@@ -162,6 +163,9 @@ export default function ExploreMap() {
   const [camsOn, setCamsOn] = useState(false);
   const [cams, setCams] = useState<Cam[]>([]);
   const [cam, setCam] = useState<Cam | null>(null);
+  const [eventsOn, setEventsOn] = useState(false);
+  const [spot, setSpot] = useState<EventSpot | null>(null);
+  const [evSearch, setEvSearch] = useState<string | null>(null);
   const [own, setOwn] = useState<Record<string, { temp?: number | null; wave?: number | null }>>({});
   const camReq = useRef(0);
   const loadCams = (m: L.Map) => {
@@ -252,6 +256,10 @@ export default function ExploreMap() {
             className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${camsOn ? "border-[#FBBF24] bg-[#FBBF24] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#FBBF24]"}`}>
             <Video size={15} /> cams
           </button>
+          <button data-testid="map-events-toggle" onClick={() => { setEventsOn((v) => !v); setSpot(null); setEvSearch(null); }} aria-pressed={eventsOn} aria-label="Show upcoming local events"
+            className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${eventsOn ? "border-[#F472B6] bg-[#F472B6] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#F472B6]"}`}>
+            <CalendarDays size={15} /> events
+          </button>
           <button data-testid="map-locate-btn" onClick={locate} aria-label="Go to my location" className={btn}>{locating ? <Loader2 size={16} className="animate-spin" /> : <Crosshair size={16} />}</button>
           <button data-testid="map-random-btn" onClick={random} disabled={show === "beaches"} aria-label="Fly to a random photo" className={btn}><Shuffle size={16} /></button>
         </div>
@@ -271,6 +279,7 @@ export default function ExploreMap() {
             <Tooltip direction="top" offset={[0, -12]} className="tide-tip"><span className="font-mono text-[11px]"><b className="text-[#FCD34D]">{c.live ? "live cam" : "cam"}</b> · {c.title}</span></Tooltip>
           </Marker>
         ))}
+        {eventsOn && <EventsLayer onPick={(x) => { setSpot(x); setActive(null); }} onSearching={setEvSearch} />}
         {show !== "beaches" && placed.map((p) => (
           <CircleMarker key={`p${p.i}`} center={[p.lat, p.lon]} radius={active?.i === p.i ? 7 : 4}
             pathOptions={{ color: active?.i === p.i ? "#FFFFFF" : "#070F18", weight: 1, fillColor: active?.i === p.i ? "#FF6B6B" : "#38BDF8", fillOpacity: 1 }}
@@ -293,6 +302,9 @@ export default function ExploreMap() {
       </div>
       {show !== "photos" && <TempLegend colourBy={colourBy} setColourBy={setColourBy} />}
       {wavesOn && <WaveLegend />}
+      {eventsOn && spot && <EventsPanel s={spot} onClose={() => setSpot(null)} />}
+      {eventsOn && <EventsSearching name={evSearch} />}
+      {eventsOn && <p data-testid="map-events-hint" className="absolute left-1/2 top-[4.5rem] z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#0B1724]/80 px-3 py-1 font-mono text-[9px] text-[#8BA2B9]">{zoom < 10 ? "zoom in on a stretch of coast to look up its events" : "events from local websites"}</p>}
       {cam && <WebcamViewer cam={cam} onClose={() => setCam(null)} />}
       {camsOn && <p data-testid="map-cams-credit" className="absolute bottom-1 left-1/2 z-[1000] -translate-x-1/2 font-mono text-[9px] text-[#577390]">webcams by <a href="https://www.windy.com/" target="_blank" rel="noreferrer" className="underline">windy.com</a></p>}
       {wavesOn && waves?.length === 0 && <p data-testid="map-wave-empty" className="absolute left-1/2 top-24 z-[1000] -translate-x-1/2 rounded-full bg-[#0B1724]/90 px-4 py-2 font-mono text-[11px] text-[#8BA2B9]">wave readings are out of reach right now</p>}

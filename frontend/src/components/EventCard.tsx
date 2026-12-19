@@ -1,0 +1,62 @@
+import { CalendarPlus, ExternalLink } from "lucide-react";
+import { track } from "../lib/track";
+
+export interface Ev { name: string; date: string; end_date?: string | null; time?: string | null; place?: string | null; kind?: string | null; url: string; source?: string | null }
+
+export const fmtDay = (d?: string | null) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) : "");
+const esc = (s: string) => s.replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\n/g, "\\n");
+const ymd = (d: string) => d.replace(/-/g, "");
+const nextDay = (d: string) => { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
+
+export function icsFor(e: Ev, where: string) {
+  const t = (e.time || "").match(/(\d{1,2})[:.](\d{2})/g);
+  const hm = (v: string) => v.replace(/[:.]/, "").padStart(4, "0") + "00";
+  let span: string[];
+  if (t?.length) {
+    const start = hm(t[0]);
+    const end = t[1] ? hm(t[1]) : `${String(Math.min(23, Number(start.slice(0, 2)) + 2)).padStart(2, "0")}${start.slice(2)}`;
+    span = [`DTSTART:${ymd(e.date)}T${start}`, `DTEND:${ymd(e.date)}T${end}`];
+  } else {
+    span = [`DTSTART;VALUE=DATE:${ymd(e.date)}`, `DTEND;VALUE=DATE:${ymd(nextDay(e.end_date || e.date))}`];
+  }
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
+  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Tide//local events//EN", "BEGIN:VEVENT",
+    `UID:${ymd(e.date)}-${e.name.replace(/\W+/g, "").slice(0, 40)}@tide.cool`, `DTSTAMP:${stamp}`, ...span,
+    `SUMMARY:${esc(e.name)}`, `LOCATION:${esc(e.place || where)}`, `URL:${e.url}`,
+    `DESCRIPTION:${esc(`Found on ${e.source || new URL(e.url).hostname}: ${e.url}\nCheck details with the organiser before you go.`)}`,
+    "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+}
+
+function addToCalendar(e: Ev, where: string) {
+  track("event_add_calendar", { event_name: e.name });
+  const url = URL.createObjectURL(new Blob([icsFor(e, where)], { type: "text/calendar;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${e.name.replace(/[^\w\s-]/g, "").trim().slice(0, 60) || "event"}.ics`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+export function EventCard({ e, i, where }: { e: Ev; i: number; where: string }) {
+  const d = fmtDay(e.date).split(" ");
+  return (
+    <div data-testid={`beach-event-${i}`} className="group flex gap-3 rounded-2xl border border-[#1E3A57] bg-[#0B1724] p-3 transition-colors hover:border-[#F472B6]">
+      <span className="flex w-14 shrink-0 flex-col items-center justify-center rounded-xl bg-[#F472B6]/10 py-2 text-center">
+        <span className="font-mono text-[10px] uppercase text-[#F9A8D4]">{d[0]}</span>
+        <span className="font-display text-xl font-bold leading-none">{e.date.slice(8)}</span>
+        <span className="font-mono text-[10px] text-[#F9A8D4]">{d[2]}</span>
+      </span>
+      <a href={e.url} target="_blank" rel="noreferrer" data-testid={`beach-event-link-${i}`} className="min-w-0 flex-1">
+        <span className="line-clamp-2 text-sm font-semibold group-hover:text-[#FBCFE8]">{e.name}</span>
+        <span className="mt-0.5 block truncate text-[11px] text-[#C9DCEC]">{[e.time, e.place].filter(Boolean).join(" · ")}{e.end_date && e.end_date !== e.date ? ` · until ${fmtDay(e.end_date)}` : ""}</span>
+        <span className="mt-1 flex items-center gap-1 truncate font-mono text-[10px] text-[#577390]">from {e.source || new URL(e.url).hostname} <ExternalLink size={10} /></span>
+      </a>
+      <button data-testid={`beach-event-calendar-${i}`} onClick={() => addToCalendar(e, where)} aria-label={`Add ${e.name} to your calendar`} title="add to calendar"
+        className="flex h-9 w-9 shrink-0 items-center justify-center self-center rounded-full border border-[#1E3A57] text-[#F9A8D4] transition-colors hover:border-[#F472B6] hover:bg-[#F472B6]/10">
+        <CalendarPlus size={15} />
+      </button>
+    </div>
+  );
+}

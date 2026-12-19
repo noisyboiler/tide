@@ -27,7 +27,7 @@ export function EventsNearMe({ className = "" }: { className?: string }) {
   if (!beach) return null;
   return (
     <div data-testid="events-near-me" className={`${className} max-w-2xl rounded-3xl border border-[#1E3A57]/70 bg-[#070F18]/60 p-4 backdrop-blur-md`}>
-      <BeachEvents slug={beach.slug} name={beach.name} className="" title="upcoming events near you" />
+      <BeachEvents slug={beach.slug} name={beach.name} className="" title="upcoming events near you" auto />
       <p className="mt-2 text-[10px] text-[#577390]">
         around <Link to={`/beach/${beach.slug}`} data-testid="events-near-me-beach" className="text-[#7DD3FC] hover:underline">{beach.name}</Link>, your nearest beach · {beach.km} km away
       </p>

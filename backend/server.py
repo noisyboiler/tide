@@ -2634,7 +2634,24 @@ async def beach_events(slug: str):
     saved = await db.beach_events.find_one({"slug": slug}, {"_id": 0})
     fresh = saved and saved.get("at") and saved["at"] > time.time() - EVENT_TTL
     status = "searching" if slug in EVENT_JOBS else "ready" if fresh else "failed" if saved and saved.get("error") else "none"
-    return {"status": status, "items": (saved or {}).get("items") or [] if fresh else [], "searched_at": (saved or {}).get("at")}
+    return {"status": status, "items": upcoming_events((saved or {}).get("items")) if fresh else [], "searched_at": (saved or {}).get("at")}
+
+
+def upcoming_events(items) -> list:
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    return [e for e in items or [] if (e.get("end_date") or e.get("date") or "") >= today]
+
+
+@api.get("/events-map")
+async def events_map(s: float = Query(ge=-90, le=90), n: float = Query(ge=-90, le=90), w: float = Query(ge=-540, le=540), e: float = Query(ge=-540, le=540)):
+    saved = await db.beach_events.find({"at": {"$gt": time.time() - EVENT_TTL}, "items.0": {"$exists": True}}, {"_id": 0, "slug": 1, "items": 1}).to_list(3000)
+    by_slug = {d["slug"]: upcoming_events(d["items"]) for d in saved}
+    wrap = e - w >= 360
+    q = {"slug": {"$in": [k for k, v in by_slug.items() if v]}, "lat": {"$gte": s, "$lte": n}}
+    if not wrap:
+        q["lon"] = {"$gte": ((w + 180) % 360) - 180, "$lte": ((e + 180) % 360) - 180} if -180 <= w and e <= 180 else {"$exists": True}
+    rows = await db.beaches.find(q, {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1}).to_list(500)
+    return {"items": [{**r, "events": by_slug[r["slug"]]} for r in rows]}
 
 
 @api.get("/events-near")
