@@ -1366,6 +1366,8 @@ async def photos_now(b: dict) -> None:
             fresh = (found[:10] if b.get("auto_photos") else await rank_photos(client, found)) if found else []
     except Exception as exc:  # leave old photos in place and retry on a later run
         logger.info("beach photos %s: %s", slug, exc)
+        if "429" in str(exc):
+            WIKIMEDIA_PAUSE["until"] = time.time() + 300
         return
     if fresh:
         await db.beach_photos.update_one({"slug": slug}, {"$set": {"slug": slug, "photos": fresh, "updated_at": now_iso()}}, upsert=True)
@@ -1376,6 +1378,7 @@ async def photos_now(b: dict) -> None:
 
 
 PAGE_PHOTO_JOBS: dict = {}
+WIKIMEDIA_PAUSE = {"until": 0.0}
 
 
 async def photos_for_visit(b: dict) -> None:
@@ -1394,8 +1397,10 @@ async def fetch_photos_for(slug: str) -> None:
         b = await db.beaches.find_one({"slug": slug, "photos_version": {"$ne": PHOTOS_VERSION}}, {"_id": 0})
         if not b:
             return
+        while WIKIMEDIA_PAUSE["until"] > time.time():
+            await asyncio.sleep(30)
         await photos_now(b)
-        await asyncio.sleep(0.5)
+        await asyncio.sleep(2.5)
 
 
 async def backfill_beach_photos() -> None:
@@ -1417,6 +1422,7 @@ FAMOUS_BEACHES = [("Fistral Beach, Newquay", "fistral"), ("Porthcurno Beach", "p
 
 COAST_SEEDS = {
     "extra-2026-12a": [("Charmouth Beach", "Charmouth, Dorset, United Kingdom", 50.7333, -2.9012)],
+    "extra-2026-12b": [("West Bay Beach", "West Bay, Bridport, Dorset, United Kingdom", 50.7106, -2.7655)],
     "scotland-extra-2026-12": [("Aberdeen Beach", "Aberdeen, Scotland, United Kingdom", 57.1587, -2.0780)],
     "jersey-2026-12": [
         ("Rozel Bay", "St Martin", 49.2365, -2.0447), ("Bouley Bay", "Trinity", 49.2384, -2.0810), ("Bonne Nuit Bay", "St John", 49.2509, -2.1127),
