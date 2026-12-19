@@ -7,6 +7,7 @@ import { directionsUrl } from "../lib/directions";
 import { MapHit, MapSearch } from "../components/MapSearch";
 import { Cam, WebcamViewer } from "../components/BeachWebcams";
 import { RainChip, RainLayer, useRadar } from "../components/RainRadar";
+import { AccessKind, AccessLayer } from "../components/MapAccess";
 import { SharkLayer, SharkPanel, SharkSpot, useSharks } from "../components/MapSharks";
 import { EventSpot, EventsLayer, EventsPanel, EventsSearching } from "../components/MapEvents";
 import "leaflet/dist/leaflet.css";
@@ -149,7 +150,7 @@ export default function ExploreMap() {
   usePageMeta("Coastal photo map · Tide", "Explore thousands of beaches and coastal photos on a map you can pan and zoom, each with its own tide times and swim conditions.", "/map");
   const [list, setList] = useState<Bg[]>([]);
   const [active, setActive] = useState<Placed | null>(null);
-  const [show, setShow] = useState<"all" | "beaches" | "photos" | "none">("all");
+  const [show, setShow] = useState<"all" | "beaches" | "photos" | "dogs" | "accessible" | "none">("all");
   const [full, setFull] = useState<{ list: Placed[]; start: number } | null>(null);
   const [map, setMap] = useState<L.Map | null>(null);
   const [locating, setLocating] = useState(false);
@@ -170,6 +171,7 @@ export default function ExploreMap() {
   const [rainOn, setRainOn] = useState(false);
   const radar = useRadar(rainOn);
   const [sharksOn, setSharksOn] = useState(false);
+  const [accCount, setAccCount] = useState<{ shown: number; checked: number } | null>(null);
   const [shark, setShark] = useState<SharkSpot | null>(null);
   const sharks = useSharks(sharksOn);
   const [spot, setSpot] = useState<EventSpot | null>(null);
@@ -251,8 +253,8 @@ export default function ExploreMap() {
         </div>
         <div className="pointer-events-auto flex items-center gap-2">
           <div role="radiogroup" aria-label="Show on map" data-testid="map-filter" className="flex rounded-full border border-[#1E3A57] bg-[#0B1724] p-0.5 font-mono text-[11px]">
-            {(["all", "beaches", "photos"] as const).map((v) => (
-              <button key={v} role="radio" aria-checked={show === v} data-testid={`map-filter-${v}`} onClick={() => { setShow(v); setActive(null); }}
+            {(["all", "beaches", "photos", "dogs", "accessible"] as const).map((v) => (
+              <button key={v} role="radio" aria-checked={show === v} data-testid={`map-filter-${v}`} onClick={() => { setShow(v); setActive(null); setAccCount(null); }}
                 className={`rounded-full px-3 py-1.5 transition-colors ${show === v ? "bg-[#38BDF8] text-[#070F18]" : "text-[#8BA2B9] hover:text-[#F0F9FF]"}`}>{v}</button>
             ))}
           </div>
@@ -285,12 +287,13 @@ export default function ExploreMap() {
             <Eraser size={15} /> {show === "none" ? "show pins" : "clear"}
           </button>
           <button data-testid="map-locate-btn" onClick={locate} aria-label="Go to my location" className={btn}>{locating ? <Loader2 size={16} className="animate-spin" /> : <Crosshair size={16} />}</button>
-          <button data-testid="map-random-btn" onClick={random} disabled={show === "beaches"} aria-label="Fly to a random photo" className={btn}><Shuffle size={16} /></button>
+          <button data-testid="map-random-btn" onClick={random} disabled={show !== "all" && show !== "photos"} aria-label="Fly to a random photo" className={btn}><Shuffle size={16} /></button>
         </div>
       </header>
       <MapContainer center={start.current.c} zoom={start.current.z} minZoom={2} maxZoom={17} worldCopyJump zoomControl={false} className="tide-map absolute inset-0" data-testid="map-canvas">
         <TileLayer url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' />
         <Viewport onView={onView} />
+        {(show === "dogs" || show === "accessible") && <AccessLayer kind={show as AccessKind} onCount={setAccCount} />}
         {rainOn && radar.frames && <RainLayer frames={radar.frames} i={radar.i} />}
         {sharksOn && sharks && <SharkLayer spots={sharks} onPick={(x) => { setShark(x); setActive(null); setSpot(null); }} />}
         {wavesOn && waves?.map(([la, lo, h]) => (
@@ -335,6 +338,7 @@ export default function ExploreMap() {
       </div>
       {(show === "all" || show === "beaches") && <TempLegend colourBy={colourBy} setColourBy={setColourBy} />}
       {wavesOn && <WaveLegend />}
+      {(show === "dogs" || show === "accessible") && accCount && <p data-testid="map-access-hint" className="absolute bottom-20 left-1/2 z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#0B1724]/90 px-3 py-1.5 font-mono text-[10px] text-[#C9DCEC]">{accCount.shown} {show === "dogs" ? "dog-friendly" : "accessible"} beaches in view · {accCount.checked.toLocaleString()} beaches checked so far, more added every hour</p>}
       {rainOn && <RainChip frames={radar.frames} i={radar.i} />}
       {sharksOn && shark && <SharkPanel s={shark} onClose={() => setShark(null)} />}
       {sharksOn && sharks && !sharks.length && <p data-testid="map-sharks-none" className="absolute bottom-20 left-1/2 z-[1000] -translate-x-1/2 rounded-full bg-[#0B1724]/90 px-3 py-1.5 font-mono text-[10px] text-[#C9DCEC]">no shark reports in the last 30 days, or still checking the news</p>}

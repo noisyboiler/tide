@@ -18,6 +18,7 @@ import { EventsNearMe } from "../components/EventsNearMe";
 import { WeatherNow } from "../components/WeatherNow";
 import { NearestBeaches } from "../components/NearestBeaches";
 import { NewsBox } from "../components/SharkNews";
+import { BeachLeague } from "../components/BeachLeague";
 import { WeatherAmbience } from "../components/WeatherAmbience";
 import { useHomeSpot } from "../components/WeatherNow";
 import { api, mediaUrl } from "../lib/api";
@@ -108,6 +109,7 @@ export default function Landing() {
           {!focus && <EventsNearMe className="mt-3" />}
           {!focus && <NewsBox topic="surf" className="mt-10" />}
           {!focus && <NewsBox topic="shark" className="mt-3" />}
+          {!focus && <BeachLeague className="mt-3" />}
         </div>
         <LandingFooter />
       </div>

@@ -3251,6 +3251,19 @@ async def access_sweep() -> None:
             await asyncio.sleep(20)
 
 
+@api.get("/access-map")
+async def access_map(kind: str = Query(pattern="^(dogs|accessible)$"), s: float = Query(ge=-90, le=90), n: float = Query(ge=-90, le=90),
+                     w: float = Query(ge=-540, le=540), e: float = Query(ge=-540, le=540)):
+    q = {"access_score": {"$gt": 0}} if kind == "accessible" else {"$or": [{"dogs.rule": {"$in": ["yes", "leashed", "designated", "unleashed"]}}, {"dogs.when": {"$nin": [None, ""]}}]}
+    docs = {d["slug"]: d async for d in db.beach_access.find({"v": 3, **q}, {"_id": 0, "slug": 1, "dogs": 1, "accessibility": 1, "access_score": 1})}
+    box = {"slug": {"$in": list(docs)}, "lat": {"$gte": s, "$lte": n}}
+    if e - w < 360:
+        box["lon"] = {"$gte": max(w, -180), "$lte": min(e, 180)}
+    rows = await db.beaches.find(box, {"_id": 0, "slug": 1, "name": 1, "lat": 1, "lon": 1}).to_list(800)
+    checked = await db.beach_access.count_documents({"v": 3})
+    return {"items": [{**r, "note": access_note(docs[r["slug"]])} for r in rows], "checked": checked}
+
+
 @api.get("/beach-pages/{slug}/access")
 async def beach_access(slug: str):
     saved = await db.beach_access.find_one({"slug": slug}, {"_id": 0})

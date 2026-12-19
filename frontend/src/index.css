@@ -258,6 +258,8 @@ body {
 .tide-ev:hover { transform: scale(1.15); }
 .tide-shark { display: flex; height: 26px; width: 26px; align-items: center; justify-content: center; border-radius: 9999px; background: #0B1724; color: #FCA5A5; border: 1.5px solid #FCA5A5; box-shadow: 0 0 10px rgba(252,165,165,0.45); transition: transform 150ms; }
 .tide-shark:hover { transform: scale(1.15); }
+.tide-acc { display: flex; height: 26px; width: 26px; align-items: center; justify-content: center; border-radius: 9999px; border: 1.5px solid #F0F9FF; box-shadow: 0 0 10px rgba(0,0,0,0.4); transition: transform 150ms; }
+.tide-acc:hover { transform: scale(1.15); }
 
 .wx > div { position: absolute; inset: 0; }
 .wx-rain { inset: -20% !important; background-image: repeating-linear-gradient(calc(90deg + var(--slant)), transparent 0 14px, rgba(186,230,253,0.18) 14px 15px, transparent 15px 34px); background-size: 60px 140px; animation: wx-fall 0.55s linear infinite; opacity: 0.9; }
