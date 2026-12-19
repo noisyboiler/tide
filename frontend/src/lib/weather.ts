@@ -6,7 +6,18 @@ export interface Weather {
   current: { temp: number | null; feels: number | null; code: number | null; day: number | null; wind: number | null; gusts: number | null; wind_dir: number | null; rain_mm: number | null };
   hours: { time: string; temp: number; code: number; rain: number | null; day: number }[];
   days: { date: string; code: number; max: number; min: number; rain: number | null; wind: number; gusts: number; uv: number | null }[];
+  warnings?: { level: "danger" | "warn"; kind: string; text: string }[];
 }
+
+const seen = new Map<string, { at: number; p: Promise<Weather> }>();
+const fetchWeather = (lat: number, lon: number) => {
+  const k = `${lat.toFixed(2)},${lon.toFixed(2)}`, hit = seen.get(k);
+  if (hit && hit.at > Date.now() - 10 * 60 * 1000) return hit.p;
+  const p = api<Weather>(`/weather?lat=${lat.toFixed(2)}&lon=${lon.toFixed(2)}`);
+  seen.set(k, { at: Date.now(), p });
+  p.catch(() => seen.delete(k));
+  return p;
+};
 
 export function weatherLook(code?: number | null, day: number | null = 1): { Icon: LucideIcon; label: string; c: string } {
   const night = day === 0;
@@ -31,7 +42,7 @@ export function useWeather(lat?: number, lon?: number) {
     if (lat == null || lon == null) return;
     let live = true;
     setW(undefined);
-    api<Weather>(`/weather?lat=${lat.toFixed(2)}&lon=${lon.toFixed(2)}`).then((d) => live && setW(d)).catch(() => live && setW(null));
+    fetchWeather(lat, lon).then((d) => live && setW(d)).catch(() => live && setW(null));
     return () => { live = false; };
   }, [lat, lon]);
   return w;

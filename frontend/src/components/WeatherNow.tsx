@@ -4,6 +4,7 @@ import { Wind } from "lucide-react";
 import { api } from "../lib/api";
 import { useMyLocation } from "../lib/location";
 import { compass, round, useWeather, weatherLook } from "../lib/weather";
+import { WeatherWarning } from "./WeatherWarning";
 
 interface Spot { name: string; lat: number; lon: number; slug?: string }
 
@@ -47,5 +48,10 @@ export function WeatherNow({ focus, className = "" }: { focus: Spot | null; clas
     </>
   );
   const cls = `${className} flex max-w-2xl flex-wrap items-center justify-between gap-4 rounded-3xl border border-[#1E3A57]/70 bg-[#070F18]/60 px-4 py-3 backdrop-blur-md transition-colors hover:border-[#38BDF8]`;
-  return spot.slug ? <Link to={`/beach/${spot.slug}`} data-testid="home-weather" className={cls}>{body}</Link> : <div data-testid="home-weather" className={cls}>{body}</div>;
+  return (
+    <>
+      {spot.slug ? <Link to={`/beach/${spot.slug}`} data-testid="home-weather" className={cls}>{body}</Link> : <div data-testid="home-weather" className={cls}>{body}</div>}
+      <WeatherWarning lat={spot.lat} lon={spot.lon} compact />
+    </>
+  );
 }

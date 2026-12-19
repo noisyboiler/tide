@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, CalendarDays, Crosshair, Loader2, MapPin, Shuffle, TreePalm, Video, Waves, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, CloudRain, Crosshair, Loader2, MapPin, Shuffle, TreePalm, Video, Waves, X } from "lucide-react";
 import L from "leaflet";
 import { CircleMarker, MapContainer, Marker, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import { MapHit, MapSearch } from "../components/MapSearch";
 import { Cam, WebcamViewer } from "../components/BeachWebcams";
+import { RainChip, RainLayer, useRadar } from "../components/RainRadar";
 import { EventSpot, EventsLayer, EventsPanel, EventsSearching } from "../components/MapEvents";
 import "leaflet/dist/leaflet.css";
 import { api } from "../lib/api";
@@ -164,6 +165,8 @@ export default function ExploreMap() {
   const [cams, setCams] = useState<Cam[]>([]);
   const [cam, setCam] = useState<Cam | null>(null);
   const [eventsOn, setEventsOn] = useState(false);
+  const [rainOn, setRainOn] = useState(false);
+  const radar = useRadar(rainOn);
   const [spot, setSpot] = useState<EventSpot | null>(null);
   const [evSearch, setEvSearch] = useState<string | null>(null);
   const [own, setOwn] = useState<Record<string, { temp?: number | null; wave?: number | null }>>({});
@@ -256,6 +259,10 @@ export default function ExploreMap() {
             className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${camsOn ? "border-[#FBBF24] bg-[#FBBF24] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#FBBF24]"}`}>
             <Video size={15} /> cams
           </button>
+          <button data-testid="map-rain-toggle" onClick={() => setRainOn((v) => !v)} aria-pressed={rainOn} aria-label="Show live rain radar"
+            className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${rainOn ? "border-[#60A5FA] bg-[#60A5FA] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#60A5FA]"}`}>
+            <CloudRain size={15} /> rain
+          </button>
           <button data-testid="map-events-toggle" onClick={() => { setEventsOn((v) => !v); setSpot(null); setEvSearch(null); }} aria-pressed={eventsOn} aria-label="Show upcoming local events"
             className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${eventsOn ? "border-[#F472B6] bg-[#F472B6] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#F472B6]"}`}>
             <CalendarDays size={15} /> events
@@ -267,6 +274,7 @@ export default function ExploreMap() {
       <MapContainer center={start.current.c} zoom={start.current.z} minZoom={2} maxZoom={17} worldCopyJump zoomControl={false} className="tide-map absolute inset-0" data-testid="map-canvas">
         <TileLayer url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' />
         <Viewport onView={onView} />
+        {rainOn && radar.frames && <RainLayer frames={radar.frames} i={radar.i} />}
         {wavesOn && waves?.map(([la, lo, h]) => (
           <CircleMarker key={`w${la},${lo}`} center={[la, lo]} radius={zoom <= 4 ? 7 : zoom <= 6 ? 13 : zoom <= 8 ? 22 : 32} interactive={false}
             pathOptions={{ stroke: false, fillColor: waveColour(h), fillOpacity: zoom <= 6 ? 0.55 : 0.3 }} />
@@ -302,6 +310,7 @@ export default function ExploreMap() {
       </div>
       {show !== "photos" && <TempLegend colourBy={colourBy} setColourBy={setColourBy} />}
       {wavesOn && <WaveLegend />}
+      {rainOn && <RainChip frames={radar.frames} i={radar.i} />}
       {eventsOn && spot && <EventsPanel s={spot} onClose={() => setSpot(null)} />}
       {eventsOn && <EventsSearching name={evSearch} />}
       {eventsOn && <p data-testid="map-events-hint" className="absolute left-1/2 top-[4.5rem] z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#0B1724]/80 px-3 py-1 font-mono text-[9px] text-[#8BA2B9]">{zoom < 10 ? "zoom in on a stretch of coast to look up its events" : "events from local websites"}</p>}

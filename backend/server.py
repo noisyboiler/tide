@@ -2696,8 +2696,7 @@ async def events_map(s: float = Query(ge=-90, le=90), n: float = Query(ge=-90, l
 WEATHER_CACHE: dict = {}
 
 
-@api.get("/weather")
-async def weather(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180)):
+async def get_weather(lat: float, lon: float) -> dict:
     key = (round(lat, 2), round(lon, 2))
     hit = WEATHER_CACHE.get(key)
     if hit and hit[0] > time.time() - 1800:
@@ -2707,7 +2706,7 @@ async def weather(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180,
             r = await client.get("https://api.open-meteo.com/v1/forecast", params={
                 "latitude": key[0], "longitude": key[1], "timezone": "auto", "forecast_days": 7,
                 "current": "temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,wind_gusts_10m,wind_direction_10m,precipitation",
-                "hourly": "temperature_2m,weather_code,precipitation_probability,is_day",
+                "hourly": "temperature_2m,weather_code,precipitation_probability,is_day,wind_gusts_10m",
                 "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,uv_index_max"})
             r.raise_for_status()
             d = r.json()
@@ -2717,18 +2716,71 @@ async def weather(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180,
         raise HTTPException(503, "The weather forecast is out of reach right now")
     c, h, dl = d.get("current") or {}, d.get("hourly") or {}, d.get("daily") or {}
     now = (c.get("time") or "")[:13]
-    start = next((i for i, t in enumerate(h.get("time") or []) if t[:13] >= now), 0)
-    hours = [{"time": h["time"][i][11:16], "temp": h["temperature_2m"][i], "code": h["weather_code"][i], "rain": h["precipitation_probability"][i], "day": h["is_day"][i]}
-             for i in range(start, min(start + 24, len(h.get("time") or [])))]
+    times = h.get("time") or []
+    start = next((i for i, t in enumerate(times) if t[:13] >= now), 0)
+    hours = [{"time": times[i][11:16], "temp": h["temperature_2m"][i], "code": h["weather_code"][i], "rain": h["precipitation_probability"][i], "day": h["is_day"][i]}
+             for i in range(start, min(start + 24, len(times)))]
     days = [{"date": t, "code": dl["weather_code"][i], "max": dl["temperature_2m_max"][i], "min": dl["temperature_2m_min"][i], "rain": dl["precipitation_probability_max"][i],
              "wind": dl["wind_speed_10m_max"][i], "gusts": dl["wind_gusts_10m_max"][i], "uv": dl["uv_index_max"][i]} for i, t in enumerate(dl.get("time") or [])]
+    rest = [i for i in range(start, len(times)) if times[i][:10] == now[:10]]
+    warnings = []
+    storms = [times[i][11:16] for i in rest if (h["weather_code"][i] or 0) >= 95]
+    if storms:
+        warnings.append({"level": "danger", "kind": "thunder", "text": f"thunderstorms forecast today from around {storms[0]}. stay out of the water and off open beaches"})
+    gust, at = max(((h["wind_gusts_10m"][i] or 0, times[i][11:16]) for i in rest), default=(0, ""))
+    if gust >= 60:
+        warnings.append({"level": "danger" if gust >= 80 else "warn", "kind": "gusts",
+                         "text": f"{'very strong' if gust >= 80 else 'strong'} gusts up to {round(gust)} km/h today, strongest around {at}"})
     result = {"current": {"temp": c.get("temperature_2m"), "feels": c.get("apparent_temperature"), "code": c.get("weather_code"), "day": c.get("is_day"),
                           "wind": c.get("wind_speed_10m"), "gusts": c.get("wind_gusts_10m"), "wind_dir": c.get("wind_direction_10m"), "rain_mm": c.get("precipitation")},
-              "hours": hours, "days": days, "timezone": d.get("timezone")}
+              "hours": hours, "days": days, "warnings": warnings, "timezone": d.get("timezone")}
     if len(WEATHER_CACHE) > 3000:
         WEATHER_CACHE.clear()
     WEATHER_CACHE[key] = (time.time(), result)
     return result
+
+
+@api.get("/weather")
+async def weather(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180)):
+    return await get_weather(lat, lon)
+
+
+def weather_points(d: dict) -> int:
+    code, pts = d["code"] or 0, 100.0
+    pts -= 50 if code >= 95 else 25 if code >= 61 else 15 if code >= 45 else 10 if code == 3 else 3 if code >= 1 else 0
+    pts -= 0.5 * (d["rain"] or 0)
+    pts -= max(0, (d["wind"] or 0) - 20) * 1.5
+    pts -= min(40, abs((d["max"] if d["max"] is not None else 24) - 24) * 2)
+    return max(0, min(100, round(pts)))
+
+
+@api.get("/beach-pages/{slug}/planner")
+async def beach_planner(slug: str):
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "lat": 1, "lon": 1})
+    if not b:
+        raise HTTPException(404, "Beach not found")
+    key = (round(b["lat"], 2), round(b["lon"], 2), datetime.now(timezone.utc).strftime("%Y-%m-%d"))
+    wx, swim, tides_week = await asyncio.gather(get_weather(b["lat"], b["lon"]), beach_swim(slug), once(("tides", *key), lambda: week_tides_cached(*key)), return_exceptions=True)
+    if isinstance(wx, Exception):
+        raise HTTPException(503, "The forecast is out of reach right now")
+    sw = {} if isinstance(swim, Exception) else {d["date"]: d for d in swim["days"]}
+    td = {} if isinstance(tides_week, Exception) else {d["date"]: d for d in tides_week["days"]}
+    out = []
+    for w in wx["days"]:
+        s, t = sw.get(w["date"]), td.get(w["date"])
+        lows = []
+        if t and t.get("sunrise") and t.get("sunset"):
+            lows = [e["time"] for e in t["events"] if e["type"] == "low" and t["sunrise"] <= e["time"] <= t["sunset"]]
+        tide_pts = 100 if lows else 45 if t else None
+        parts = [(weather_points(w), 0.4), (s["score"], 0.35) if s else None, (tide_pts, 0.25) if tide_pts is not None else None]
+        parts = [p for p in parts if p]
+        score = round(sum(v * k for v, k in parts) / sum(k for _, k in parts))
+        out.append({"date": w["date"], "label": datetime.fromisoformat(w["date"]).strftime("%a"), "score": score,
+                    "weather": {k: w[k] for k in ("code", "max", "rain", "wind")}, "weather_score": weather_points(w),
+                    "swim_score": s["score"] if s else None, "wave_height": s["wave_height"] if s else None, "water_temp": s["water_temp"] if s else None,
+                    "daylight_lows": lows})
+    best = max(out, key=lambda d: d["score"], default=None)
+    return {"days": out, "best": best["date"] if best else None}
 
 
 @api.get("/events-near")

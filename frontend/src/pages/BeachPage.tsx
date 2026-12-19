@@ -20,6 +20,8 @@ import { SunTimes } from "../components/SunTimes";
 import { MoonTides } from "../components/MoonTides";
 import { BeachEvents } from "../components/BeachEvents";
 import { BeachWeather } from "../components/BeachWeather";
+import { BeachPlanner } from "../components/BeachPlanner";
+import { WeatherWarning } from "../components/WeatherWarning";
 import { setSeaWave } from "../lib/seaAmbience";
 import { BeachSwimScore } from "../components/SwimScore";
 import { TideRange } from "../components/TideRange";
@@ -189,6 +191,7 @@ export default function BeachPage() {
             <p className="mt-2 flex items-center gap-1.5 text-sm text-[#C9DCEC]"><MapPin size={14} className="text-[#FF6B6B]" />{b.area || formatCoords(b.lat, b.lon)}</p>
             {b.safety && <div className="mt-3"><SafetyBadge s={b.safety} testId="beach-page-safety" big /></div>}
             {b.safety?.level === "danger" && <CalmerNearby slug={b.slug} />}
+            <WeatherWarning lat={b.lat} lon={b.lon} />
           </div>
           <div className="flex items-end gap-3">
             <Link to={`/map?lat=${b.lat.toFixed(4)}&lon=${b.lon.toFixed(4)}&z=12`} data-testid="beach-page-map-link" aria-label={`Show ${b.name} on the coastal map`} title="open the coastal map here"
@@ -201,6 +204,7 @@ export default function BeachPage() {
           <Conditions b={b} />
         </div>
         <BeachWeather lat={b.lat} lon={b.lon} name={b.name} />
+        <BeachPlanner slug={b.slug} />
         <div className="mt-10"><Photos b={b} /></div>
         {walksNear(b.lat, b.lon).map((w) => <div key={w.id} className="mt-6"><TidalWalkCard w={w} /></div>)}
         <div className="mt-6"><LowTideWalks slug={b.slug} lat={b.lat} lon={b.lon} /></div>
