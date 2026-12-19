@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Crosshair, Loader2, MapPin, Shuffle, TreePalm, X } from "lucide-react";
 import L from "leaflet";
-import { CircleMarker, MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from "react-leaflet";
+import { CircleMarker, MapContainer, Marker, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import { api } from "../lib/api";
 import { gridKey, kmBetween } from "../lib/geo";
@@ -110,16 +110,12 @@ function MapHandle({ set }: { set: (m: L.Map) => void }) {
   return null;
 }
 
-function PinPopup({ b, t, sc, zoomIn }: { b: BeachPin; t?: number; sc?: number; zoomIn: () => void }) {
+function PinTip({ b, t, sc }: { b: BeachPin; t?: number; sc?: number }) {
   return (
-    <div data-testid="map-pin-popup" className="w-56 space-y-2">
-      <p className="font-display text-base font-semibold leading-snug text-[#F0F9FF]">{b.name}</p>
-      {b.area && <p className="text-[11px] text-[#8BA2B9]">{b.area}</p>}
-      <p className="font-mono text-[11px] text-[#C9DCEC]">{t !== undefined ? `sea ${Math.round(t)}°C` : "no sea reading yet"}{sc !== undefined ? ` · swim score ${sc}` : ""}</p>
-      <Link to={`/beach/${b.slug}`} data-testid="map-pin-open-link" className="flex items-center justify-between rounded-lg bg-[#38BDF8] px-3 py-1.5 text-xs font-semibold !text-[#070F18] hover:bg-[#7DD3FC]">
-        tides, swim times &amp; photos <ArrowRight size={13} />
-      </Link>
-      {b.n > 1 && <button data-testid="map-pin-zoom-btn" onClick={zoomIn} className="w-full rounded-lg border border-[#1E3A57] px-3 py-1.5 text-xs text-[#C9DCEC] hover:border-[#38BDF8]">zoom in to see {b.n - 1} more beach{b.n > 2 ? "es" : ""} here</button>}
+    <div data-testid="map-pin-tip">
+      <p className="font-display text-sm font-semibold text-[#F0F9FF]">{b.name}</p>
+      <p className="font-mono text-[10px] text-[#C9DCEC]">{t !== undefined ? `sea ${Math.round(t)}°C` : "no sea reading yet"}{sc !== undefined ? ` · score ${sc}` : ""}{b.n > 1 ? ` · +${b.n - 1} nearby, zoom in` : ""}</p>
+      <p className="font-mono text-[10px] text-[#7DD3FC]">tap for tides &amp; photos</p>
     </div>
   );
 }
@@ -139,13 +135,19 @@ export default function ExploreMap() {
   const [scores, setScores] = useState<{ grid: number; scores: Record<string, SwimScore> }>({ grid: 0.5, scores: {} });
   const [colourBy, setColourBy] = useState<"temp" | "score">("temp");
   const req = useRef(0);
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const start = useRef<{ c: [number, number]; z: number }>({
+    c: [Number(params.get("lat")) || 48, Number(params.get("lon")) || 4], z: Math.min(17, Math.max(2, Number(params.get("z")) || 4)),
+  });
   useEffect(() => {
     loadBackgrounds().then(setList);
     api<{ grid: number; temps: Record<string, number> }>("/beach-temps").then(setTemps).catch(() => {});
     api<{ grid: number; scores: Record<string, SwimScore> }>("/swim-scores").then(setScores).catch(() => {});
   }, []);
   const onView = (m: L.Map) => {
-    const b = m.getBounds(), id = ++req.current;
+    const b = m.getBounds(), id = ++req.current, c = m.getCenter();
+    setParams({ lat: c.lat.toFixed(4), lon: c.lng.toFixed(4), z: String(m.getZoom()) }, { replace: true });
     const q = `grid=${pinGrid(m.getZoom())}&s=${Math.max(-90, b.getSouth()).toFixed(3)}&n=${Math.min(90, b.getNorth()).toFixed(3)}&w=${Math.max(-540, b.getWest()).toFixed(3)}&e=${Math.min(540, b.getEast()).toFixed(3)}`;
     api<{ items: BeachPin[]; total: number }>(`/beach-pins?${q}`).then((r) => { if (id === req.current) { setBeaches(r.items); setInView(r.total); } }).catch(() => {});
   };
@@ -188,7 +190,7 @@ export default function ExploreMap() {
           <button data-testid="map-random-btn" onClick={random} disabled={show === "beaches"} aria-label="Fly to a random photo" className={btn}><Shuffle size={16} /></button>
         </div>
       </header>
-      <MapContainer center={[48, 4]} zoom={4} minZoom={2} maxZoom={17} worldCopyJump zoomControl={false} className="tide-map absolute inset-0" data-testid="map-canvas">
+      <MapContainer center={start.current.c} zoom={start.current.z} minZoom={2} maxZoom={17} worldCopyJump zoomControl={false} className="tide-map absolute inset-0" data-testid="map-canvas">
         <TileLayer url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' />
         <Viewport onView={onView} />
         <MapHandle set={setMap} />
@@ -202,8 +204,8 @@ export default function ExploreMap() {
           const sc = scores.scores[gridKey(b.lat, b.lon, scores.grid)]?.score;
           const c = colourBy === "temp" ? tempColour(t) : sc === undefined ? "#577390" : scoreColour(sc);
           return (
-            <Marker key={b.slug} position={[b.lat, b.lon]} icon={pinIcon(b, c)} title={b.name}>
-              <Popup className="tide-popup" autoPanPaddingTopLeft={[20, 110]} autoPanPaddingBottomRight={[20, 120]}><PinPopup b={b} t={t} sc={sc} zoomIn={() => map?.flyTo([b.lat, b.lon], Math.min((map?.getZoom() ?? 4) + 3, 17))} /></Popup>
+            <Marker key={b.slug} position={[b.lat, b.lon]} icon={pinIcon(b, c)} eventHandlers={{ click: () => navigate(`/beach/${b.slug}`) }}>
+              <Tooltip direction="top" offset={[0, -20]} className="tide-tip"><PinTip b={b} t={t} sc={sc} /></Tooltip>
             </Marker>
           );
         })}
