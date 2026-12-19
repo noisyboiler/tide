@@ -2779,7 +2779,7 @@ async def get_weather(lat: float, lon: float) -> dict:
             r = await client.get("https://api.open-meteo.com/v1/forecast", params={
                 "latitude": key[0], "longitude": key[1], "timezone": "auto", "forecast_days": 7,
                 "current": "temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,wind_gusts_10m,wind_direction_10m,precipitation",
-                "hourly": "temperature_2m,weather_code,precipitation_probability,is_day,wind_gusts_10m",
+                "hourly": "temperature_2m,weather_code,precipitation_probability,is_day,wind_gusts_10m,cloud_cover",
                 "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,uv_index_max"})
             r.raise_for_status()
             d = r.json()
@@ -2800,7 +2800,8 @@ def weather_view(d: dict) -> dict:
     now = (datetime.now(timezone.utc) + timedelta(seconds=d.get("utc_offset_seconds") or 0)).strftime("%Y-%m-%dT%H")
     times = h.get("time") or []
     start = next((i for i, t in enumerate(times) if t[:13] >= now), 0)
-    hours = [{"time": times[i][11:16], "temp": h["temperature_2m"][i], "code": h["weather_code"][i], "rain": h["precipitation_probability"][i], "day": h["is_day"][i]}
+    hours = [{"time": times[i][11:16], "temp": h["temperature_2m"][i], "code": h["weather_code"][i], "rain": h["precipitation_probability"][i], "day": h["is_day"][i],
+              "cloud": (h.get("cloud_cover") or [None] * len(times))[i]}
              for i in range(start, min(start + 24, len(times)))]
     days = [{"date": t, "code": dl["weather_code"][i], "max": dl["temperature_2m_max"][i], "min": dl["temperature_2m_min"][i], "rain": dl["precipitation_probability_max"][i],
              "wind": dl["wind_speed_10m_max"][i], "gusts": dl["wind_gusts_10m_max"][i], "uv": dl["uv_index_max"][i]} for i, t in enumerate(dl.get("time") or [])]
@@ -2815,7 +2816,7 @@ def weather_view(d: dict) -> dict:
                          "text": f"{'very strong' if gust >= 80 else 'strong'} gusts up to {round(gust)} km/h today, strongest around {at}"})
     result = {"current": {"temp": c.get("temperature_2m"), "feels": c.get("apparent_temperature"), "code": c.get("weather_code"), "day": c.get("is_day"),
                           "wind": c.get("wind_speed_10m"), "gusts": c.get("wind_gusts_10m"), "wind_dir": c.get("wind_direction_10m"), "rain_mm": c.get("precipitation")},
-              "hours": hours, "days": [x for x in days if x["date"] >= now[:10]], "warnings": warnings, "timezone": d.get("timezone")}
+              "hours": hours, "days": [x for x in days if x["date"] >= now[:10]], "warnings": warnings, "timezone": d.get("timezone"), "utc_offset_seconds": d.get("utc_offset_seconds") or 0}
     return result
 
 
@@ -2890,6 +2891,131 @@ async def beach_planner(slug: str):
                     "daylight_lows": lows})
     best = max(out, key=lambda d: d["score"], default=None)
     return {"days": out, "best": best["date"] if best else None}
+
+
+SPACE_CACHE: dict = {}
+
+
+async def swpc(name: str, url: str):
+    hit = SPACE_CACHE.get(name)
+    if hit and hit[0] > time.time() - 1200:
+        return hit[1]
+    try:
+        async with httpx.AsyncClient(timeout=15, headers=OSM_HEADERS) as client:
+            r = await client.get(url)
+        r.raise_for_status()
+        data = r.json()
+    except (httpx.HTTPError, ValueError):
+        if hit:
+            return hit[1]
+        raise HTTPException(503, "The aurora forecast is out of reach right now")
+    SPACE_CACHE[name] = (time.time(), data)
+    return data
+
+
+def sun_elevation(lat: float, lon: float, t: datetime) -> float:
+    n = t.timetuple().tm_yday
+    g = 2 * math.pi / 365 * (n - 1 + (t.hour - 12) / 24)
+    eqt = 229.18 * (0.000075 + 0.001868 * math.cos(g) - 0.032077 * math.sin(g) - 0.014615 * math.cos(2 * g) - 0.040849 * math.sin(2 * g))
+    decl = 0.006918 - 0.399912 * math.cos(g) + 0.070257 * math.sin(g) - 0.006758 * math.cos(2 * g) + 0.000907 * math.sin(2 * g)
+    ha = math.radians((t.hour * 60 + t.minute + eqt + 4 * lon) / 4 - 180)
+    la = math.radians(lat)
+    return math.degrees(math.asin(math.sin(la) * math.sin(decl) + math.cos(la) * math.cos(decl) * math.cos(ha)))
+
+
+def geomag_lat(lat: float, lon: float) -> float:
+    pl, pn = math.radians(80.8), math.radians(-72.7)
+    la, lo = math.radians(lat), math.radians(lon)
+    return math.degrees(math.asin(math.sin(la) * math.sin(pl) + math.cos(la) * math.cos(pl) * math.cos(lo - pn)))
+
+
+@api.get("/beach-pages/{slug}/aurora")
+async def beach_aurora(slug: str):
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "lat": 1, "lon": 1})
+    if not b:
+        raise HTTPException(404, "Beach not found")
+    if abs(b["lat"]) < 50:
+        return {"show": False}
+    kp_rows, ovation, wx = await asyncio.gather(
+        swpc("kp", "https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecast.json"),
+        swpc("ovation", "https://services.swpc.noaa.gov/json/ovation_aurora_latest.json"),
+        get_weather(b["lat"], b["lon"]), return_exceptions=True)
+    if isinstance(kp_rows, Exception):
+        raise HTTPException(503, "The aurora forecast is out of reach right now")
+    now = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
+    dark = [now + timedelta(hours=i) for i in range(24) if sun_elevation(b["lat"], b["lon"], now + timedelta(hours=i)) < -6]
+    mag = geomag_lat(b["lat"], b["lon"])
+    base = {"show": True, "hemisphere": "southern" if b["lat"] < 0 else "northern", "mag_lat": round(mag, 1)}
+    if not dark:
+        return {**base, "status": "light", "chance": 0, "text": "too light for auroras tonight: the sun stays up or close to the horizon"}
+    slots = []
+    for r in kp_rows if isinstance(kp_rows, list) else []:
+        try:
+            t = datetime.fromisoformat(r["time_tag"]).replace(tzinfo=timezone.utc)
+        except (KeyError, TypeError, ValueError):
+            continue
+        if any(t <= d < t + timedelta(hours=3) for d in dark):
+            slots.append(float(r["kp"]))
+    kp = max(slots, default=None)
+    if kp is None:
+        raise HTTPException(503, "The aurora forecast is out of reach right now")
+    margin = abs(mag) - (66.5 - 2 * kp)
+    chance = max(2, min(90, 45 + margin * 12))
+    if abs(mag) >= 78:
+        chance *= 0.6
+    oval = None
+    if not isinstance(ovation, Exception) and dark[0] == now:
+        grid = {(c[0], c[1]): c[2] for c in ovation.get("coordinates", [])}
+        oval = grid.get((round(b["lon"]) % 360, round(b["lat"])))
+        if oval is not None:
+            chance = max(chance, min(90, oval * 1.5))
+    clouds = None
+    if not isinstance(wx, Exception):
+        cl = [h.get("cloud") for h in wx["hours"][:24]]
+        stamps = [now + timedelta(hours=i) for i in range(len(cl))]
+        night = [c for c, t in zip(cl, stamps) if t in dark and c is not None]
+        clouds = round(sum(night) / len(night)) if night else None
+    seen = chance * (1 - 0.9 * (clouds or 0) / 100)
+    level = "high" if seen >= 50 else "fair" if seen >= 25 else "low" if seen >= 8 else "very low"
+    offset = (wx.get("utc_offset_seconds") if not isinstance(wx, Exception) else None) or 0
+    fmt = lambda d: (d + timedelta(seconds=offset)).strftime("%H:%M")
+    return {**base, "status": "dark", "chance": round(seen), "level": level, "activity": round(chance), "kp": round(kp, 1), "clouds": clouds, "oval_now": oval,
+            "dark_from": fmt(dark[0]), "dark_to": fmt(dark[-1] + timedelta(hours=1))}
+
+
+NEWS_CACHE: dict = {}
+
+
+@api.get("/shark-news")
+async def shark_news():
+    hit = NEWS_CACHE.get("shark")
+    if hit and hit[0] > time.time() - 3600:
+        return hit[1]
+    try:
+        async with httpx.AsyncClient(timeout=30, headers={"User-Agent": "TideBeaches/1.0 (+https://tide.cool)"}) as client:
+            r = await client.get("https://api.gdeltproject.org/api/v2/doc/doc", params={
+                "query": '"shark attack"', "mode": "artlist", "format": "json", "maxrecords": 75, "timespan": "30d", "sort": "datedesc"})
+        r.raise_for_status()
+        arts = r.json().get("articles") or []
+    except (httpx.HTTPError, ValueError):
+        if hit:
+            return hit[1]
+        raise HTTPException(503, "Shark news is out of reach right now")
+    seen, items = set(), []
+    for a in arts:
+        title = re.sub(r"\s+", " ", a.get("title") or "").strip()
+        key = re.sub(r"[^a-z]", "", title.lower())[:40]
+        if "shark" not in title.lower() or a.get("language") != "English" or key in seen or not str(a.get("url", "")).startswith("http"):
+            continue
+        seen.add(key)
+        d = a.get("seendate") or ""
+        items.append({"title": title, "url": a["url"], "source": a.get("domain"), "date": f"{d[:4]}-{d[4:6]}-{d[6:8]}" if len(d) >= 8 else None,
+                      "image": a.get("socialimage") or None, "country": a.get("sourcecountry")})
+        if len(items) >= 6:
+            break
+    result = {"items": items}
+    NEWS_CACHE["shark"] = (time.time(), result)
+    return result
 
 
 @api.get("/beaches-near")

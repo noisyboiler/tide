@@ -18,6 +18,7 @@ import { CalmerNearby } from "../components/CalmerNearby";
 import { BeachWebcams } from "../components/BeachWebcams";
 import { SunTimes } from "../components/SunTimes";
 import { MoonTides } from "../components/MoonTides";
+import { AuroraCard } from "../components/AuroraCard";
 import { BeachEvents } from "../components/BeachEvents";
 import { BeachWeather } from "../components/BeachWeather";
 import { BeachPlanner } from "../components/BeachPlanner";
@@ -212,6 +213,7 @@ export default function BeachPage() {
         <div className="mt-6"><LowTideWalks slug={b.slug} lat={b.lat} lon={b.lon} /></div>
         <SunTimes slug={b.slug} />
         <MoonTides slug={b.slug} lat={b.lat} />
+        <AuroraCard slug={b.slug} lat={b.lat} />
         <BeachWebcams slug={b.slug} name={b.name} />
         <BeachEvents slug={b.slug} name={b.name} auto />
         <NearbyBeaches slug={b.slug} />
