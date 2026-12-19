@@ -96,15 +96,15 @@ export default function Landing() {
           {focus?.safety && focus.safety.level !== "ok" && <div className="mt-4"><SafetyBadge s={focus.safety} testId="landing-safety" big /></div>}
           {focus?.safety?.level === "danger" && !(focus.safety as { kind?: string }).kind && focus.slug && <CalmerNearby slug={focus.slug} />}
           <div className="tide-rise mt-10 flex flex-col items-start gap-3" style={{ animationDelay: "240ms" }}>
-            <div className="flex flex-wrap gap-3">
-              <Link to="/beaches" data-testid="landing-browse-beaches-btn" className="tide-btn flex w-56 items-center justify-center gap-2 rounded-full bg-[#F0F9FF] px-4 py-2.5 text-sm font-semibold text-[#070F18] shadow-[0_0_40px_rgba(56,189,248,0.25)] hover:bg-white">
-                <TreePalm size={15} className="text-[#0EA5E9]" /> explore beaches
+            <div data-testid="explore-buttons" className="grid w-full max-w-2xl grid-cols-2 gap-2 sm:grid-cols-4">
+              <Link to="/beaches" data-testid="landing-browse-beaches-btn" className="tide-btn flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-[#F0F9FF] px-2 py-2 text-[11px] font-semibold text-[#070F18] shadow-[0_0_40px_rgba(56,189,248,0.25)] hover:bg-white">
+                <TreePalm size={13} className="text-[#0EA5E9]" /> explore beaches
               </Link>
-              <Link to="/cams" data-testid="landing-explore-cams-btn" className="tide-btn flex w-56 items-center justify-center gap-2 rounded-full border border-[#7DD3FC]/40 bg-[#070F18]/50 px-4 py-2.5 text-sm font-semibold text-[#E0F2FE] backdrop-blur-md hover:bg-[#070F18]/80">
-                <Video size={15} className="text-[#7DD3FC]" /> explore beach live feeds
+              <Link to="/cams" data-testid="landing-explore-cams-btn" className="tide-btn flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-[#7DD3FC]/40 bg-[#070F18]/50 px-2 py-2 text-[11px] font-semibold text-[#E0F2FE] backdrop-blur-md hover:bg-[#070F18]/80">
+                <Video size={13} className="text-[#7DD3FC]" /> explore beach live feeds
               </Link>
-              <Link to="/map" data-testid="landing-coast-map-btn" className="tide-btn flex w-56 items-center justify-center gap-2 rounded-full border border-[#7DD3FC]/40 bg-[#070F18]/50 px-4 py-2.5 text-sm font-semibold text-[#E0F2FE] backdrop-blur-md hover:bg-[#070F18]/80">
-                <Map size={15} className="text-[#7DD3FC]" /> explore coastlines
+              <Link to="/map" data-testid="landing-coast-map-btn" className="tide-btn flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-[#7DD3FC]/40 bg-[#070F18]/50 px-2 py-2 text-[11px] font-semibold text-[#E0F2FE] backdrop-blur-md hover:bg-[#070F18]/80">
+                <Map size={13} className="text-[#7DD3FC]" /> explore coastlines
               </Link>
               <CalmestNearMe />
             </div>
