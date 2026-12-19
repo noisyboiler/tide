@@ -1,10 +1,26 @@
 import { Volume2, VolumeX } from "lucide-react";
-import { setEigengrau, useEigengrau } from "../lib/eigengrau";
+import { useEffect, useRef } from "react";
+import { setEigengrau, useEigengrau, useSeaWave } from "../lib/eigengrau";
+import { makeSea } from "../lib/seaSounds";
 import { track } from "../lib/track";
+
+function SeaMix() {
+  const on = useEigengrau(), wave = useSeaWave();
+  const sea = useRef(makeSea());
+  useEffect(() => {
+    if (on && wave != null) sea.current.update(wave, 0.22);
+    else sea.current.stop();
+  }, [on, wave]);
+  useEffect(() => () => sea.current.stop(), []);
+  return null;
+}
 
 export function EigengrauPlayer() {
   const on = useEigengrau();
-  if (!on) return null;
+  return <><SeaMix />{on && <EigengrauFrame />}</>;
+}
+
+function EigengrauFrame() {
   return (
     <iframe src="https://eigengrau.life" title="eigengrau music" allow="autoplay" aria-hidden tabIndex={-1} data-testid="eigengrau-frame"
       className="pointer-events-none fixed bottom-0 left-0 h-px w-px border-0 opacity-0" />

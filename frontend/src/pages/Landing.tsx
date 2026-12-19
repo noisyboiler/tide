@@ -10,6 +10,8 @@ import { BeachSearch } from "../components/BeachSearch";
 import { BeachOfTheDay } from "../components/BeachOfTheDay";
 import { CalmestNearMe } from "../components/CalmestNearMe";
 import { FocusPlace, useFocusPlace } from "../lib/focusPlace";
+import { setSeaWave } from "../lib/eigengrau";
+import { EigengrauToggle } from "../components/EigengrauPlayer";
 import { api, mediaUrl } from "../lib/api";
 import { nearestPhoto } from "../lib/geo";
 import { Bg, loadBackgrounds, NextViewButton, RotatingBackground, useBackgrounds } from "../components/RotatingBackground";
@@ -25,15 +27,16 @@ function useBeachSlides(focus: FocusPlace | null) {
     setI(0);
     if (!focus?.slug) return;
     let alive = true;
-    const load = (retry: boolean) => api<{ photos: { url: string; title: string; artist?: string; license?: string; page?: string; km?: number; lat?: number; lon?: number }[] }>(`/beach-pages/${focus.slug}`)
+    const load = (retry: boolean) => api<{ conditions?: { wave_height?: number | null } | null; photos: { url: string; title: string; artist?: string; license?: string; page?: string; km?: number; lat?: number; lon?: number }[] }>(`/beach-pages/${focus.slug}`)
       .then((b) => {
         if (!alive) return;
+        setSeaWave(b.conditions?.wave_height ?? null);
         const own = b.photos.filter((p) => (p.km ?? 0) <= 5).map((p) => ({ url: mediaUrl(p.url), title: p.title, artist: p.artist || "", license: p.license || "", page: p.page || "", lat: p.lat ?? focus.lat, lon: p.lon ?? focus.lon }));
         if (own.length) setSlides(own);
         else if (retry) setTimeout(() => load(false), 8000);
       }).catch(() => {});
     load(true);
-    return () => { alive = false; };
+    return () => { alive = false; setSeaWave(null); };
   }, [focus?.slug]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (slides.length < 2) return;
@@ -95,6 +98,7 @@ export default function Landing() {
       <div className="fixed left-1/2 top-20 z-30 -translate-x-1/2 sm:top-6">
         <BeachSearch />
       </div>
+      <div className="fixed bottom-6 left-4 z-30 sm:bottom-20 sm:left-10"><EigengrauToggle pill /></div>
       <nav className="fixed bottom-1.5 left-6 z-20 flex gap-4 font-mono text-[10px] text-[#8BA2B9] opacity-30 transition-opacity duration-300 hover:opacity-100 focus-within:opacity-100 sm:bottom-8 sm:left-10" data-testid="landing-footer-links">
         <Link to="/map" data-testid="landing-map-link" className="hover:text-[#F0F9FF]">coastal map</Link>
         <Link to="/beaches" data-testid="landing-beaches-link" className="hover:text-[#F0F9FF]">beaches</Link>
