@@ -154,8 +154,12 @@ export default function ExploreMap() {
   const [waves, setWaves] = useState<[number, number, number][] | null>(null);
   const [hit, setHit] = useState<MapHit | null>(null);
   useEffect(() => {
-    if (wavesOn && !waves) api<{ waves: Record<string, [number, number, number]> }>("/wave-grid").then((r) => setWaves(Object.values(r.waves))).catch(() => setWaves([]));
-  }, [wavesOn, waves]);
+    if (!wavesOn) return;
+    const load = () => api<{ waves: Record<string, [number, number, number]> }>("/wave-grid").then((r) => setWaves(Object.values(r.waves))).catch(() => setWaves((w) => w ?? []));
+    load();
+    const t = setInterval(load, 15 * 60 * 1000);
+    return () => clearInterval(t);
+  }, [wavesOn]);
   const fly = (h: MapHit) => { setHit(h); map?.flyTo([h.lat, h.lon], h.zoom, { duration: 1.4 }); };
   const req = useRef(0);
   const navigate = useNavigate();

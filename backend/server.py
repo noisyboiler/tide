@@ -2198,6 +2198,10 @@ async def map_search(q: str = Query(min_length=2, max_length=80)):
     words = [re.escape(w) for w in q.strip().split() if w]
     beaches = await db.beaches.find({"$and": [{"name": {"$regex": w, "$options": "i"}} for w in words]},
                                     {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1}).sort("views", -1).limit(6).to_list(6)
+    if not beaches and len(words) > 1:
+        beaches = await db.beaches.find({"$and": [{"$or": [{"name": {"$regex": w, "$options": "i"}}, {"area": {"$regex": w, "$options": "i"}}]} for w in words],
+                                         "name": {"$regex": words[0], "$options": "i"}},
+                                        {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1}).sort("views", -1).limit(6).to_list(6)
     if not beaches:
         beaches = await db.beaches.find({"$and": [{"area": {"$regex": w, "$options": "i"}} for w in words]},
                                         {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1}).sort("views", -1).limit(4).to_list(4)

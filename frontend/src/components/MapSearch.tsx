@@ -13,8 +13,8 @@ export function MapSearch({ onPick }: { onPick: (h: MapHit) => void }) {
   useEffect(() => {
     const term = q.trim();
     if (picked.current) { picked.current = false; return; }
-    if (term.length < 2) { setHits(null); return; }
     const id = ++seq.current;
+    if (term.length < 2) { setHits(null); setBusy(false); return; }
     const t = setTimeout(() => {
       setBusy(true);
       api<{ items: MapHit[] }>(`/map-search?q=${encodeURIComponent(term)}`)
