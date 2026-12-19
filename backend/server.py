@@ -1451,7 +1451,10 @@ AFRICA_NAMES = ("morocco", "algeria", "tunisia", "libya", "egypt", "sudan", "eri
 AFRICA_LANE = {"africa-osm-2026-12": ([tuple(b) for b in OSM_FILL["AF"]], AFRICA_NAMES)}
 RUSSIA_LANE = {"russia-osm-2026-12": (tiles(43.35, 45.4, 36.7, 40.0) + tiles(45.6, 47.3, 37.5, 39.5) + tiles(54.3, 55.3, 19.6, 21.3) + tiles(59.7, 60.7, 27.8, 30.5)
                                        + tiles(42.3, 44.6, 130.6, 136.2, 0.2) + tiles(45.9, 54.4, 141.6, 144.8, 0.3) + tiles(52.8, 53.4, 158.2, 159.2, 0.2), ("russia",))}
-SLOW_RUNS = {"russia-osm-2026-12": 6, **{k: 20 for k in ASIA_LANE}, "africa-osm-2026-12": 20, **{k: 20 for k in PACIFIC_LANE}, "italy-osm-2026-12": 20, "brazil-osm-2026-12": 20, "france-osm-2026-12": 20, "croatia-osm-2026-12": 20}
+POLAR_LANE = {"alaska-osm-2026-12": (tiles(59.0, 61.5, -152.5, -148.5, 0.2) + tiles(57.0, 58.5, -155.0, -152.0, 0.25) + tiles(55.0, 59.5, -138.0, -130.0, 0.3)
+                                      + tiles(64.3, 64.8, -166.0, -164.5, 0.25) + tiles(53.7, 54.0, -166.8, -166.3, 0.25), ("alaska",)),
+              "antarctica-osm-2026-12": (tiles(-63.5, -61.8, -62.0, -57.0, 0.3) + tiles(-65.5, -63.5, -64.5, -56.5, 0.3) + tiles(-78.0, -77.3, 165.5, 167.5, 0.3), ("antarctica",))}
+SLOW_RUNS = {"alaska-osm-2026-12": 6, "antarctica-osm-2026-12": 6, "russia-osm-2026-12": 6, **{k: 20 for k in ASIA_LANE}, "africa-osm-2026-12": 20, **{k: 20 for k in PACIFIC_LANE}, "italy-osm-2026-12": 20, "brazil-osm-2026-12": 20, "france-osm-2026-12": 20, "croatia-osm-2026-12": 20}
 RELABEL = [("Somerset", 51.1, 51.6, -3.78, -2.85), ("Dorset", 50.4, 50.85, -2.95, -1.68), ("Devon", 50.1, 51.3, -4.5, -2.95), ("Cornwall", 49.8, 51.0, -6.5, -4.5)]
 
 
@@ -1688,6 +1691,41 @@ async def seed_europe() -> None:
         await asyncio.sleep(5)
 
 
+ANTARCTIC_Q = """SELECT ?b ?bLabel ?coord WHERE {
+  ?b wdt:P31/wdt:P279* wd:Q40080; wdt:P625 ?coord; p:P625/psv:P625/wikibase:geoLatitude ?lat. FILTER(?lat < -60)
+  SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul,es,fr,de,ru,bg". }
+}"""
+
+
+async def seed_antarctica() -> None:
+    run = "antarctica-wikidata-2026-12"
+    if await db.seed_runs.find_one({"run": run, "done": True}):
+        return
+    for attempt in range(5):
+        try:
+            async with httpx.AsyncClient(timeout=120, headers={**OSM_HEADERS, "Accept": "application/sparql-results+json"}) as client:
+                r = await client.get("https://query.wikidata.org/sparql", params={"query": ANTARCTIC_Q, "format": "json"})
+            r.raise_for_status()
+            break
+        except httpx.HTTPError as exc:
+            logger.info("antarctica seed: %s", exc)
+            await asyncio.sleep(60 * (attempt + 1))
+    else:
+        return
+    rows, seen = [], set()
+    for x in r.json()["results"]["bindings"]:
+        m = POINT_RE.match(x["coord"]["value"])
+        name = x["bLabel"]["value"].strip()
+        if not m or re.fullmatch(r"Q\d+", name) or name.lower() in GENERIC_BEACH or name.lower() in seen:
+            continue
+        seen.add(name.lower())
+        rows.append({"name": name, "area": "Antarctica", "lat": float(m.group(2)), "lon": float(m.group(1))})
+    fresh = [x for x in rows if not await is_known_beach(x)]
+    await remember_beaches(fresh, auto_photos=True)
+    await db.seed_runs.update_one({"run": run}, {"$set": {"run": run, "done": True, "count": len(fresh), "updated_at": now_iso()}}, upsert=True)
+    logger.info("antarctica seed: %d new of %d", len(fresh), len(rows))
+
+
 async def fill_place_slugs() -> None:
     async for d in db.beaches.find({"country_slug": {"$exists": False}}, {"_id": 0, "slug": 1, "area": 1}):
         await db.beaches.update_one({"slug": d["slug"]}, {"$set": place_slugs(d.get("area", ""))})
@@ -1701,6 +1739,8 @@ async def seed_famous_beaches() -> None:
     spawn(seed_boxes(PACIFIC_LANE))
     spawn(seed_boxes(AFRICA_LANE))
     spawn(seed_boxes(RUSSIA_LANE))
+    spawn(seed_boxes(POLAR_LANE))
+    spawn(seed_antarctica())
     await seed_boxes()
     if await db.beaches.count_documents({}) >= len(FAMOUS_BEACHES) // 2:
         return
