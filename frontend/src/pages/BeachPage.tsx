@@ -22,6 +22,7 @@ import { AuroraCard } from "../components/AuroraCard";
 import { SwimRankBadge } from "../components/SwimRankBadge";
 import { BeachFood } from "../components/BeachFood";
 import { BeachWalks } from "../components/BeachWalks";
+import { NearbyTowns } from "../components/NearbyTowns";
 import { WikiLink } from "../components/WikiLink";
 import { BeachFunFacts, BeachSummary } from "../components/BeachStory";
 import { BeachEvents } from "../components/BeachEvents";
@@ -247,6 +248,7 @@ export default function BeachPage() {
         {user && <section className="mt-10 max-w-md rounded-3xl border border-[#1E3A57] bg-[#0B1724]/80 p-5 text-[#C9DCEC]"><BeachWaves lat={b.lat} lon={b.lon} /></section>}
         <AuroraCard slug={b.slug} lat={b.lat} />
         <BeachFunFacts slug={b.slug} name={b.name} />
+        <NearbyTowns slug={b.slug} name={b.name} />
         <p className="mt-14 font-mono text-[10px] text-[#577390]">tides, weather and sea data: Open-Meteo · beach data © OpenStreetMap contributors</p>
       </div>
     </div>

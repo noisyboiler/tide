@@ -3869,6 +3869,63 @@ async def beach_walks(slug: str):
     return doc
 
 
+PLACE_KIND = {"city": 0, "town": 1, "village": 2, "hamlet": 3}
+
+
+async def wiki_summary(client: httpx.AsyncClient, tag: str) -> Optional[dict]:
+    lang, _, title = tag.partition(":") if ":" in tag else ("en", "", tag)
+    if WIKIMEDIA_PAUSE["until"] > time.time():
+        return None
+    try:
+        r = await client.get(f"https://{lang}.wikipedia.org/api/rest_v1/page/summary/{title.replace(' ', '_')}")
+        if r.status_code == 429:
+            WIKIMEDIA_PAUSE["until"] = time.time() + 300
+        d = r.json() if r.status_code == 200 else {}
+    except (httpx.HTTPError, ValueError):
+        return None
+    text = d.get("extract") or ""
+    return {"summary": (text[:260].rsplit(". ", 1)[0] + ".") if len(text) > 260 else text, "url": (d.get("content_urls") or {}).get("desktop", {}).get("page")} if text else None
+
+
+@api.get("/beach-pages/{slug}/towns")
+async def beach_towns(slug: str):
+    saved = await db.beach_towns.find_one({"slug": slug}, {"_id": 0})
+    if saved and saved.get("at", 0) > time.time() - 60 * 86400:
+        return saved
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "lat": 1, "lon": 1, "area": 1})
+    if not b:
+        raise HTTPException(404, "Beach not found")
+    around = [w for w in (x.strip() for x in (b.get("area") or "").split(",")[-2:]) if len(w) > 3]
+    els = await overpass_json(f'[out:json][timeout:25];node["place"~"^(city|town|village|hamlet)$"]["name"](around:12000,{b["lat"]},{b["lon"]});out body 80;')
+    if els is None:
+        if saved:
+            return saved
+        raise HTTPException(503, "Nearby towns are out of reach right now")
+    rows = []
+    for e in els:
+        t = e.get("tags", {})
+        km = km_between((b["lat"], b["lon"]), (e["lat"], e["lon"]))
+        if t["place"] == "hamlet" and km > 3:
+            continue
+        pop = re.sub(r"[^\d]", "", t.get("population") or "")
+        rows.append({"name": t.get("name:en") or t["name"], "kind": t["place"], "km": round(km, 1), "lat": e["lat"], "lon": e["lon"],
+                     "population": int(pop) if pop else None, "wiki": t.get("wikipedia"), "website": t.get("website")})
+    rows.sort(key=lambda r: r["km"] * (1 + PLACE_KIND[r["kind"]] * 0.35))
+    rows = rows[:6]
+    async with httpx.AsyncClient(timeout=10, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool; noisyboiler@googlemail.com)"}) as client:
+        for r in rows[:4]:
+            info = await wiki_summary(client, r["wiki"]) if r["wiki"] else None
+            if not info and around:
+                guess = await wiki_summary(client, r["name"])
+                info = guess if guess and any(w.lower() in guess["summary"].lower() for w in around) else None
+            r.update(info or {})
+    for r in rows:
+        r.pop("wiki", None)
+    doc = {"slug": slug, "items": rows, "at": time.time()}
+    await db.beach_towns.update_one({"slug": slug}, {"$set": doc}, upsert=True)
+    return doc
+
+
 DAILY_WALK_LOCK = asyncio.Lock()
 
 
