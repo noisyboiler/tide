@@ -3525,6 +3525,52 @@ async def beach_access(slug: str):
     return doc
 
 
+FOOD_KINDS = {"pub": "pub", "bar": "bar", "cafe": "café", "restaurant": "restaurant", "fast_food": "takeaway", "ice_cream": "ice cream"}
+
+
+@api.get("/beach-pages/{slug}/food")
+async def beach_food(slug: str):
+    saved = await db.beach_food.find_one({"slug": slug}, {"_id": 0})
+    if saved and saved.get("at", 0) > time.time() - 14 * 86400:
+        return saved
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "lat": 1, "lon": 1})
+    if not b:
+        raise HTTPException(404, "Beach not found")
+    q = (f'[out:json][timeout:25];nwr["amenity"~"^({"|".join(FOOD_KINDS)})$"]["name"](around:900,{b["lat"]},{b["lon"]});out tags center 80;')
+    els = None
+    async with httpx.AsyncClient(timeout=30, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool)"}) as client:
+        for url in BULK_OVERPASS:
+            try:
+                r = await client.post(url, data={"data": q})
+                r.raise_for_status()
+                d = r.json()
+                if "runtime error" not in (d.get("remark") or ""):
+                    els = d.get("elements", [])
+                    break
+            except (httpx.HTTPError, ValueError):
+                continue
+    if els is None:
+        if saved:
+            return saved
+        raise HTTPException(503, "Places to eat are out of reach right now")
+    items = []
+    for e in els:
+        t = e.get("tags", {})
+        la, lo = (e.get("lat"), e.get("lon")) if e["type"] == "node" else ((e.get("center") or {}).get("lat"), (e.get("center") or {}).get("lon"))
+        if la is None or t.get("access") == "private":
+            continue
+        site = t.get("website") or t.get("contact:website") or t.get("url")
+        if site and not site.startswith("http"):
+            site = f"https://{site}"
+        items.append({"name": t.get("name:en") or t["name"], "kind": FOOD_KINDS.get(t.get("amenity"), t.get("amenity")), "lat": la, "lon": lo,
+                      "km": round(km_between((b["lat"], b["lon"]), (la, lo)), 2), "website": site, "cuisine": (t.get("cuisine") or "").replace(";", ", ").replace("_", " ") or None,
+                      "hours": t.get("opening_hours"), "outdoor": t.get("outdoor_seating") == "yes"})
+    items.sort(key=lambda x: x["km"])
+    doc = {"slug": slug, "items": items[:12], "at": time.time()}
+    await db.beach_food.update_one({"slug": slug}, {"$set": doc}, upsert=True)
+    return doc
+
+
 @api.get("/travel")
 async def travel(from_lat: float = Query(ge=-90, le=90), from_lon: float = Query(ge=-180, le=180), to_lat: float = Query(ge=-90, le=90), to_lon: float = Query(ge=-180, le=180)):
     key = (round(from_lat, 2), round(from_lon, 2), round(to_lat, 3), round(to_lon, 3))

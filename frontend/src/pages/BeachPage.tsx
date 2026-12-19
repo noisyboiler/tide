@@ -20,6 +20,7 @@ import { SunTimes } from "../components/SunTimes";
 import { MoonTides } from "../components/MoonTides";
 import { AuroraCard } from "../components/AuroraCard";
 import { SwimRankBadge } from "../components/SwimRankBadge";
+import { BeachFood } from "../components/BeachFood";
 import { BeachEvents } from "../components/BeachEvents";
 import { BeachWeather } from "../components/BeachWeather";
 import { BeachPlanner } from "../components/BeachPlanner";
@@ -228,6 +229,7 @@ export default function BeachPage() {
         <BeachWeather lat={b.lat} lon={b.lon} name={b.name} />
         <BeachPlanner slug={b.slug} name={b.name} />
         <BeachAccess slug={b.slug} />
+        <BeachFood slug={b.slug} name={b.name} area={b.area} />
         <div className="mt-10"><Photos b={b} /></div>
         {walksNear(b.lat, b.lon).map((w) => <div key={w.id} className="mt-6"><TidalWalkCard w={w} /></div>)}
         <div className="mt-6"><LowTideWalks slug={b.slug} lat={b.lat} lon={b.lon} /></div>
