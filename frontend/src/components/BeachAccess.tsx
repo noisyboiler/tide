@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { Accessibility, Bus, CircleParking, Coffee, LifeBuoy, Navigation, ShowerHead, Toilet } from "lucide-react";
+import { Accessibility, Dog, Bus, CircleParking, Coffee, LifeBuoy, Navigation, ShowerHead, Toilet } from "lucide-react";
 import { api } from "../lib/api";
 import { directionsUrl } from "../lib/directions";
 
 interface Spot { name: string | null; lat: number; lon: number; km: number; fee?: string | null; capacity?: string | null; wheelchair?: string | null; hours?: string | null }
 interface Access { parking: Spot[]; bus: Spot[]; toilets?: Spot[]; showers?: Spot[]; cafes?: Spot[]; lifeguards?: Spot[];
+  dogs?: { rule?: string | null; when?: string | null; note?: string | null };
   accessibility?: { step_free: string | false; beach_wheelchair: boolean; accessible_toilets: number; accessible_parking: number; note?: string | null } }
 
 const walk = (km: number) => Math.max(1, Math.round((km * 1.3) / 4.8 * 60));
@@ -68,6 +69,24 @@ function AccessBadges({ a }: { a: NonNullable<Access["accessibility"]> }) {
   );
 }
 
+const DOGS: Record<string, string> = { yes: "dogs welcome", leashed: "dogs on a lead", designated: "dog beach", unleashed: "dogs off the lead allowed", no: "no dogs" };
+
+function DogRule({ d }: { d: NonNullable<Access["dogs"]> }) {
+  const rule = d.rule ? DOGS[d.rule] || `dogs: ${d.rule}` : null;
+  return (
+    <div data-testid="beach-dogs" className="mt-3 flex flex-wrap items-center gap-2">
+      <span className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.2em] text-[#FDBA74]"><Dog size={13} /> dogs</span>
+      {rule || d.when ? (
+        <>
+          {rule && <span data-testid="beach-dogs-rule" className={`rounded-full border px-2.5 py-1 text-[11px] ${d.rule === "no" ? "border-[#FF6B6B]/50 bg-[#FF6B6B]/10 text-[#FFB4B4]" : "border-[#FDBA74]/50 bg-[#FDBA74]/10 text-[#FED7AA]"}`}>{rule}</span>}
+          {d.when && <span data-testid="beach-dogs-when" className="rounded-full border border-[#FDBA74]/40 px-2.5 py-1 font-mono text-[10px] text-[#FED7AA]">when: {d.when}</span>}
+          {d.note && <span className="w-full text-[11px] text-[#C9DCEC]">{d.note}</span>}
+        </>
+      ) : <span className="text-xs text-[#8BA2B9]">dog rules aren't mapped for this beach. check the signs, many beaches ban dogs in summer</span>}
+    </div>
+  );
+}
+
 export function BeachAccess({ slug }: { slug: string }) {
   const [a, setA] = useState<Access | null>(null);
   useEffect(() => { setA(null); api<Access>(`/beach-pages/${slug}/access`).then(setA).catch(() => {}); }, [slug]);
@@ -82,6 +101,7 @@ export function BeachAccess({ slug }: { slug: string }) {
         <Facility label="lifeguards" Icon={LifeBuoy} items={a.lifeguards} kind="lifeguards" />
       </div>
       {a.accessibility && <AccessBadges a={a.accessibility} />}
+      {a.dogs && <DogRule d={a.dogs} />}
       <div className="mt-4 grid gap-6 sm:grid-cols-2">
         <List title="car parks" Icon={CircleParking} items={a.parking} kind="parking" colour="#93C5FD" />
         <List title="bus stops" Icon={Bus} items={a.bus} kind="bus" colour="#FCD34D" />

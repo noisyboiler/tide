@@ -1747,6 +1747,7 @@ async def seed_famous_beaches() -> None:
     spawn(seed_boxes(RUSSIA_LANE))
     spawn(seed_boxes(POLAR_LANE))
     spawn(seed_boxes(BALTIC_LANE))
+    spawn(access_sweep())
     spawn(seed_antarctica())
     await seed_boxes()
     if await db.beaches.count_documents({}) >= len(FAMOUS_BEACHES) // 2:
@@ -2332,6 +2333,8 @@ COLLECTIONS = {
     "family": {"title": "calm for families", "blurb": "flat water under half a metre and the warmest seas right now"},
     "coves": {"title": "hidden coves", "blurb": "small coves, calas and calanques tucked into the coast"},
     "baltic": {"title": "Baltic summer", "blurb": "long sandy Baltic shores where the water warms up most in summer: Polish dunes, the Curonian Spit, Jūrmala, Pärnu and the German islands"},
+    "accessible": {"title": "accessible beaches", "blurb": "beaches mapped with step-free access, beach wheelchairs, accessible toilets or disabled parking. from OpenStreetMap, growing as more beaches are checked"},
+    "dogs": {"title": "dog-friendly beaches", "blurb": "beaches where OpenStreetMap says dogs are welcome, on a lead or at certain times of year. always check the signs on the day"},
     "polar": {"title": "ice and penguins", "blurb": "the wildest beaches at the ends of the earth, from Antarctic penguin shores to Arctic ice coasts, with live cams from the polar stations. look, don't swim"},
 }
 COLLECTION_CACHE: dict = {}
@@ -2389,7 +2392,28 @@ async def baltic_collection() -> list[dict]:
     return out[:120]
 
 
+async def checked_collection(q: dict, sort: list) -> list[dict]:
+    docs = await db.beach_access.find({"v": 3, **q}, {"_id": 0, "slug": 1, "access_score": 1, "dogs": 1, "accessibility": 1}).sort(sort).limit(200).to_list(200)
+    rows = {b["slug"]: b for b in await db.beaches.find({"slug": {"$in": [d["slug"] for d in docs]}}, BEACH_ROW).to_list(200)}
+    return [{**rows[d["slug"]], "note": access_note(d)} for d in docs if d["slug"] in rows][:120]
+
+
+DOG_TEXT = {"yes": "dogs welcome", "leashed": "dogs on a lead", "designated": "dog beach", "unleashed": "dogs off the lead", "no": "no dogs"}
+
+
+def access_note(d: dict) -> str:
+    a, g = d.get("accessibility") or {}, d.get("dogs") or {}
+    bits = [a.get("step_free") and ("partly step-free" if a["step_free"] == "limited" else "step-free"), a.get("beach_wheelchair") and "beach wheelchairs",
+            a.get("accessible_toilets") and "accessible toilets", a.get("accessible_parking") and "disabled parking",
+            DOG_TEXT.get(g.get("rule") or ""), g.get("when") and f"dogs: {g['when']}"]
+    return " · ".join(x for x in bits if x)
+
+
 async def collection_rows(key: str) -> list[dict]:
+    if key == "accessible":
+        return await checked_collection({"access_score": {"$gt": 0}}, [("access_score", -1)])
+    if key == "dogs":
+        return await checked_collection({"$or": [{"dogs.rule": {"$in": ["yes", "leashed", "designated", "unleashed"]}}, {"dogs.when": {"$nin": [None, ""]}}]}, [("dogs.rule", 1)])
     if key == "baltic":
         return await baltic_collection()
     if key == "polar":
@@ -2452,7 +2476,7 @@ async def collection(key: str):
     if hit and hit[0] > time.time() - (480 if key == "polar" else 1200):
         return hit[1]
     rows = await collection_rows(key)
-    if key not in ("coves", "polar", "baltic"):
+    if key not in ("coves", "polar", "baltic", "accessible", "dogs"):
         async with httpx.AsyncClient(timeout=8) as client:
             reads = await asyncio.gather(*(own_reading(client, b) for b in rows[:90]))
         fits = (lambda c: c.get("wave_height") is not None and 1.0 <= c["wave_height"] <= 2.5) if key == "surf" else (
@@ -3210,10 +3234,27 @@ async def nominatim_near(params: dict, lat: float, lon: float, km: float) -> lis
     return sorted(out, key=lambda r: r["km"])
 
 
+async def access_sweep() -> None:
+    await asyncio.sleep(120)
+    while True:
+        done = {d["slug"] async for d in db.beach_access.find({"v": 3}, {"_id": 0, "slug": 1})}
+        batch = [b async for b in db.beaches.find({"photo_count": {"$gt": 0}, "slug": {"$exists": True}}, {"_id": 0, "slug": 1}).sort("views", -1).limit(len(done) + 60)
+                 if b["slug"] not in done][:40]
+        if not batch:
+            return
+        for b in batch:
+            try:
+                await beach_access(b["slug"])
+            except Exception as exc:
+                logger.info("access sweep %s: %s", b["slug"], exc)
+                await asyncio.sleep(300)
+            await asyncio.sleep(20)
+
+
 @api.get("/beach-pages/{slug}/access")
 async def beach_access(slug: str):
     saved = await db.beach_access.find_one({"slug": slug}, {"_id": 0})
-    if saved and saved.get("at", 0) > time.time() - 30 * 86400 and saved.get("v") == 2:
+    if saved and saved.get("at", 0) > time.time() - 30 * 86400 and saved.get("v") == 3:
         return saved
     b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "lat": 1, "lon": 1, "name": 1})
     if not b:
@@ -3243,7 +3284,9 @@ async def beach_access(slug: str):
         "accessible_parking": sum(1 for p in parking if (p.get("tags") or {}).get("capacity:disabled") not in (None, "no", "0") or (p.get("tags") or {}).get("wheelchair") == "yes"),
         "note": beach_tags.get("wheelchair:description"),
     }
-    doc = {"slug": slug, "v": 2, "parking": trim(parking), "bus": trim(bus), "toilets": trim(toilets[:4]), "showers": trim(showers[:3]), "cafes": trim(cafes[:4]),
+    dogs = {"rule": beach_tags.get("dog"), "when": beach_tags.get("dog:conditional") or beach_tags.get("dog:seasonal"), "note": beach_tags.get("dog:description")}
+    feats = sum(bool(x) for x in (access["step_free"], access["beach_wheelchair"], access["accessible_toilets"], access["accessible_parking"]))
+    doc = {"slug": slug, "v": 3, "dogs": dogs, "access_score": feats + (1 if access["beach_wheelchair"] else 0) + (1 if access["step_free"] in ("yes", "designated") else 0), "parking": trim(parking), "bus": trim(bus), "toilets": trim(toilets[:4]), "showers": trim(showers[:3]), "cafes": trim(cafes[:4]),
            "lifeguards": trim([g for g in guards if re.search(r"(?i)lifeguard|rettung|sauvet|socorr|salvataggio|ratown|wopr|dlrg", f"{g['name'] or ''} {g['type']}")][:3]),
            "accessibility": access, "at": time.time()}
     await db.beach_access.update_one({"slug": slug}, {"$set": doc}, upsert=True)

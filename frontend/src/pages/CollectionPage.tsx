@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Gem, Snowflake, Sun, TreePalm, Video, Waves } from "lucide-react";
+import { Accessibility, ArrowLeft, ArrowRight, Dog, Gem, Snowflake, Sun, TreePalm, Video, Waves } from "lucide-react";
 import { Cam, WebcamViewer } from "../components/BeachWebcams";
 import { api, mediaUrl } from "../lib/api";
 import { usePageMeta } from "../lib/seo";
 import { Logo } from "../components/Logo";
 
-interface Item { slug: string; name: string; area: string; photo?: string | null; wave?: number; temp?: number | null; period?: number | null; cam?: { id: number; title: string } | null }
+interface Item { slug: string; name: string; area: string; photo?: string | null; wave?: number; temp?: number | null; period?: number | null; cam?: { id: number; title: string } | null; note?: string }
 interface Collection { key: string; title: string; blurb: string; items: Item[]; cams?: Cam[] }
 
 export const COLLECTION_STYLE: Record<string, { icon: typeof Waves; colour: string }> = {
@@ -14,9 +14,11 @@ export const COLLECTION_STYLE: Record<string, { icon: typeof Waves; colour: stri
   family: { icon: TreePalm, colour: "#34D399" },
   coves: { icon: Gem, colour: "#FBBF24" },
   baltic: { icon: Sun, colour: "#FDE68A" },
+  accessible: { icon: Accessibility, colour: "#C4B5FD" },
+  dogs: { icon: Dog, colour: "#FDBA74" },
   polar: { icon: Snowflake, colour: "#A5F3FC" },
 };
-const LABEL: Record<string, string> = { surf: "surf today", family: "calm for families", coves: "hidden coves", baltic: "Baltic summer", polar: "ice and penguins" };
+const LABEL: Record<string, string> = { surf: "surf today", family: "calm for families", coves: "hidden coves", baltic: "Baltic summer", accessible: "accessible beaches", dogs: "dog-friendly beaches", polar: "ice and penguins" };
 
 function Card({ b }: { b: Item }) {
   const [broken, setBroken] = useState(false);
@@ -30,6 +32,7 @@ function Card({ b }: { b: Item }) {
       <div className="p-3">
         <p className="truncate font-display font-semibold group-hover:text-[#7DD3FC]">{b.name}</p>
         <p className="truncate text-[11px] text-[#8BA2B9]">{b.area}</p>
+        {b.note && <p data-testid={`collection-item-note-${b.slug}`} className="mt-1.5 font-mono text-[10px] text-[#DDD6FE]">{b.note}</p>}
         {(b.wave != null || b.temp != null) && (
           <p className="mt-1.5 font-mono text-[10px] text-[#C9DCEC]">{[b.wave != null && `waves ${b.wave.toFixed(1)} m`, b.period && `${Math.round(b.period)} s`, b.temp != null && `sea ${Math.round(b.temp)}°C`].filter(Boolean).join(" · ")}</p>
         )}

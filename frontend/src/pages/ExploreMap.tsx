@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, CalendarDays, CloudRain, Crosshair, Info, Loader2, MapPin, Shuffle, TreePalm, Video, Waves, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, CloudRain, Crosshair, Eraser, Info, Loader2, MapPin, Shuffle, TreePalm, Video, Waves, X } from "lucide-react";
 import L from "leaflet";
 import { CircleMarker, MapContainer, Marker, Popup, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import { directionsUrl } from "../lib/directions";
@@ -149,7 +149,7 @@ export default function ExploreMap() {
   usePageMeta("Coastal photo map · Tide", "Explore thousands of beaches and coastal photos on a map you can pan and zoom, each with its own tide times and swim conditions.", "/map");
   const [list, setList] = useState<Bg[]>([]);
   const [active, setActive] = useState<Placed | null>(null);
-  const [show, setShow] = useState<"all" | "beaches" | "photos">("all");
+  const [show, setShow] = useState<"all" | "beaches" | "photos" | "none">("all");
   const [full, setFull] = useState<{ list: Placed[]; start: number } | null>(null);
   const [map, setMap] = useState<L.Map | null>(null);
   const [locating, setLocating] = useState(false);
@@ -276,6 +276,14 @@ export default function ExploreMap() {
             className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${eventsOn ? "border-[#F472B6] bg-[#F472B6] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#F472B6]"}`}>
             <CalendarDays size={15} /> events
           </button>
+          <button data-testid="map-clear-btn" onClick={() => {
+            const empty = show === "none" && !wavesOn && !camsOn && !rainOn && !sharksOn && !eventsOn;
+            setShow(empty ? "all" : "none"); setWavesOn(false); setCamsOn(false); setRainOn(false); setSharksOn(false); setEventsOn(false);
+            setActive(null); setShark(null); setSpot(null); setEvSearch(null); setHit(null);
+          }} aria-pressed={show === "none"} aria-label={show === "none" ? "Show beach pins again" : "Clear all icons from the map"} title={show === "none" ? "show pins again" : "clear all icons"}
+            className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${show === "none" ? "border-[#F0F9FF] bg-[#F0F9FF] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#F0F9FF]"}`}>
+            <Eraser size={15} /> {show === "none" ? "show pins" : "clear"}
+          </button>
           <button data-testid="map-locate-btn" onClick={locate} aria-label="Go to my location" className={btn}>{locating ? <Loader2 size={16} className="animate-spin" /> : <Crosshair size={16} />}</button>
           <button data-testid="map-random-btn" onClick={random} disabled={show === "beaches"} aria-label="Fly to a random photo" className={btn}><Shuffle size={16} /></button>
         </div>
@@ -298,12 +306,12 @@ export default function ExploreMap() {
           </Marker>
         ))}
         {eventsOn && <EventsLayer onPick={(x) => { setSpot(x); setActive(null); }} onSearching={setEvSearch} />}
-        {show !== "beaches" && placed.map((p) => (
+        {(show === "all" || show === "photos") && placed.map((p) => (
           <CircleMarker key={`p${p.i}`} center={[p.lat, p.lon]} radius={active?.i === p.i ? 7 : 4}
             pathOptions={{ color: active?.i === p.i ? "#FFFFFF" : "#070F18", weight: 1, fillColor: active?.i === p.i ? "#FF6B6B" : "#38BDF8", fillOpacity: 1 }}
             eventHandlers={{ click: () => openPhoto(p) }} />
         ))}
-        {show !== "photos" && beaches.map((b) => {
+        {(show === "all" || show === "beaches") && beaches.map((b) => {
           const t = own[b.slug]?.temp ?? temps.temps[gridKey(b.lat, b.lon, temps.grid)];
           const sc = scores.scores[gridKey(b.lat, b.lon, scores.grid)]?.score;
           const c = colourBy === "temp" ? tempColour(t) : sc === undefined ? "#577390" : scoreColour(sc);
@@ -325,7 +333,7 @@ export default function ExploreMap() {
         <button data-testid="map-zoom-in-btn" onClick={() => map?.zoomIn()} aria-label="Zoom in" className={btn}>+</button>
         <button data-testid="map-zoom-out-btn" onClick={() => map?.zoomOut()} aria-label="Zoom out" className={btn}>−</button>
       </div>
-      {show !== "photos" && <TempLegend colourBy={colourBy} setColourBy={setColourBy} />}
+      {(show === "all" || show === "beaches") && <TempLegend colourBy={colourBy} setColourBy={setColourBy} />}
       {wavesOn && <WaveLegend />}
       {rainOn && <RainChip frames={radar.frames} i={radar.i} />}
       {sharksOn && shark && <SharkPanel s={shark} onClose={() => setShark(null)} />}

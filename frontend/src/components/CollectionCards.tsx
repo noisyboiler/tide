@@ -7,6 +7,8 @@ const LISTS = [
   { key: "family", title: "calm for families", line: "flat, warm water today" },
   { key: "coves", title: "hidden coves", line: "small coves and calas" },
   { key: "baltic", title: "Baltic summer", line: "sandy, warm Baltic shores" },
+  { key: "accessible", title: "accessible beaches", line: "step-free, beach wheelchairs" },
+  { key: "dogs", title: "dog-friendly beaches", line: "where dogs are welcome" },
   { key: "polar", title: "ice and penguins", line: "wild polar shores and station cams" },
   { key: "sunset", title: "sunset cams", line: "live cams where the sun sets now" },
   { key: "sunrise", title: "sunrise cams", line: "live cams where the sun rises now" },
