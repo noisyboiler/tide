@@ -242,3 +242,4 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Dec 19: Home button and /cams eyebrow renamed 'explore beach live feeds'.
 - Dec 19: 'coastal map' link labels renamed 'explore coastlines' (home button + footer, beach page, tidal walks, sidebar, sitemap).
 - Dec 19: tidesFor retries once after 2.5-4.5 s (Open-Meteo 429 bursts showed 'tide times are out of reach').
+- Dec 19: Home 'nearest safe swim' button renamed 'explore your nearest safe swims'.

@@ -30,7 +30,7 @@ export function CalmestNearMe() {
     <Popover.Root open={open} onOpenChange={onOpen}>
       <Popover.Trigger asChild>
         <button data-testid="calmest-near-me-btn" className="tide-btn flex items-center gap-2.5 rounded-full border border-[#34D399]/40 bg-[#070F18]/50 px-7 py-3.5 text-base font-semibold text-[#E0F2FE] backdrop-blur-md hover:bg-[#070F18]/80">
-          <Waves size={18} className="text-[#6EE7B7]" /> nearest safe swim
+          <Waves size={18} className="text-[#6EE7B7]" /> explore your nearest safe swims
         </button>
       </Popover.Trigger>
       <Popover.Portal>
