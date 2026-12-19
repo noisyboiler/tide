@@ -162,7 +162,7 @@ export default function ExploreMap() {
   const [camsOn, setCamsOn] = useState(false);
   const [cams, setCams] = useState<Cam[]>([]);
   const [cam, setCam] = useState<Cam | null>(null);
-  const [own, setOwn] = useState<Record<string, { temp?: number | null; wave: number }>>({});
+  const [own, setOwn] = useState<Record<string, { temp?: number | null; wave?: number | null }>>({});
   const camReq = useRef(0);
   const loadCams = (m: L.Map) => {
     const b = m.getBounds(), id = ++camReq.current, clamp = (v: number, a: number) => Math.max(-a, Math.min(a, v));
@@ -170,10 +170,11 @@ export default function ExploreMap() {
       .then((r) => id === camReq.current && setCams(r.items)).catch(() => {});
   };
   useEffect(() => { if (camsOn && map) loadCams(map); else setCams([]); }, [camsOn, map]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const t = setInterval(() => setOwn({}), 30 * 60 * 1000); return () => clearInterval(t); }, []);
   useEffect(() => {
     const want = beaches.filter((b) => b.n === 1 && !own[b.slug]).map((b) => b.slug);
     if (beaches.length > 80 || !want.length) return;
-    api<{ items: Record<string, { temp?: number | null; wave: number }> }>("/beach-readings", { method: "POST", json: { slugs: want.slice(0, 80) } })
+    api<{ items: Record<string, { temp?: number | null; wave?: number | null }> }>("/beach-readings", { method: "POST", json: { slugs: want.slice(0, 80) } })
       .then((r) => setOwn((o) => ({ ...o, ...r.items }))).catch(() => {});
   }, [beaches]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {

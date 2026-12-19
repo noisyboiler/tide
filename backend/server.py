@@ -1444,7 +1444,12 @@ ASIA_LANE = {f"{c.lower()}-osm-2026-12": ([tuple(b) for b in OSM_FILL[k]], (c.lo
              [("MV", "Maldives"), ("TH", "Thailand"), ("JP", "Japan"), ("CN", "China")]}
 PACIFIC_LANE = {f"{c.lower().replace(' ', '-')}-osm-2026-12": ([tuple(b) for b in OSM_FILL[k]], (c.lower(),)) for k, c in
                 [("WS", "Samoa"), ("TO", "Tonga"), ("FJ", "Fiji"), ("PF", "French Polynesia")]}
-SLOW_RUNS = {**{k: 20 for k in ASIA_LANE}, **{k: 20 for k in PACIFIC_LANE}, "italy-osm-2026-12": 20, "brazil-osm-2026-12": 20, "france-osm-2026-12": 20, "croatia-osm-2026-12": 20}
+AFRICA_NAMES = ("morocco", "algeria", "tunisia", "libya", "egypt", "sudan", "eritrea", "djibouti", "somalia", "kenya", "tanzania", "mozambique",
+                "south africa", "namibia", "angola", "congo", "gabon", "equatorial guinea", "cameroon", "nigeria", "benin", "togo", "ghana", "ivory coast",
+                "côte d'ivoire", "liberia", "sierra leone", "guinea", "senegal", "gambia", "mauritania", "cape verde", "cabo verde", "são tomé", "sao tome",
+                "madagascar", "mauritius", "seychelles", "comoros", "réunion", "reunion", "mayotte", "western sahara")
+AFRICA_LANE = {"africa-osm-2026-12": ([tuple(b) for b in OSM_FILL["AF"]], AFRICA_NAMES)}
+SLOW_RUNS = {**{k: 20 for k in ASIA_LANE}, "africa-osm-2026-12": 20, **{k: 20 for k in PACIFIC_LANE}, "italy-osm-2026-12": 20, "brazil-osm-2026-12": 20, "france-osm-2026-12": 20, "croatia-osm-2026-12": 20}
 RELABEL = [("Somerset", 51.1, 51.6, -3.78, -2.85), ("Dorset", 50.4, 50.85, -2.95, -1.68), ("Devon", 50.1, 51.3, -4.5, -2.95), ("Cornwall", 49.8, 51.0, -6.5, -4.5)]
 
 
@@ -1692,6 +1697,7 @@ async def seed_famous_beaches() -> None:
     spawn(seed_europe())
     spawn(seed_boxes(ASIA_LANE))
     spawn(seed_boxes(PACIFIC_LANE))
+    spawn(seed_boxes(AFRICA_LANE))
     await seed_boxes()
     if await db.beaches.count_documents({}) >= len(FAMOUS_BEACHES) // 2:
         return
@@ -2286,10 +2292,10 @@ async def collection_rows(key: str) -> list[dict]:
         return rows
     cells = await sea_grid()
     if key == "surf":
-        good = {g["cell"]: g for g in cells if g.get("wave") is not None and 1.0 <= g["wave"] <= 2.5 and (g.get("period") or 9) >= 8}
+        good = {g["cell"]: g for g in cells if g.get("wave") is not None and 0.6 <= g["wave"] <= 3.2}
         rank = lambda g: abs(g["wave"] - 1.5) - 0.15 * (g.get("period") or 8)
     else:
-        good = {g["cell"]: g for g in cells if g.get("wave") is not None and g["wave"] < 0.5 and g.get("temp") is not None and g["temp"] >= 17}
+        good = {g["cell"]: g for g in cells if g.get("wave") is not None and g["wave"] < 0.9 and g.get("temp") is not None and g["temp"] >= 15}
         rank = lambda g: -g["temp"] + g["wave"]
     picked: list[dict] = []
     for cell in sorted(good, key=lambda c: rank(good[c]))[:150]:
@@ -2311,7 +2317,7 @@ async def own_reading(client: httpx.AsyncClient, b: dict) -> Optional[dict]:
             c = await cached_conditions(client, b["lat"], b["lon"])
         except Exception:
             return None
-    return c if isinstance(c, dict) and c.get("wave_height") is not None else None
+    return c if isinstance(c, dict) and (c.get("wave_height") is not None or c.get("water_temp") is not None) else None
 
 
 class ReadingsIn(BaseModel):
@@ -2323,7 +2329,7 @@ async def beach_readings(body: ReadingsIn):
     rows = await db.beaches.find({"slug": {"$in": body.slugs}}, {"_id": 0, "slug": 1, "lat": 1, "lon": 1}).to_list(80)
     async with httpx.AsyncClient(timeout=8) as client:
         reads = await asyncio.gather(*(own_reading(client, b) for b in rows))
-    return {"items": {b["slug"]: {"temp": c.get("water_temp"), "wave": c["wave_height"], "period": c.get("wave_period")} for b, c in zip(rows, reads) if c}}
+    return {"items": {b["slug"]: {"temp": c.get("water_temp"), "wave": c.get("wave_height"), "period": c.get("wave_period")} for b, c in zip(rows, reads) if c}}
 
 
 @api.get("/collections")
@@ -2336,13 +2342,14 @@ async def collection(key: str):
     if key not in COLLECTIONS:
         raise HTTPException(404, "No such collection")
     hit = COLLECTION_CACHE.get(key)
-    if hit and hit[0] > time.time() - 3600:
+    if hit and hit[0] > time.time() - 1200:
         return hit[1]
     rows = await collection_rows(key)
     if key != "coves":
         async with httpx.AsyncClient(timeout=8) as client:
             reads = await asyncio.gather(*(own_reading(client, b) for b in rows[:90]))
-        fits = (lambda c: 1.0 <= c["wave_height"] <= 2.5) if key == "surf" else (lambda c: c["wave_height"] < 0.5 and (c.get("water_temp") or 0) >= 17)
+        fits = (lambda c: c.get("wave_height") is not None and 1.0 <= c["wave_height"] <= 2.5) if key == "surf" else (
+            lambda c: c.get("wave_height") is not None and c["wave_height"] < 0.5 and (c.get("water_temp") or 0) >= 17)
         rows = [{**b, "wave": c["wave_height"], "temp": c.get("water_temp"), "period": c.get("wave_period")} for b, c in zip(rows, reads) if c and fits(c)]
     covers = await asyncio.gather(*(beach_cover(b) for b in rows[:60]), return_exceptions=True)
     items = [{**{k: v for k, v in b.items() if k != "views"}, "photo": (c or {}).get("url") if isinstance(c, dict) else None} for b, c in zip(rows, covers)]
