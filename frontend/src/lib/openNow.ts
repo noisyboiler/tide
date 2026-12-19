@@ -16,3 +16,21 @@ export function openNow(hours?: string | null, utcOffsetSeconds?: number): { ope
     return null;
   }
 }
+
+export function openAt(hours: string | null | undefined, utcOffsetSeconds: number | undefined, hhmm: string, dayShift = 0): boolean | null {
+  if (!hours || utcOffsetSeconds == null) return null;
+  try {
+    const local = new Date(Date.now() + utcOffsetSeconds * 1000 + new Date().getTimezoneOffset() * 60000);
+    const [h, m] = hhmm.split(":").map(Number);
+    local.setDate(local.getDate() + dayShift);
+    local.setHours(h, m + 15, 0, 0);
+    return new OpeningHours(hours, null).getState(local);
+  } catch {
+    return null;
+  }
+}
+
+export function localNowMinutes(utcOffsetSeconds: number) {
+  const d = new Date(Date.now() + utcOffsetSeconds * 1000 + new Date().getTimezoneOffset() * 60000);
+  return d.getHours() * 60 + d.getMinutes();
+}

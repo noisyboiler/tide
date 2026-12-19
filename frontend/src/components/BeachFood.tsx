@@ -4,6 +4,7 @@ import { api } from "../lib/api";
 import { directionsUrl } from "../lib/directions";
 import { openNow } from "../lib/openNow";
 import { useWeather } from "../lib/weather";
+import { SunsetDrinks } from "./SunsetDrinks";
 
 interface Place { name: string; kind: string; lat: number; lon: number; km: number; website?: string | null; cuisine?: string | null; hours?: string | null; outdoor?: boolean }
 
@@ -52,7 +53,7 @@ export function BeachFood({ slug, name, area, lat, lon }: { slug: string; name: 
     <section data-testid="beach-food" className="mt-10 rounded-3xl border border-[#1E3A57] bg-[#0B1724]/80 p-5">
       <h2 className="font-mono text-xs uppercase tracking-[0.25em] text-[#FDBA74]">pubs, cafés and restaurants near {name}</h2>
       {items === undefined ? <div className="mt-4 h-16 animate-pulse rounded-xl bg-[#102235]" />
-        : items.length ? <ul className="mt-4 grid gap-2 sm:grid-cols-2">{items.map((p, i) => <Row key={`${p.lat},${p.lon}`} p={p} i={i} town={town} offset={w?.utc_offset_seconds} />)}</ul>
+        : items.length ? <><SunsetDrinks slug={slug} items={items} offset={w?.utc_offset_seconds} town={town} /><ul className="mt-4 grid gap-2 sm:grid-cols-2">{items.map((p, i) => <Row key={`${p.lat},${p.lon}`} p={p} i={i} town={town} offset={w?.utc_offset_seconds} />)}</ul></>
         : <p data-testid="beach-food-none" className="mt-3 text-xs text-[#8BA2B9]">no pubs, cafés or restaurants are mapped within a short walk. bring a picnic</p>}
       <p className="mt-3 text-[10px] text-[#577390]">within about 900 m, from OpenStreetMap. opening hours change, so check before you go</p>
     </section>
