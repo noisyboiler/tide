@@ -7,4 +7,14 @@
   <url><loc>https://tide.cool/data-deletion</loc><changefreq>yearly</changefreq><priority>0.2</priority></url>
   <url><loc>https://tide.cool/tidal-walks</loc><changefreq>daily</changefreq><priority>0.6</priority></url>
   <url><loc>https://tide.cool/sitemap</loc><changefreq>daily</changefreq><priority>0.5</priority></url>
+  <url><loc>https://tide.cool/cams</loc><changefreq>daily</changefreq></url>
+  <url><loc>https://tide.cool/sunset-cams</loc><changefreq>daily</changefreq></url>
+  <url><loc>https://tide.cool/sunrise-cams</loc><changefreq>daily</changefreq></url>
+  <url><loc>https://tide.cool/collections/surf</loc><changefreq>daily</changefreq></url>
+  <url><loc>https://tide.cool/collections/family</loc><changefreq>daily</changefreq></url>
+  <url><loc>https://tide.cool/collections/coves</loc><changefreq>daily</changefreq></url>
+  <url><loc>https://tide.cool/collections/baltic</loc><changefreq>daily</changefreq></url>
+  <url><loc>https://tide.cool/collections/accessible</loc><changefreq>daily</changefreq></url>
+  <url><loc>https://tide.cool/collections/dogs</loc><changefreq>daily</changefreq></url>
+  <url><loc>https://tide.cool/collections/polar</loc><changefreq>daily</changefreq></url>
 </urlset>

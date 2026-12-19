@@ -1,6 +1,7 @@
 User-agent: *
 Allow: /
 Allow: /api/sitemap-beaches.xml
+Allow: /api/sitemap-index.xml
 Allow: /api/share/
 Disallow: /api/
 Disallow: /home
@@ -11,3 +12,4 @@ Disallow: /ripples
 Disallow: /search
 
 Sitemap: https://tide.cool/sitemap.xml
+Sitemap: https://tide.cool/api/sitemap-index.xml

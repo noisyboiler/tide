@@ -175,7 +175,7 @@ export default function BeachPage() {
   }, [slug]);
   useEffect(() => { setSeaWave(b?.conditions?.wave_height ?? null); return () => setSeaWave(null); }, [b]);
   usePageMeta(b ? `${b.name} tide times today${b.area ? ` · ${b.area.split(",")[0]}` : ""} · Tide` : "Beach tide times · Tide",
-    b ? `Tide times for ${b.name}${b.area ? `, ${b.area}` : ""}: 7 days of high and low tides, sunrise and sunset, sea temperature, wave height and the best time to swim today.` : undefined,
+    b ? `${b.name} tide times today and for 7 days, with sea temperature, waves, swim safety, live webcams, walks and things to do near ${b.area ? b.area.split(",").slice(0, 2).join(",") : b.name}.`.slice(0, 200) : undefined,
     `/beach/${slug}`);
   useBeachLd(b || null);
   const viewed = useRef("");

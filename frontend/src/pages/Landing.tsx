@@ -60,8 +60,36 @@ function useBeachSlides(focus: FocusPlace | null) {
   return { bg: slides[i] || null, next: () => setI((n) => (slides.length ? (n + 1) % slides.length : 0)) };
 }
 
+const SOURCES: [string, string, string][] = [
+  ["tides, weather, sea temperature and waves", "Open-Meteo", "https://open-meteo.com/"],
+  ["beaches, map, facilities, walks, pubs and cafés", "© OpenStreetMap contributors", "https://www.openstreetmap.org/copyright"],
+  ["beach list and places", "Wikidata", "https://www.wikidata.org/"],
+  ["photos", "Wikimedia Commons", "https://commons.wikimedia.org/"],
+  ["stories and fun facts", "Wikipedia", "https://www.wikipedia.org/"],
+  ["live webcams", "Windy.com", "https://www.windy.com/webcams"],
+  ["rain radar", "RainViewer", "https://www.rainviewer.com/"],
+  ["aurora forecast", "NOAA Space Weather Prediction Center", "https://www.swpc.noaa.gov/"],
+  ["walking routes", "Waymarked Trails", "https://hiking.waymarkedtrails.org/"],
+  ["travel times", "FOSSGIS OSRM routing", "https://routing.openstreetmap.de/"],
+  ["place names", "Nominatim, GeoNames and BigDataCloud", "https://nominatim.org/"],
+];
+
+function DataSources() {
+  return (
+    <div data-testid="landing-data-sources" className="max-w-2xl font-mono text-[10px] leading-relaxed text-[#8BA2B9] opacity-40 transition-opacity duration-300 hover:opacity-100 focus-within:opacity-100">
+      <p className="uppercase tracking-[0.2em] text-[#577390]">data sources</p>
+      <p className="mt-1">
+        {SOURCES.map(([what, who, url], i) => (
+          <span key={who}>{i ? " · " : ""}{what}: <a href={url} target="_blank" rel="noreferrer" data-testid={`data-source-${i}`} className="underline-offset-2 hover:text-[#F0F9FF] hover:underline">{who}</a></span>
+        ))}
+      </p>
+      <p className="mt-1">events, markets, news and fun-fact picks are found with AI from public web pages and Wikipedia, with links to each source. forecasts are estimates, not safety advice</p>
+    </div>
+  );
+}
+
 export default function Landing() {
-  usePageMeta("Tide · tide times and beautiful beaches", "Free tide times, sea temperature, waves and safe swims for 47,000+ beaches worldwide, plus live beach cams, coastal walks, photos and things to do nearby.", "/");
+  usePageMeta("Tide · tide times, sea temperature and live beach cams", "Free tide times, sea temperature, waves and safe swims for 47,000+ beaches worldwide, plus live beach cams, coastal walks, photos and things to do nearby.", "/");
   const { user } = useAuth();
   const focus = useFocusPlace();
   const { current, next, goTo, total } = useBackgrounds(!!focus);
@@ -148,6 +176,7 @@ function LandingFooter() {
         <a href="mailto:noisyboiler@googlemail.com" data-testid="landing-contact-link" className="hover:text-[#F0F9FF]">contact: noisyboiler@googlemail.com</a>
         <ShowHiddenLink className="hover:text-[#F0F9FF]" />
       </nav>
+      <DataSources />
     </footer>
   );
 }

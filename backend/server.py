@@ -2115,10 +2115,23 @@ async def another_beach(exclude: str = Query(default="", max_length=120)):
     return {"beach": None}
 
 
+SITEMAP_PAGE = 10000
+
+
+@api.get("/sitemap-index.xml")
+async def sitemap_index():
+    pages = max(1, math.ceil(await db.beaches.count_documents({}) / SITEMAP_PAGE))
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    items = ["<sitemap><loc>https://tide.cool/sitemap-pages.xml</loc></sitemap>"] + [
+        f"<sitemap><loc>https://tide.cool/api/sitemap-beaches.xml?page={i}</loc><lastmod>{today}</lastmod></sitemap>" for i in range(1, pages + 1)]
+    return Response(content='<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + "".join(items) + "</sitemapindex>",
+                    media_type="application/xml")
+
+
 @api.get("/sitemap-beaches.xml")
-async def beach_sitemap(page: int = Query(default=1, ge=1, le=20)):
+async def beach_sitemap(page: int = Query(default=1, ge=1, le=60)):
     site = "https://tide.cool"
-    docs = await db.beaches.find({}, {"_id": 0, "slug": 1, "lat": 1, "lon": 1}).sort("slug", 1).skip((page - 1) * 40000).limit(40000).to_list(40000)
+    docs = await db.beaches.find({}, {"_id": 0, "slug": 1, "lat": 1, "lon": 1}).sort("slug", 1).skip((page - 1) * SITEMAP_PAGE).limit(SITEMAP_PAGE).to_list(SITEMAP_PAGE)
     pics: dict = {}
     if docs:
         async for p in db.beach_photos.find({"slug": {"$gte": docs[0]["slug"], "$lte": docs[-1]["slug"]}, "photos.0": {"$exists": True}},
@@ -4742,6 +4755,37 @@ app.add_middleware(
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 
 
+async def indexnow_sync() -> None:
+    key = os.environ.get("INDEXNOW_KEY")
+    if not key:
+        return
+    await asyncio.sleep(300)
+    while True:
+        state = await db.seed_runs.find_one({"run": "indexnow"}) or {}
+        since = state.get("since", "")
+        q = {"created_at": {"$gt": since}} if since else {}
+        docs = await db.beaches.find(q, {"_id": 0, "slug": 1, "created_at": 1}).sort("created_at", 1).limit(10000).to_list(10000)
+        urls = [f"https://tide.cool/beach/{d['slug']}" for d in docs]
+        if not since:
+            urls = ["https://tide.cool/", "https://tide.cool/beaches", "https://tide.cool/cams", "https://tide.cool/map"] + urls[:9996]
+        ok = True
+        if urls:
+            try:
+                async with httpx.AsyncClient(timeout=30) as client:
+                    r = await client.post("https://api.indexnow.org/indexnow", json={"host": "tide.cool", "key": key, "keyLocation": f"https://tide.cool/{key}.txt", "urlList": urls})
+                ok = r.status_code in (200, 202)
+                logger.info("indexnow: %d urls -> %s", len(urls), r.status_code)
+            except httpx.HTTPError as exc:
+                ok = False
+                logger.info("indexnow failed: %s", exc)
+        if ok and docs:
+            await db.seed_runs.update_one({"run": "indexnow"}, {"$set": {"since": docs[-1].get("created_at") or since, "at": time.time()}}, upsert=True)
+            if len(docs) == 10000:
+                await asyncio.sleep(60)
+                continue
+        await asyncio.sleep(86400 if ok else 6 * 3600)
+
+
 AREA_FIXES = [(r"^Territórios? d[aeo]s? [^,]+, ", ""), (r"Noordelijk Territorium", "Northern Territory")]
 
 
@@ -4759,6 +4803,7 @@ async def fix_areas() -> None:
 @app.on_event("startup")
 async def startup():
     spawn(fix_areas())
+    spawn(indexnow_sync())
     app.state.index_task = asyncio.create_task(ensure_indexes())
     try:
         await seed_samples()
