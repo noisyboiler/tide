@@ -3816,6 +3816,92 @@ async def beach_food(slug: str):
     return doc
 
 
+WALK_NETWORK = {"iwn": "international trail", "nwn": "national trail", "rwn": "regional trail", "lwn": "local walk"}
+
+
+async def overpass_json(q: str):
+    async with httpx.AsyncClient(timeout=30, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool)"}) as client:
+        for url in BULK_OVERPASS:
+            try:
+                r = await client.post(url, data={"data": q})
+                r.raise_for_status()
+                d = r.json()
+                if "runtime error" not in (d.get("remark") or ""):
+                    return d.get("elements", [])
+            except (httpx.HTTPError, ValueError):
+                continue
+    return None
+
+
+@api.get("/beach-pages/{slug}/walks")
+async def beach_walks(slug: str):
+    saved = await db.beach_walks.find_one({"slug": slug}, {"_id": 0})
+    if saved and saved.get("at", 0) > time.time() - 30 * 86400:
+        return saved
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "lat": 1, "lon": 1})
+    if not b:
+        raise HTTPException(404, "Beach not found")
+    q = (f'[out:json][timeout:25];(relation["route"~"^(hiking|foot|walking)$"](around:1500,{b["lat"]},{b["lon"]});'
+         f'way["highway"~"^(path|footway|track|bridleway)$"]["name"](around:700,{b["lat"]},{b["lon"]}););out tags center 80;')
+    els = await overpass_json(q)
+    if els is None:
+        if saved:
+            return saved
+        raise HTTPException(503, "Walks are out of reach right now")
+    routes, paths, seen = [], [], set()
+    for e in els:
+        t = e.get("tags", {})
+        name = t.get("name:en") or t.get("name")
+        if not name or name.lower() in seen:
+            continue
+        seen.add(name.lower())
+        if e["type"] == "relation":
+            km = re.match(r"[\d.]+", (t.get("distance") or "").replace(",", "."))
+            routes.append({"name": name, "kind": WALK_NETWORK.get(t.get("network"), "walking route"), "rank": list(WALK_NETWORK).index(t["network"]) if t.get("network") in WALK_NETWORK else 4,
+                           "km": float(km.group(0)) if km else None, "symbol": t.get("osmc:symbol"), "about": t.get("description") or t.get("note"),
+                           "url": f"https://hiking.waymarkedtrails.org/#route?id={e['id']}", "website": t.get("website")})
+        elif len(paths) < 6:
+            c = e.get("center") or {}
+            paths.append({"name": name, "kind": t.get("highway"), "lat": c.get("lat"), "lon": c.get("lon"), "url": f"https://www.openstreetmap.org/way/{e['id']}"})
+    routes.sort(key=lambda r: (r["rank"], -(r["km"] or 0)))
+    doc = {"slug": slug, "routes": routes[:8], "paths": paths, "at": time.time()}
+    await db.beach_walks.update_one({"slug": slug}, {"$set": doc}, upsert=True)
+    return doc
+
+
+DAILY_WALK_LOCK = asyncio.Lock()
+
+
+@api.get("/walk-of-the-day")
+async def walk_of_the_day():
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    async with DAILY_WALK_LOCK:
+        saved = await db.daily_walks.find_one({"date": today}, {"_id": 0})
+        if saved:
+            return saved
+        recent = [d["slug"] async for d in db.daily_walks.find({}, {"_id": 0, "slug": 1}).sort("date", -1).limit(200)]
+        hits: list = []
+        for _ in range(3):
+            pool = [d async for d in db.beaches.aggregate([{"$match": {"photo_count": {"$gte": 3}, "slug": {"$nin": recent}}}, {"$sample": {"size": 8}},
+                                                          {"$project": {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1}}])]
+            for b in pool:
+                try:
+                    w = await beach_walks(b["slug"])
+                except HTTPException:
+                    continue
+                if w["routes"] and not re.fullmatch(r"[\w\s]*\d+", w["routes"][0]["name"]):
+                    hits.append((w["routes"][0]["rank"], b, w))
+            if len(hits) >= 2:
+                break
+        for _, b, w in sorted(hits, key=lambda h: h[0])[:1]:
+                    photo = ((await db.beach_photos.find_one({"slug": b["slug"]}, {"_id": 0, "photos": 1}) or {}).get("photos") or [None])[0]
+                    doc = {"date": today, **b, "route": w["routes"][0], "more": len(w["routes"]) - 1,
+                           "photo": re.sub(r"/\d+px-", "/960px-", photo["url"]) if photo else None}
+                    await db.daily_walks.update_one({"date": today}, {"$set": doc}, upsert=True)
+                    return doc
+        return {"date": today, "slug": None}
+
+
 FOOD_TILE = 0.1
 
 

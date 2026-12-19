@@ -20,6 +20,7 @@ import { NearestBeaches } from "../components/NearestBeaches";
 import { NewsBox } from "../components/SharkNews";
 import { FactOfTheDay } from "../components/FactOfTheDay";
 import { FunFactsGrid } from "../components/FunFactsGrid";
+import { WalkOfTheDay } from "../components/WalkOfTheDay";
 import { BeachLeague, SwimLeague } from "../components/BeachLeague";
 import { WeatherAmbience } from "../components/WeatherAmbience";
 import { useHomeSpot } from "../components/WeatherNow";
@@ -113,6 +114,7 @@ export default function Landing() {
           {!focus && <NearestBeaches className="mt-4" />}
           {!focus && <CamOfTheDay className="mt-3" />}
           {!focus && <FactOfTheDay className="mt-3" />}
+          {!focus && <WalkOfTheDay className="mt-3" />}
           {!focus && <EventsNearMe className="mt-3" />}
           {!focus && <NewsBox topic="surf" className="mt-10" />}
           {!focus && <NewsBox topic="shark" className="mt-3" />}

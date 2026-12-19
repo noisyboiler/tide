@@ -245,3 +245,4 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Dec 19: Home 'nearest safe swim' button renamed 'explore your nearest safe swims'.
 - Dec 19: Safe swim button renamed 'nearby safe swims'.
 - Dec 19: Nearby safe swims popover lists 3 beaches (/api/calmest-near 'beaches': nearest calm <0.5 m and ok/warn safety first, else calmest), each with waves, sea temp, safety tone, distance, walk time (<=5 km) or drive + walk estimate, directions button.
+- Dec 19: Beach page 'walks from <beach>' (BeachWalks.tsx, GET /api/beach-pages/{slug}/walks: Overpass hiking/foot/walking route relations within 1.5 km ranked international>national>regional>local, plus named paths within 700 m; Waymarked Trails links; cached 30 days db.beach_walks) with next low tide hint. Home 'walk of the day' (WalkOfTheDay.tsx, GET /api/walk-of-the-day: daily random beach worldwide with >=3 photos and a named route, best-ranked of sampled hits, db.daily_walks).
