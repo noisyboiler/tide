@@ -170,3 +170,4 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Dec 19: Map photo dots (and searched-town marker) open the nearest beach page (fallback: photo panel). Landing 'browse beaches' -> 'explore beaches'. All visible 'coast map' -> 'coastal map'.
 - Dec 19: Landing button 'calmest near me' -> 'nearest safe swim'.
 - Dec 19: coast-map-fab position: home page bottom-left on phones / bottom-24 right on sm+, other pages bottom-right.
+- Dec 19: Fish logo animation (index.css .tide-fish-body swim-in on load, swim + bubbles on hover, reduced-motion off). Nearest safe swim card: Google Maps directions button (calmest-near-me-directions, origin = visitor location) + red warning (calmest-near-me-unsafe) when even the calmest beach is danger; /api/calmest-near now returns lat, lon, safety.

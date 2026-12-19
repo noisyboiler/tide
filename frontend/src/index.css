@@ -223,3 +223,29 @@ body {
 .tide-popup a.leaflet-popup-close-button { color: #8BA2B9; }
 .tide-tip.leaflet-tooltip { background: #0B1724; border: 1px solid #1E3A57; color: #F0F9FF; border-radius: 10px; padding: 6px 10px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
 .tide-tip.leaflet-tooltip-top::before { border-top-color: #1E3A57; }
+.tide-fish-body { transform-box: fill-box; transform-origin: 40% 50%; animation: fish-swim-in 1.8s cubic-bezier(.3,.7,.3,1) both; }
+.tide-logo:hover .tide-fish-body { animation: fish-swim 1.4s ease-in-out infinite; }
+.tide-logo:hover .tide-bubble { animation: fish-bubble 1.4s ease-out infinite; }
+.tide-logo:hover .tide-bubble-2 { animation-delay: .35s; }
+.tide-bubble { transform-box: fill-box; transform-origin: center; }
+@keyframes fish-swim-in {
+  0% { transform: translateX(-10px) rotate(0); opacity: 0; }
+  35% { opacity: 1; }
+  50% { transform: translateX(1.5px) rotate(-5deg); }
+  70% { transform: translateX(-0.5px) rotate(4deg); }
+  85% { transform: translateX(0) rotate(-2deg); }
+  100% { transform: translateX(0) rotate(0); }
+}
+@keyframes fish-swim {
+  0%, 100% { transform: translate(0, 0) rotate(0); }
+  25% { transform: translate(-1.5px, -1px) rotate(-6deg) scaleX(.97); }
+  50% { transform: translate(-2.5px, 0) rotate(0) scaleX(1); }
+  75% { transform: translate(-1.5px, 1px) rotate(6deg) scaleX(.97); }
+}
+@keyframes fish-bubble {
+  0% { transform: translateY(0) scale(1); opacity: 1; }
+  100% { transform: translateY(-6px) scale(.5); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tide-fish-body, .tide-logo:hover .tide-fish-body, .tide-logo:hover .tide-bubble { animation: none; }
+}

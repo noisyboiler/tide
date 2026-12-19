@@ -2008,7 +2008,8 @@ async def calmest_near(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=
         r, c = min(rated, key=lambda x: (x[1]["wave_height"], x[0]["km"]))
         if not r.get("slug"):
             r = (await remember_beaches([r]))[0]
-        best = {k: r[k] for k in ("slug", "name", "area", "km")} | {"wave_height": c["wave_height"], "water_temp": c.get("water_temp"), "rating": swim_rating(c["wave_height"])}
+        best = {k: r[k] for k in ("slug", "name", "area", "km", "lat", "lon")} | {"wave_height": c["wave_height"], "water_temp": c.get("water_temp"),
+                                                                       "rating": swim_rating(c["wave_height"]), "safety": swim_safety(c)}
     result = {"beach": best, "checked": len(rated), "radius_km": DRIVE_KM}
     if len(NEAR_ME_CACHE) > 2000:
         NEAR_ME_CACHE.clear()

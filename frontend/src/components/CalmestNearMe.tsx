@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import * as Popover from "@radix-ui/react-popover";
-import { Waves } from "lucide-react";
+import { AlertTriangle, Navigation, Waves } from "lucide-react";
 import { api } from "../lib/api";
 import { requestLocation, useMyLocation } from "../lib/location";
 import { track } from "../lib/track";
 
-interface Calm { slug: string; name: string; area: string; km: number; wave_height: number; water_temp?: number | null; rating: string }
+interface Calm { slug: string; name: string; area: string; km: number; lat: number; lon: number; wave_height: number; water_temp?: number | null; rating: string; safety?: { level: string; text: string } }
 
 export function CalmestNearMe() {
   const me = useMyLocation();
@@ -42,6 +42,12 @@ export function CalmestNearMe() {
             : beach === undefined ? <p className="text-xs text-[#8BA2B9]">checking the waves within an hour or so…</p>
             : beach === null ? <p data-testid="calmest-near-me-none" className="text-xs text-[#8BA2B9]">no beaches with a wave forecast within about 60 km</p>
             : (
+              <>
+              {beach.safety?.level === "danger" && (
+                <p data-testid="calmest-near-me-unsafe" className="mb-3 flex items-start gap-2 rounded-xl border border-[#FF6B6B]/60 bg-[#FF6B6B]/15 px-3 py-2 text-xs font-semibold text-[#FFB4B4]">
+                  <AlertTriangle size={15} className="mt-px shrink-0" /> nowhere is safe to swim within ~60 km right now. this is just the calmest
+                </p>
+              )}
               <Link to={`/beach/${beach.slug}`} data-testid="calmest-near-me-link" className="group block">
                 <span className="block font-mono text-[10px] uppercase tracking-[0.25em] text-[#6EE7B7]">calmest within ~60 km</span>
                 <span data-testid="calmest-near-me-name" className="mt-1 block font-display text-base font-bold leading-snug group-hover:text-[#7DD3FC]">{beach.name}</span>
@@ -49,6 +55,12 @@ export function CalmestNearMe() {
                 <span className="mt-2 block font-mono text-[11px] text-[#C9DCEC]">{beach.rating} · waves {beach.wave_height.toFixed(1)} m · {beach.km} km away{beach.water_temp != null ? ` · sea ${Math.round(beach.water_temp)}°C` : ""}</span>
                 <span className="mt-2 block text-[10px] text-[#577390]">straight-line distance, roughly an hour's drive. a forecast, not a safety check</span>
               </Link>
+              <a data-testid="calmest-near-me-directions" target="_blank" rel="noreferrer" onClick={() => track("safe_swim_directions", { beach_name: beach.name })}
+                href={`https://www.google.com/maps/dir/?api=1&destination=${beach.lat},${beach.lon}${ready ? `&origin=${me.lat},${me.lon}` : ""}`}
+                className="mt-3 flex items-center justify-center gap-2 rounded-full bg-[#34D399] px-4 py-2 text-sm font-semibold text-[#052E1F] transition-colors hover:bg-[#6EE7B7]">
+                <Navigation size={15} /> directions
+              </a>
+              </>
             )}
         </Popover.Content>
       </Popover.Portal>
