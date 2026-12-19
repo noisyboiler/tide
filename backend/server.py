@@ -2107,7 +2107,11 @@ async def swim_league():
             for (c, r), g in groups.items() if g["n"] >= 5]
     rows.sort(key=lambda x: (-x["count"], -x["beaches"]))
     data = {"items": rows[:60], "regions": len(rows), "updated_at": now.isoformat()}
-    SWIM_LEAGUE.update(at=time.time(), data=data, rank={x["slug"]: (i + 1, x["count"]) for i, x in enumerate(rows)}, total=len(rows))
+    ranks = {x["slug"]: i + 1 for i, x in enumerate(rows)}
+    today = now.strftime("%Y-%m-%d")
+    await db.swim_league_days.update_one({"date": today}, {"$set": {"date": today, "ranks": ranks, "at": now_iso()}}, upsert=True)
+    prev = await db.swim_league_days.find_one({"date": {"$lt": today}}, {"_id": 0, "ranks": 1}, sort=[("date", -1)])
+    SWIM_LEAGUE.update(at=time.time(), data=data, rank={x["slug"]: (i + 1, x["count"]) for i, x in enumerate(rows)}, total=len(rows), prev=(prev or {}).get("ranks"))
     return data
 
 
@@ -2115,7 +2119,10 @@ async def swim_league():
 async def swim_league_rank(country: str, region: str):
     await swim_league()
     hit = SWIM_LEAGUE["rank"].get(f"{country}--{region}")
-    return {"rank": hit[0], "score": hit[1], "of": SWIM_LEAGUE["total"]} if hit else {"rank": None}
+    if not hit:
+        return {"rank": None}
+    before = (SWIM_LEAGUE.get("prev") or {}).get(f"{country}--{region}")
+    return {"rank": hit[0], "score": hit[1], "of": SWIM_LEAGUE["total"], "yesterday": before}
 
 
 @api.get("/beach-highlights")
