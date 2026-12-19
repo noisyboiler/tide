@@ -85,25 +85,26 @@ export default function Landing() {
       <div className="grain absolute inset-0" />
       {spot && <WeatherAmbience lat={spot.lat} lon={spot.lon} />}
       <div className="relative z-10 mx-auto flex min-h-screen max-w-6xl flex-col px-6 pb-28 pt-8 sm:px-10 sm:pb-12">
-        <Logo />
-        <div className="flex flex-1 flex-col justify-center py-16">
+        <h1 data-testid="tide-title" className="w-fit"><Logo /></h1>
+        <BeachSearch small className="mt-3" />
+        <div className="flex flex-1 flex-col pb-16 pt-8">
           <p className="tide-rise mb-5 font-mono text-xs tracking-[0.3em] text-[#38BDF8]">tides and beaches</p>
-          <h1 className="tide-rise max-w-3xl font-display text-5xl font-bold leading-[1.02] tracking-tight sm:text-6xl lg:text-7xl" style={{ animationDelay: "80ms" }}>
+          <h2 className="tide-rise max-w-3xl font-display text-5xl font-bold leading-[1.02] tracking-tight sm:text-6xl lg:text-7xl" style={{ animationDelay: "80ms" }}>
             <span data-testid="landing-headline" key={focus?.name || "default"} className="tide-rise inline-block">{focus ? focus.name : user ? "the sea is calling" : "the sea is calling"}</span>
             {!user && (<><br /><span className="text-[#FF6B6B]" data-testid="join-the-tide">follow the tide</span></>)}
-          </h1>
+          </h2>
           {focus?.safety && focus.safety.level !== "ok" && <div className="mt-4"><SafetyBadge s={focus.safety} testId="landing-safety" big /></div>}
           {focus?.safety?.level === "danger" && !(focus.safety as { kind?: string }).kind && focus.slug && <CalmerNearby slug={focus.slug} />}
           <div className="tide-rise mt-10 flex flex-col items-start gap-3" style={{ animationDelay: "240ms" }}>
             <div className="flex flex-wrap gap-3">
-              <Link to="/beaches" data-testid="landing-browse-beaches-btn" className="tide-btn flex items-center gap-2.5 rounded-full bg-[#F0F9FF] px-7 py-3.5 text-base font-semibold text-[#070F18] shadow-[0_0_40px_rgba(56,189,248,0.25)] hover:bg-white">
-                <TreePalm size={18} className="text-[#0EA5E9]" /> explore beaches
+              <Link to="/beaches" data-testid="landing-browse-beaches-btn" className="tide-btn flex w-56 items-center justify-center gap-2 rounded-full bg-[#F0F9FF] px-4 py-2.5 text-sm font-semibold text-[#070F18] shadow-[0_0_40px_rgba(56,189,248,0.25)] hover:bg-white">
+                <TreePalm size={15} className="text-[#0EA5E9]" /> explore beaches
               </Link>
-              <Link to="/cams" data-testid="landing-explore-cams-btn" className="tide-btn flex items-center gap-2.5 rounded-full border border-[#7DD3FC]/40 bg-[#070F18]/50 px-7 py-3.5 text-base font-semibold text-[#E0F2FE] backdrop-blur-md hover:bg-[#070F18]/80">
-                <Video size={18} className="text-[#7DD3FC]" /> explore beach live feeds
+              <Link to="/cams" data-testid="landing-explore-cams-btn" className="tide-btn flex w-56 items-center justify-center gap-2 rounded-full border border-[#7DD3FC]/40 bg-[#070F18]/50 px-4 py-2.5 text-sm font-semibold text-[#E0F2FE] backdrop-blur-md hover:bg-[#070F18]/80">
+                <Video size={15} className="text-[#7DD3FC]" /> explore beach live feeds
               </Link>
-              <Link to="/map" data-testid="landing-coast-map-btn" className="tide-btn flex items-center gap-2.5 rounded-full border border-[#7DD3FC]/40 bg-[#070F18]/50 px-7 py-3.5 text-base font-semibold text-[#E0F2FE] backdrop-blur-md hover:bg-[#070F18]/80">
-                <Map size={18} className="text-[#7DD3FC]" /> explore coastlines
+              <Link to="/map" data-testid="landing-coast-map-btn" className="tide-btn flex w-56 items-center justify-center gap-2 rounded-full border border-[#7DD3FC]/40 bg-[#070F18]/50 px-4 py-2.5 text-sm font-semibold text-[#E0F2FE] backdrop-blur-md hover:bg-[#070F18]/80">
+                <Map size={15} className="text-[#7DD3FC]" /> explore coastlines
               </Link>
               <CalmestNearMe />
             </div>
@@ -126,9 +127,6 @@ export default function Landing() {
         <LandingFooter />
       </div>
       <NextViewButton onNext={beachBg ? nextSlide : next} bg={beachBg || current} total={total} />
-      <div className="fixed left-1/2 top-20 z-30 -translate-x-1/2 sm:top-6">
-        <BeachSearch />
-      </div>
     </div>
   );
 }
