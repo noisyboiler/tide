@@ -42,8 +42,10 @@ export function useWeather(lat?: number, lon?: number) {
     if (lat == null || lon == null) return;
     let live = true;
     setW(undefined);
-    fetchWeather(lat, lon).then((d) => live && setW(d)).catch(() => live && setW(null));
-    return () => { live = false; };
+    const load = (first: boolean) => fetchWeather(lat, lon).then((d) => live && setW(d)).catch(() => live && first && setW(null));
+    load(true);
+    const t = setInterval(() => load(false), 15 * 60 * 1000);
+    return () => { live = false; clearInterval(t); };
   }, [lat, lon]);
   return w;
 }

@@ -11,10 +11,10 @@ const nextDay = (d: string) => { const x = new Date(`${d}T12:00:00Z`); x.setUTCD
 
 export function startMinutes(time?: string | null) {
   const m = (time || "").match(/(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?/i);
-  if (!m || (!m[2] && !m[3])) return null;
+  const suffix = m?.[3] || (/[-–—]|\bto\b/i.test(time || "") ? (time || "").match(/(am|pm|a\.m\.|p\.m\.)\s*$/i)?.[1] : undefined);
+  if (!m || (!m[2] && !suffix)) return null;
   let h = Number(m[1]);
-  const pm = m[3] && m[3][0].toLowerCase() === "p";
-  if (m[3]) h = (h % 12) + (pm ? 12 : 0);
+  if (suffix) h = (h % 12) + (suffix[0].toLowerCase() === "p" ? 12 : 0);
   return h > 23 ? null : h * 60 + Number(m[2] || 0);
 }
 const hhmm = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}${String(m % 60).padStart(2, "0")}00`;

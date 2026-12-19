@@ -2700,7 +2700,7 @@ async def get_weather(lat: float, lon: float) -> dict:
     key = (round(lat, 2), round(lon, 2))
     hit = WEATHER_CACHE.get(key)
     if hit and hit[0] > time.time() - 1800:
-        return hit[1]
+        return weather_view(hit[1])
     try:
         async with httpx.AsyncClient(timeout=10) as client:
             r = await client.get("https://api.open-meteo.com/v1/forecast", params={
@@ -2712,10 +2712,19 @@ async def get_weather(lat: float, lon: float) -> dict:
             d = r.json()
     except (httpx.HTTPError, ValueError):
         if hit:
-            return hit[1]
+            return weather_view(hit[1])
         raise HTTPException(503, "The weather forecast is out of reach right now")
+    if not (d.get("hourly") or {}).get("time") or not (d.get("daily") or {}).get("time"):
+        raise HTTPException(503, "The weather forecast is out of reach right now")
+    if len(WEATHER_CACHE) > 3000:
+        WEATHER_CACHE.clear()
+    WEATHER_CACHE[key] = (time.time(), d)
+    return weather_view(d)
+
+
+def weather_view(d: dict) -> dict:
     c, h, dl = d.get("current") or {}, d.get("hourly") or {}, d.get("daily") or {}
-    now = (c.get("time") or "")[:13]
+    now = (datetime.now(timezone.utc) + timedelta(seconds=d.get("utc_offset_seconds") or 0)).strftime("%Y-%m-%dT%H")
     times = h.get("time") or []
     start = next((i for i, t in enumerate(times) if t[:13] >= now), 0)
     hours = [{"time": times[i][11:16], "temp": h["temperature_2m"][i], "code": h["weather_code"][i], "rain": h["precipitation_probability"][i], "day": h["is_day"][i]}
@@ -2733,10 +2742,7 @@ async def get_weather(lat: float, lon: float) -> dict:
                          "text": f"{'very strong' if gust >= 80 else 'strong'} gusts up to {round(gust)} km/h today, strongest around {at}"})
     result = {"current": {"temp": c.get("temperature_2m"), "feels": c.get("apparent_temperature"), "code": c.get("weather_code"), "day": c.get("is_day"),
                           "wind": c.get("wind_speed_10m"), "gusts": c.get("wind_gusts_10m"), "wind_dir": c.get("wind_direction_10m"), "rain_mm": c.get("precipitation")},
-              "hours": hours, "days": days, "warnings": warnings, "timezone": d.get("timezone")}
-    if len(WEATHER_CACHE) > 3000:
-        WEATHER_CACHE.clear()
-    WEATHER_CACHE[key] = (time.time(), result)
+              "hours": hours, "days": [x for x in days if x["date"] >= now[:10]], "warnings": warnings, "timezone": d.get("timezone")}
     return result
 
 
@@ -2745,8 +2751,10 @@ async def weather(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180,
     return await get_weather(lat, lon)
 
 
-def weather_points(d: dict) -> int:
-    code, pts = d["code"] or 0, 100.0
+def weather_points(d: dict) -> Optional[int]:
+    if None in (d["code"], d["max"], d["rain"], d["wind"]):
+        return None
+    code, pts = d["code"], 100.0
     pts -= 50 if code >= 95 else 25 if code >= 61 else 15 if code >= 45 else 10 if code == 3 else 3 if code >= 1 else 0
     pts -= 0.5 * (d["rain"] or 0)
     pts -= max(0, (d["wind"] or 0) - 20) * 1.5
@@ -2772,11 +2780,14 @@ async def beach_planner(slug: str):
         if t and t.get("sunrise") and t.get("sunset"):
             lows = [e["time"] for e in t["events"] if e["type"] == "low" and t["sunrise"] <= e["time"] <= t["sunset"]]
         tide_pts = 100 if lows else 45 if t else None
-        parts = [(weather_points(w), 0.4), (s["score"], 0.35) if s else None, (tide_pts, 0.25) if tide_pts is not None else None]
+        wp = weather_points(w)
+        parts = [(wp, 0.4) if wp is not None else None, (s["score"], 0.35) if s else None, (tide_pts, 0.25) if tide_pts is not None else None]
         parts = [p for p in parts if p]
+        if len(parts) < 3:
+            continue
         score = round(sum(v * k for v, k in parts) / sum(k for _, k in parts))
         out.append({"date": w["date"], "label": datetime.fromisoformat(w["date"]).strftime("%a"), "score": score,
-                    "weather": {k: w[k] for k in ("code", "max", "rain", "wind")}, "weather_score": weather_points(w),
+                    "weather": {k: w[k] for k in ("code", "max", "rain", "wind")}, "weather_score": wp,
                     "swim_score": s["score"] if s else None, "wave_height": s["wave_height"] if s else None, "water_temp": s["water_temp"] if s else None,
                     "daylight_lows": lows})
     best = max(out, key=lambda d: d["score"], default=None)
