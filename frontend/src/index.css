@@ -210,3 +210,14 @@ body {
 @keyframes lightbox-drift { from { transform: scale(1); } to { transform: scale(1.06); } }
 .lightbox-drift { animation: lightbox-drift 5000ms ease-out forwards; }
 @media (prefers-reduced-motion: reduce) { .lightbox-drift, .lightbox-progress { animation: none; } }
+
+.tide-map { background: #050B13; }
+.tide-map .leaflet-tile-pane { filter: invert(1) hue-rotate(195deg) brightness(0.85) contrast(0.9) saturate(0.6); }
+.tide-map .leaflet-control-attribution { background: rgba(11, 23, 36, 0.8); color: #577390; font-size: 10px; }
+.tide-map .leaflet-control-attribution a { color: #8BA2B9; }
+.tide-pin { display: flex; height: 22px; width: 22px; align-items: center; justify-content: center; border: 1.5px solid rgba(255,255,255,0.85); border-radius: 9999px 9999px 9999px 0; transform: rotate(-45deg); transition: transform 150ms; }
+.tide-pin:hover { transform: rotate(-45deg) scale(1.2); }
+.tide-pin b { transform: rotate(45deg); font: 700 9px/1 ui-monospace, monospace; color: #070F18; }
+.tide-popup .leaflet-popup-content-wrapper, .tide-popup .leaflet-popup-tip { background: #0B1724; border: 1px solid #1E3A57; color: #F0F9FF; box-shadow: 0 12px 40px rgba(0,0,0,0.5); }
+.tide-popup .leaflet-popup-content { margin: 14px 16px; }
+.tide-popup a.leaflet-popup-close-button { color: #8BA2B9; }

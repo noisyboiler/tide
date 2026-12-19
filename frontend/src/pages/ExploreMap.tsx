@@ -1,6 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Loader2, MapPin, Minus, Plus, Shuffle, TreePalm, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Crosshair, Loader2, MapPin, Shuffle, TreePalm, X } from "lucide-react";
+import L from "leaflet";
+import { CircleMarker, MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from "react-leaflet";
+import "leaflet/dist/leaflet.css";
 import { api } from "../lib/api";
 import { gridKey, kmBetween } from "../lib/geo";
 import { scoreColour, SwimScore } from "../components/SwimScore";
@@ -11,12 +14,11 @@ import { formatCoords } from "../components/PhotoMap";
 import { usePageMeta } from "../lib/seo";
 
 type Placed = Bg & { lat: number; lon: number; i: number };
-const ZOOMS = [1, 2, 3, 4];
-const PIN_GRID = [1.5, 0.75, 0.4, 0.2];
+const pinGrid = (z: number) => (z <= 3 ? 1.5 : z <= 5 ? 0.5 : z <= 7 ? 0.15 : z <= 9 ? 0.04 : z <= 11 ? 0.008 : 0.001);
 
 interface NearBeach { name: string; area: string; slug?: string; km: number; lat: number; lon: number }
 const BEACH_KM = 5;
-interface BeachPin { slug: string; name: string; lat: number; lon: number }
+interface BeachPin { slug: string; name: string; area?: string; lat: number; lon: number; n: number }
 const TEMP_SCALE: [number, string, string][] = [[10, "#3B6FD8", "under 10°"], [15, "#22B8CF", "10–15°"], [20, "#34D399", "15–20°"], [25, "#FBBF24", "20–25°"], [Infinity, "#FF6B6B", "25° +"]];
 const tempColour = (t?: number) => (t === undefined ? "#577390" : TEMP_SCALE.find(([max]) => t < max)![1]);
 
@@ -25,7 +27,7 @@ const SCORE_SCALE: [string, string][] = [["#FF6B6B", "under 25"], ["#FB923C", "2
 function TempLegend({ colourBy, setColourBy }: { colourBy: "temp" | "score"; setColourBy: (v: "temp" | "score") => void }) {
   const scaleItems: [string, string][] = colourBy === "temp" ? TEMP_SCALE.map(([, c, l]) => [c, l]) : SCORE_SCALE;
   return (
-    <div data-testid="map-temp-legend" className="fixed bottom-4 left-4 z-20 rounded-xl border border-[#1E3A57] bg-[#0B1724]/90 px-3 py-2 backdrop-blur-md">
+    <div data-testid="map-temp-legend" className="fixed bottom-24 left-4 z-[1000] rounded-xl sm:bottom-4 border border-[#1E3A57] bg-[#0B1724]/90 px-3 py-2 backdrop-blur-md">
       <div role="radiogroup" aria-label="Colour pins by" data-testid="map-colour-toggle" className="flex gap-1 font-mono text-[9px] uppercase tracking-[0.2em]">
         {([["temp", "sea temperature"], ["score", "swim score"]] as const).map(([v, label]) => (
           <button key={v} role="radio" aria-checked={colourBy === v} data-testid={`map-colour-${v}`} onClick={() => setColourBy(v)}
@@ -68,7 +70,7 @@ const cleanTitle = (t: string) => tidyTitle(t.split(" -- ")[0].replace(/_/g, " "
 function PhotoPanel({ p, onClose, onFull }: { p: Placed; onClose: () => void; onFull: (centre: [number, number]) => void }) {
   const [beach, setBeach] = useState<NearBeach | null>(null);
   return (
-    <aside data-testid="map-photo-panel" className="tide-rise absolute bottom-4 left-4 right-4 z-30 max-h-[70vh] overflow-y-auto rounded-2xl border border-[#1E3A57] bg-[#0B1724]/95 backdrop-blur-xl sm:bottom-auto sm:left-auto sm:right-6 sm:top-20 sm:w-[380px] sm:max-h-[calc(100vh-6rem)]">
+    <aside data-testid="map-photo-panel" className="tide-rise absolute bottom-4 left-4 right-4 z-[1001] max-h-[70vh] overflow-y-auto rounded-2xl border border-[#1E3A57] bg-[#0B1724]/95 backdrop-blur-xl sm:bottom-auto sm:left-auto sm:right-6 sm:top-20 sm:w-[380px] sm:max-h-[calc(100vh-6rem)]">
       <div className="relative">
         <button data-testid="map-photo-open-btn" onClick={() => onFull(beach?.slug ? [beach.lat, beach.lon] : [p.lat, p.lon])} aria-label="Show photo full screen" className="block w-full cursor-zoom-in">
           <img src={p.url.replace("/1920px-", "/960px-")} alt={p.title} className="aspect-[16/10] w-full object-cover" data-testid="map-photo-image" />
@@ -88,82 +90,129 @@ function PhotoPanel({ p, onClose, onFull }: { p: Placed; onClose: () => void; on
   );
 }
 
+const pinIcon = (b: BeachPin, c: string) => L.divIcon({
+  className: "",
+  iconSize: [22, 22],
+  iconAnchor: [11, 22],
+  popupAnchor: [0, -20],
+  html: `<span data-testid="map-beach-pin-${b.slug}" class="tide-pin" style="background:${c};box-shadow:0 0 10px ${c}99">${b.n > 1 ? `<b>${b.n > 99 ? "99+" : b.n}</b>` : ""}</span>`,
+});
+
+function Viewport({ onView }: { onView: (m: L.Map) => void }) {
+  const map = useMapEvents({ moveend: () => onView(map), zoomend: () => onView(map) });
+  useEffect(() => { onView(map); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
+}
+
+function MapHandle({ set }: { set: (m: L.Map) => void }) {
+  const map = useMap();
+  useEffect(() => set(map), [map, set]);
+  return null;
+}
+
+function PinPopup({ b, t, sc, zoomIn }: { b: BeachPin; t?: number; sc?: number; zoomIn: () => void }) {
+  return (
+    <div data-testid="map-pin-popup" className="w-56 space-y-2">
+      <p className="font-display text-base font-semibold leading-snug text-[#F0F9FF]">{b.name}</p>
+      {b.area && <p className="text-[11px] text-[#8BA2B9]">{b.area}</p>}
+      <p className="font-mono text-[11px] text-[#C9DCEC]">{t !== undefined ? `sea ${Math.round(t)}°C` : "no sea reading yet"}{sc !== undefined ? ` · swim score ${sc}` : ""}</p>
+      <Link to={`/beach/${b.slug}`} data-testid="map-pin-open-link" className="flex items-center justify-between rounded-lg bg-[#38BDF8] px-3 py-1.5 text-xs font-semibold !text-[#070F18] hover:bg-[#7DD3FC]">
+        tides, swim times &amp; photos <ArrowRight size={13} />
+      </Link>
+      {b.n > 1 && <button data-testid="map-pin-zoom-btn" onClick={zoomIn} className="w-full rounded-lg border border-[#1E3A57] px-3 py-1.5 text-xs text-[#C9DCEC] hover:border-[#38BDF8]">zoom in to see {b.n - 1} more beach{b.n > 2 ? "es" : ""} here</button>}
+    </div>
+  );
+}
+
 export default function ExploreMap() {
-  usePageMeta("Coastal photo map · Tide", "Explore hundreds of coastal photos on a world map, from Cornish coves to faraway lighthouses, each with its own tide times.", "/map");
+  usePageMeta("Coastal photo map · Tide", "Explore thousands of beaches and coastal photos on a map you can pan and zoom, each with its own tide times and swim conditions.", "/map");
   const [list, setList] = useState<Bg[]>([]);
-  const [zoom, setZoom] = useState(0);
   const [active, setActive] = useState<Placed | null>(null);
   const [show, setShow] = useState<"all" | "beaches" | "photos">("all");
   const [full, setFull] = useState<{ list: Placed[]; start: number } | null>(null);
+  const [map, setMap] = useState<L.Map | null>(null);
+  const [locating, setLocating] = useState(false);
 
   const [beaches, setBeaches] = useState<BeachPin[]>([]);
-  const [total, setTotal] = useState(0);
+  const [inView, setInView] = useState(0);
   const [temps, setTemps] = useState<{ grid: number; temps: Record<string, number> }>({ grid: 0.5, temps: {} });
   const [scores, setScores] = useState<{ grid: number; scores: Record<string, SwimScore> }>({ grid: 0.5, scores: {} });
   const [colourBy, setColourBy] = useState<"temp" | "score">("temp");
+  const req = useRef(0);
   useEffect(() => {
     loadBackgrounds().then(setList);
     api<{ grid: number; temps: Record<string, number> }>("/beach-temps").then(setTemps).catch(() => {});
     api<{ grid: number; scores: Record<string, SwimScore> }>("/swim-scores").then(setScores).catch(() => {});
   }, []);
-  useEffect(() => {
-    api<{ items: BeachPin[]; total: number }>(`/beach-pins?grid=${PIN_GRID[zoom]}`).then((r) => { setBeaches(r.items); setTotal(r.total); }).catch(() => {});
-  }, [zoom]);
+  const onView = (m: L.Map) => {
+    const b = m.getBounds(), id = ++req.current;
+    const q = `grid=${pinGrid(m.getZoom())}&s=${Math.max(-90, b.getSouth()).toFixed(3)}&n=${Math.min(90, b.getNorth()).toFixed(3)}&w=${Math.max(-540, b.getWest()).toFixed(3)}&e=${Math.min(540, b.getEast()).toFixed(3)}`;
+    api<{ items: BeachPin[]; total: number }>(`/beach-pins?${q}`).then((r) => { if (id === req.current) { setBeaches(r.items); setInView(r.total); } }).catch(() => {});
+  };
   const placed = useMemo(
     () => list.flatMap((b, i) => (typeof b.lat === "number" && typeof b.lon === "number" ? [{ ...b, lat: b.lat, lon: b.lon, i }] : [])),
     [list],
   );
-  const random = () => placed.length && setActive(placed[Math.floor(Math.random() * placed.length)]);
-  const zoomBtn = "flex h-10 w-10 items-center justify-center rounded-full border border-[#1E3A57] bg-[#0B1724]/90 backdrop-blur-md hover:border-[#38BDF8] disabled:opacity-40";
+  const random = () => {
+    if (!placed.length) return;
+    const p = placed[Math.floor(Math.random() * placed.length)];
+    setActive(p);
+    map?.flyTo([p.lat, p.lon], Math.max(map.getZoom(), 9), { duration: 1.2 });
+  };
+  const locate = () => {
+    if (!navigator.geolocation || !map) return;
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition((pos) => { setLocating(false); map.flyTo([pos.coords.latitude, pos.coords.longitude], 10, { duration: 1.2 }); }, () => setLocating(false), { timeout: 10000 });
+  };
+  const btn = "flex h-10 w-10 items-center justify-center rounded-full border border-[#1E3A57] bg-[#0B1724]/90 backdrop-blur-md hover:border-[#38BDF8] disabled:opacity-40";
+  const shown = beaches.length;
 
   return (
     <div className="fixed inset-0 bg-[#050B13] text-[#F0F9FF]" data-testid="explore-map-page">
-      <header className="absolute left-0 right-0 top-0 z-30 flex items-center justify-between gap-3 bg-gradient-to-b from-[#050B13] to-transparent px-4 py-3">
-        <div className="flex items-center gap-3">
+      <header className="pointer-events-none absolute left-0 right-0 top-0 z-[1000] flex flex-wrap items-center justify-between gap-x-3 gap-y-2 bg-gradient-to-b from-[#050B13] to-transparent px-4 py-3">
+        <div className="pointer-events-auto flex min-w-0 items-center gap-3">
           <Link to="/" data-testid="map-back-btn" aria-label="Back to Tide" className="rounded-full border border-[#1E3A57] bg-[#0B1724]/90 p-2 hover:border-[#38BDF8]"><ArrowLeft size={18} /></Link>
-          <div>
+          <div className="min-w-0">
             <h1 className="font-display text-lg font-semibold">Coast map</h1>
-            <p className="font-mono text-[10px] text-[#8BA2B9]" data-testid="map-count">{placed.length} coastal photos · {total.toLocaleString()} beaches{beaches.length < total ? ", zoom in for more" : ""} · tap a dot or a pin</p>
+            <p className="truncate font-mono text-[10px] text-[#8BA2B9]" data-testid="map-count">{inView.toLocaleString()} beaches in view{shown < inView ? " · zoom in for every pin" : ""}<span className="hidden sm:inline"> · drag, scroll or pinch to explore</span></p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="pointer-events-auto flex items-center gap-2">
           <div role="radiogroup" aria-label="Show on map" data-testid="map-filter" className="flex rounded-full border border-[#1E3A57] bg-[#0B1724] p-0.5 font-mono text-[11px]">
             {(["all", "beaches", "photos"] as const).map((v) => (
               <button key={v} role="radio" aria-checked={show === v} data-testid={`map-filter-${v}`} onClick={() => { setShow(v); setActive(null); }}
                 className={`rounded-full px-3 py-1.5 transition-colors ${show === v ? "bg-[#38BDF8] text-[#070F18]" : "text-[#8BA2B9] hover:text-[#F0F9FF]"}`}>{v}</button>
             ))}
           </div>
-          <button data-testid="map-random-btn" onClick={random} disabled={show === "beaches"} aria-label="Show a random photo" className={zoomBtn}><Shuffle size={16} /></button>
-          <button data-testid="map-zoom-out-btn" onClick={() => setZoom((z) => Math.max(0, z - 1))} disabled={zoom === 0} aria-label="Zoom out" className={zoomBtn}><Minus size={16} /></button>
-          <button data-testid="map-zoom-in-btn" onClick={() => setZoom((z) => Math.min(ZOOMS.length - 1, z + 1))} disabled={zoom === ZOOMS.length - 1} aria-label="Zoom in" className={zoomBtn}><Plus size={16} /></button>
+          <button data-testid="map-locate-btn" onClick={locate} aria-label="Go to my location" className={btn}>{locating ? <Loader2 size={16} className="animate-spin" /> : <Crosshair size={16} />}</button>
+          <button data-testid="map-random-btn" onClick={random} disabled={show === "beaches"} aria-label="Fly to a random photo" className={btn}><Shuffle size={16} /></button>
         </div>
       </header>
-      <div className="absolute inset-0 overflow-auto pt-16" data-testid="map-scroll">
-        <div className="relative mx-auto aspect-[2/1]" style={{ width: `max(${ZOOMS[zoom] * 100}%, ${ZOOMS[zoom] * 160}vh)` }}>
-          <img src="/world-map.png" alt="World map" className="h-full w-full select-none" draggable={false} />
-          {show !== "beaches" && placed.map((p) => {
-            const on = active?.i === p.i;
-            return (
-              <button key={p.i} data-testid={`map-dot-${p.i}`} onClick={() => setActive(p)} aria-label={`Photo at ${formatCoords(p.lat, p.lon)}`} title={p.title}
-                className="group absolute -translate-x-1/2 -translate-y-1/2 p-1.5"
-                style={{ left: `${((p.lon + 180) / 360) * 100}%`, top: `${((90 - p.lat) / 180) * 100}%` }}>
-                <span className={`block rounded-full border transition-transform group-hover:scale-150 ${on ? "h-3.5 w-3.5 border-white bg-[#FF6B6B] shadow-[0_0_14px_#FF6B6B]" : "h-2 w-2 border-[#070F18] bg-[#38BDF8]"}`} />
-              </button>
-            );
-          })}
-          {show !== "photos" && beaches.map((b) => { const t = temps.temps[gridKey(b.lat, b.lon, temps.grid)]; const sc = scores.scores[gridKey(b.lat, b.lon, scores.grid)]?.score; const c = colourBy === "temp" ? tempColour(t) : sc === undefined ? "#577390" : scoreColour(sc); return (
-            <Link key={b.slug} to={`/beach/${b.slug}`} data-testid={`map-beach-pin-${b.slug}`} data-temp={t ?? ""} data-score={sc ?? ""} aria-label={`${b.name} beach page${t !== undefined ? `, sea ${t}°C` : ""}${sc !== undefined ? `, swim score ${sc}` : ""}`} title={`${b.name}${t !== undefined ? ` · sea ${t}°C` : ""}${sc !== undefined ? ` · swim score ${sc}` : ""}`}
-              className="group absolute z-10 -translate-x-1/2 -translate-y-full"
-              style={{ left: `${((b.lon + 180) / 360) * 100}%`, top: `${((90 - b.lat) / 180) * 100}%` }}>
-              <span className="flex h-5 w-5 items-center justify-center rounded-full rounded-bl-none border border-white/80 transition-transform -rotate-45 group-hover:scale-125" style={{ background: c, boxShadow: `0 0 10px ${c}99` }}>
-                <TreePalm size={10} className="rotate-45 text-white" />
-              </span>
-              <span className="pointer-events-none absolute bottom-full left-1/2 mb-1 -translate-x-1/2 whitespace-nowrap rounded-md bg-[#0B1724]/95 px-2 py-0.5 text-[10px] opacity-0 transition-opacity group-hover:opacity-100">{b.name}{colourBy === "temp" ? t !== undefined && <span className="ml-1.5 font-mono" style={{ color: c }}>{Math.round(t)}°C</span> : sc !== undefined && <span className="ml-1.5 font-mono" style={{ color: c }}>score {sc}</span>}</span>
-            </Link>
-          ); })}
-        </div>
+      <MapContainer center={[48, 4]} zoom={4} minZoom={2} maxZoom={17} worldCopyJump zoomControl={false} className="tide-map absolute inset-0" data-testid="map-canvas">
+        <TileLayer url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' />
+        <Viewport onView={onView} />
+        <MapHandle set={setMap} />
+        {show !== "beaches" && placed.map((p) => (
+          <CircleMarker key={`p${p.i}`} center={[p.lat, p.lon]} radius={active?.i === p.i ? 7 : 4}
+            pathOptions={{ color: active?.i === p.i ? "#FFFFFF" : "#070F18", weight: 1, fillColor: active?.i === p.i ? "#FF6B6B" : "#38BDF8", fillOpacity: 1 }}
+            eventHandlers={{ click: () => setActive(p) }} />
+        ))}
+        {show !== "photos" && beaches.map((b) => {
+          const t = temps.temps[gridKey(b.lat, b.lon, temps.grid)];
+          const sc = scores.scores[gridKey(b.lat, b.lon, scores.grid)]?.score;
+          const c = colourBy === "temp" ? tempColour(t) : sc === undefined ? "#577390" : scoreColour(sc);
+          return (
+            <Marker key={b.slug} position={[b.lat, b.lon]} icon={pinIcon(b, c)} title={b.name}>
+              <Popup className="tide-popup" autoPanPaddingTopLeft={[20, 110]} autoPanPaddingBottomRight={[20, 120]}><PinPopup b={b} t={t} sc={sc} zoomIn={() => map?.flyTo([b.lat, b.lon], Math.min((map?.getZoom() ?? 4) + 3, 17))} /></Popup>
+            </Marker>
+          );
+        })}
+      </MapContainer>
+      <div className="absolute bottom-48 right-4 z-[1000] flex flex-col gap-2 sm:bottom-6">
+        <button data-testid="map-zoom-in-btn" onClick={() => map?.zoomIn()} aria-label="Zoom in" className={btn}>+</button>
+        <button data-testid="map-zoom-out-btn" onClick={() => map?.zoomOut()} aria-label="Zoom out" className={btn}>−</button>
       </div>
-      {show !== "photos" && beaches.length > 0 && <TempLegend colourBy={colourBy} setColourBy={setColourBy} />}
+      {show !== "photos" && <TempLegend colourBy={colourBy} setColourBy={setColourBy} />}
       {active && <PhotoPanel p={active} onClose={() => setActive(null)} onFull={(c) => {
         const list = placed.filter((x) => x.i === active.i || kmBetween(c, [x.lat, x.lon]) <= BEACH_KM);
         setFull({ list, start: list.findIndex((x) => x.i === active.i) });

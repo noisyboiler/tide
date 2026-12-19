@@ -1688,12 +1688,22 @@ async def beach_pages(country: str = Query(default="", max_length=80), region: s
 
 
 @api.get("/beach-pins")
-async def beach_pins(grid: float = Query(default=1.0, ge=0.1, le=5)):
+async def beach_pins(grid: float = Query(default=1.0, ge=0.001, le=5), s: float = Query(default=-90, ge=-90, le=90), n: float = Query(default=90, ge=-90, le=90),
+                     w: float = Query(default=-180, ge=-540, le=540), e: float = Query(default=180, ge=-540, le=540)):
+    lon = {"$gte": w, "$lte": e} if e - w < 360 and -180 <= w and e <= 180 else None
+    if lon is None and e - w < 360:
+        w, e = ((w + 180) % 360) - 180, ((e + 180) % 360) - 180
+        lon = {"$gte": w, "$lte": e} if w <= e else None
+        wrap = None if lon else {"$or": [{"lon": {"$gte": w}}, {"lon": {"$lte": e}}]}
+    else:
+        wrap = None
+    match = {"lat": {"$gte": s, "$lte": n}, **({"lon": lon} if lon else {}), **(wrap or {})}
     pins = await db.beaches.aggregate([
+        {"$match": match},
         {"$sort": {"views": -1}},
         {"$group": {"_id": {"a": {"$floor": {"$divide": ["$lat", grid]}}, "o": {"$floor": {"$divide": ["$lon", grid]}}},
-                    "slug": {"$first": "$slug"}, "name": {"$first": "$name"}, "lat": {"$first": "$lat"}, "lon": {"$first": "$lon"}, "n": {"$sum": 1}}},
-        {"$project": {"_id": 0, "slug": 1, "name": 1, "lat": 1, "lon": 1, "n": 1}}], allowDiskUse=True).to_list(20000)
+                    "slug": {"$first": "$slug"}, "name": {"$first": "$name"}, "area": {"$first": "$area"}, "lat": {"$first": "$lat"}, "lon": {"$first": "$lon"}, "n": {"$sum": 1}}},
+        {"$project": {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1, "n": 1}}, {"$limit": 2500}], allowDiskUse=True).to_list(2500)
     return {"items": pins, "total": sum(p["n"] for p in pins)}
 
 
