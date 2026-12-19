@@ -1449,7 +1449,9 @@ AFRICA_NAMES = ("morocco", "algeria", "tunisia", "libya", "egypt", "sudan", "eri
                 "côte d'ivoire", "liberia", "sierra leone", "guinea", "senegal", "gambia", "mauritania", "cape verde", "cabo verde", "são tomé", "sao tome",
                 "madagascar", "mauritius", "seychelles", "comoros", "réunion", "reunion", "mayotte", "western sahara")
 AFRICA_LANE = {"africa-osm-2026-12": ([tuple(b) for b in OSM_FILL["AF"]], AFRICA_NAMES)}
-SLOW_RUNS = {**{k: 20 for k in ASIA_LANE}, "africa-osm-2026-12": 20, **{k: 20 for k in PACIFIC_LANE}, "italy-osm-2026-12": 20, "brazil-osm-2026-12": 20, "france-osm-2026-12": 20, "croatia-osm-2026-12": 20}
+RUSSIA_LANE = {"russia-osm-2026-12": (tiles(43.35, 45.4, 36.7, 40.0) + tiles(45.6, 47.3, 37.5, 39.5) + tiles(54.3, 55.3, 19.6, 21.3) + tiles(59.7, 60.7, 27.8, 30.5)
+                                       + tiles(42.3, 44.6, 130.6, 136.2, 0.2) + tiles(45.9, 54.4, 141.6, 144.8, 0.3) + tiles(52.8, 53.4, 158.2, 159.2, 0.2), ("russia",))}
+SLOW_RUNS = {"russia-osm-2026-12": 6, **{k: 20 for k in ASIA_LANE}, "africa-osm-2026-12": 20, **{k: 20 for k in PACIFIC_LANE}, "italy-osm-2026-12": 20, "brazil-osm-2026-12": 20, "france-osm-2026-12": 20, "croatia-osm-2026-12": 20}
 RELABEL = [("Somerset", 51.1, 51.6, -3.78, -2.85), ("Dorset", 50.4, 50.85, -2.95, -1.68), ("Devon", 50.1, 51.3, -4.5, -2.95), ("Cornwall", 49.8, 51.0, -6.5, -4.5)]
 
 
@@ -1698,6 +1700,7 @@ async def seed_famous_beaches() -> None:
     spawn(seed_boxes(ASIA_LANE))
     spawn(seed_boxes(PACIFIC_LANE))
     spawn(seed_boxes(AFRICA_LANE))
+    spawn(seed_boxes(RUSSIA_LANE))
     await seed_boxes()
     if await db.beaches.count_documents({}) >= len(FAMOUS_BEACHES) // 2:
         return
@@ -2660,7 +2663,7 @@ async def with_tides(slug: str, items: list) -> list:
     except HTTPException:
         return items
     turns = {d["date"]: [{"type": e["type"], "time": e["time"]} for e in d["events"]] for d in week["days"]}
-    return [{**e, "tides": turns.get(e["date"])} for e in items]
+    return [{**e, "tides": turns.get(e["date"]), "tides_by_date": {d: t for d, t in turns.items() if e["date"] <= d <= (e.get("end_date") or e["date"])}} for e in items]
 
 
 async def beach_tz(lat: float, lon: float) -> Optional[str]:
@@ -2690,6 +2693,44 @@ async def events_map(s: float = Query(ge=-90, le=90), n: float = Query(ge=-90, l
     return {"items": [{**r, "events": by_slug[r["slug"]], "tz": tzs[r["slug"]]} for r in rows]}
 
 
+WEATHER_CACHE: dict = {}
+
+
+@api.get("/weather")
+async def weather(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180)):
+    key = (round(lat, 2), round(lon, 2))
+    hit = WEATHER_CACHE.get(key)
+    if hit and hit[0] > time.time() - 1800:
+        return hit[1]
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            r = await client.get("https://api.open-meteo.com/v1/forecast", params={
+                "latitude": key[0], "longitude": key[1], "timezone": "auto", "forecast_days": 7,
+                "current": "temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,wind_gusts_10m,wind_direction_10m,precipitation",
+                "hourly": "temperature_2m,weather_code,precipitation_probability,is_day",
+                "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,uv_index_max"})
+            r.raise_for_status()
+            d = r.json()
+    except (httpx.HTTPError, ValueError):
+        if hit:
+            return hit[1]
+        raise HTTPException(503, "The weather forecast is out of reach right now")
+    c, h, dl = d.get("current") or {}, d.get("hourly") or {}, d.get("daily") or {}
+    now = (c.get("time") or "")[:13]
+    start = next((i for i, t in enumerate(h.get("time") or []) if t[:13] >= now), 0)
+    hours = [{"time": h["time"][i][11:16], "temp": h["temperature_2m"][i], "code": h["weather_code"][i], "rain": h["precipitation_probability"][i], "day": h["is_day"][i]}
+             for i in range(start, min(start + 24, len(h.get("time") or [])))]
+    days = [{"date": t, "code": dl["weather_code"][i], "max": dl["temperature_2m_max"][i], "min": dl["temperature_2m_min"][i], "rain": dl["precipitation_probability_max"][i],
+             "wind": dl["wind_speed_10m_max"][i], "gusts": dl["wind_gusts_10m_max"][i], "uv": dl["uv_index_max"][i]} for i, t in enumerate(dl.get("time") or [])]
+    result = {"current": {"temp": c.get("temperature_2m"), "feels": c.get("apparent_temperature"), "code": c.get("weather_code"), "day": c.get("is_day"),
+                          "wind": c.get("wind_speed_10m"), "gusts": c.get("wind_gusts_10m"), "wind_dir": c.get("wind_direction_10m"), "rain_mm": c.get("precipitation")},
+              "hours": hours, "days": days, "timezone": d.get("timezone")}
+    if len(WEATHER_CACHE) > 3000:
+        WEATHER_CACHE.clear()
+    WEATHER_CACHE[key] = (time.time(), result)
+    return result
+
+
 @api.get("/events-near")
 async def events_near(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180)):
     here = (round(lat, 2), round(lon, 2))
@@ -2707,7 +2748,7 @@ async def events_near(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-
 async def start_event_search(slug: str):
     if not await db.beaches.find_one({"slug": slug}, {"_id": 1}):
         raise HTTPException(404, "Beach not found")
-    saved = await db.beach_events.find_one({"slug": slug}, {"_id": 0, "at": 1, "failed_at": 1})
+    saved = await db.beach_events.find_one({"slug": slug}, {"_id": 0, "at": 1, "failed_at": 1, "v": 1})
     if saved and saved.get("at") and saved["at"] > time.time() - EVENT_TTL and saved.get("v") == EVENTS_VERSION:
         return {"status": "ready"}
     if saved and saved.get("failed_at") and saved["failed_at"] > time.time() - 60:

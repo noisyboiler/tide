@@ -2,20 +2,31 @@ import { CalendarDays, CalendarPlus, ExternalLink, Flame, Footprints, PartyPoppe
 import { EventTide, Turn } from "./EventTide";
 import { track } from "../lib/track";
 
-export interface Ev { name: string; date: string; end_date?: string | null; time?: string | null; place?: string | null; kind?: string | null; url: string; source?: string | null; tides?: Turn[] | null }
+export interface Ev { name: string; date: string; end_date?: string | null; time?: string | null; place?: string | null; kind?: string | null; url: string; source?: string | null; tides?: Turn[] | null; tides_by_date?: Record<string, Turn[]> | null }
 
 export const fmtDay = (d?: string | null) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) : "");
 const esc = (s: string) => s.replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\n/g, "\\n");
 const ymd = (d: string) => d.replace(/-/g, "");
 const nextDay = (d: string) => { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
 
+export function startMinutes(time?: string | null) {
+  const m = (time || "").match(/(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?/i);
+  if (!m || (!m[2] && !m[3])) return null;
+  let h = Number(m[1]);
+  const pm = m[3] && m[3][0].toLowerCase() === "p";
+  if (m[3]) h = (h % 12) + (pm ? 12 : 0);
+  return h > 23 ? null : h * 60 + Number(m[2] || 0);
+}
+const hhmm = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}${String(m % 60).padStart(2, "0")}00`;
+
 export function icsFor(e: Ev, where: string, tz?: string | null) {
-  const t = (e.time || "").match(/(\d{1,2})[:.](\d{2})/g);
-  const hm = (v: string) => v.replace(/[:.]/, "").padStart(4, "0") + "00";
+  const s0 = startMinutes(e.time);
+  const rest = (e.time || "").split(/[-–—]|\bto\b/i)[1];
+  const e0 = rest ? startMinutes(rest) : null;
   let span: string[];
-  if (t?.length) {
-    const start = hm(t[0]);
-    const end = t[1] ? hm(t[1]) : `${String(Math.min(23, Number(start.slice(0, 2)) + 2)).padStart(2, "0")}${start.slice(2)}`;
+  if (s0 !== null) {
+    const start = hhmm(s0);
+    const end = hhmm(e0 !== null && e0 > s0 ? e0 : Math.min(s0 + 120, 23 * 60 + 59));
     const z = tz ? `;TZID=${tz}` : "";
     span = [`DTSTART${z}:${ymd(e.date)}T${start}`, `DTEND${z}:${ymd(e.date)}T${end}`];
   } else {
@@ -66,7 +77,7 @@ export function EventCard({ e, i, where, tz }: { e: Ev; i: number; where: string
         <span data-testid={`beach-event-kind-${i}`} className="mb-1 inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-[0.15em]" style={{ color: k.c }}><k.Icon size={12} /> {k.label}</span>
         <span className="line-clamp-2 text-sm font-semibold group-hover:text-[#FBCFE8]">{e.name}</span>
         <span className="mt-0.5 block truncate text-[11px] text-[#C9DCEC]">{[e.time, e.place].filter(Boolean).join(" · ")}{e.end_date && e.end_date !== e.date ? ` · until ${fmtDay(e.end_date)}` : ""}</span>
-        <EventTide e={e} i={i} walk={k.label === "walk"} />
+        <EventTide e={e} i={i} walk={k.label === "walk"} where={where} />
         <span className="mt-1 flex items-center gap-1 truncate font-mono text-[10px] text-[#577390]">from {e.source || new URL(e.url).hostname} <ExternalLink size={10} /></span>
       </a>
       <button data-testid={`beach-event-calendar-${i}`} onClick={() => addToCalendar(e, where, tz)} aria-label={`Add ${e.name} to your calendar`} title="add to calendar"

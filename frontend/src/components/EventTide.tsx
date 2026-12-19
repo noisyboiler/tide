@@ -1,21 +1,25 @@
 import { ArrowDown, ArrowUp } from "lucide-react";
+import { startMinutes } from "./EventCard";
 
 export interface Turn { type: "low" | "high"; time: string }
 
 const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 const gap = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`);
 
-export function EventTide({ e, i, walk }: { e: { time?: string | null; tides?: Turn[] | null }; i: number; walk: boolean }) {
+const core = (s: string) => s.toLowerCase().replace(/\b(beach|bay|sands?|cove|the|plage|playa|praia|spiaggia|strand)\b/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+export function EventTide({ e, i, walk, where }: { e: { time?: string | null; place?: string | null; tides?: Turn[] | null }; i: number; walk: boolean; where: string }) {
   if (!e.tides?.length) return null;
-  const start = e.time?.match(/(\d{1,2})[:.](\d{2})/);
-  if (!start) {
+  const here = core(where);
+  if (e.place && here && !core(e.place).includes(here)) return null;
+  const at = startMinutes(e.time);
+  if (at === null) {
     return (
       <span data-testid={`beach-event-tide-${i}`} className="mt-1 block truncate font-mono text-[10px] text-[#7DD3FC]">
         tides {e.tides.map((t) => `${t.type} ${t.time}`).join(" · ")}
       </span>
     );
   }
-  const at = Number(start[1]) * 60 + Number(start[2]);
   const near = e.tides.reduce((a, b) => (Math.abs(mins(b.time) - at) < Math.abs(mins(a.time) - at) ? b : a));
   const diff = mins(near.time) - at;
   const when = Math.abs(diff) < 10 ? "right at the start" : `${gap(Math.abs(diff))} ${diff > 0 ? "after" : "before"} the start`;

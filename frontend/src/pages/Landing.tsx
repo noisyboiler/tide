@@ -14,6 +14,7 @@ import { setSeaWave } from "../lib/seaAmbience";
 import { SeaSoundsToggle } from "../components/SeaSounds";
 import { CamOfTheDay } from "../components/CamOfTheDay";
 import { EventsNearMe } from "../components/EventsNearMe";
+import { WeatherNow } from "../components/WeatherNow";
 import { api, mediaUrl } from "../lib/api";
 import { nearestPhoto } from "../lib/geo";
 import { Bg, loadBackgrounds, NextViewButton, RotatingBackground, useBackgrounds } from "../components/RotatingBackground";
@@ -94,6 +95,7 @@ export default function Landing() {
             </div>
           </div>
           <BeachOfTheDay className="mt-10" picked={focus} />
+          <WeatherNow focus={focus} className="mt-3" />
           {!focus && <CamOfTheDay className="mt-3" />}
           {!focus && <EventsNearMe className="mt-3" />}
         </div>

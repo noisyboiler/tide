@@ -34,7 +34,7 @@ export function WeekendEvents({ slug, name, items, tz }: { slug: string; name: s
               </span>
             </div>
             {on.length ? (
-              <div className="mt-2 grid gap-3 sm:grid-cols-2">{on.map((e) => <EventCard key={`${e.name}-${e.date}`} e={e} i={items.indexOf(e)} where={name} tz={tz} />)}</div>
+              <div className="mt-2 grid gap-3 sm:grid-cols-2">{on.map((e) => <EventCard key={`${e.name}-${e.date}`} e={{ ...e, tides: e.tides_by_date?.[d] ?? (d === e.date ? e.tides : null) }} i={items.indexOf(e)} where={name} tz={tz} />)}</div>
             ) : <p className="mt-1 text-sm text-[#8BA2B9]">nothing listed on local websites</p>}
           </div>
         );
