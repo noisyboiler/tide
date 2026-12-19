@@ -168,3 +168,5 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Dec 19: Persistent 'coast map' button (coast-map-fab, App.tsx CoastMapButton) bottom-right on every page except /map. Floating beach search moved to top (sticky bar on mobile, fixed top-centre md+), results open downward. New generic fish logo (Logo.tsx gradient fish, wave stripe, coral bubbles; lowercase 'tide' wordmark) + favicon. SafetyBadge wraps on narrow screens.
 - Dec 19: Header links '← coast map ← all beaches' on beach pages (beach-page-coast-map opens /map at the beach, z12) and tidal walks page.
 - Dec 19: Map photo dots (and searched-town marker) open the nearest beach page (fallback: photo panel). Landing 'browse beaches' -> 'explore beaches'. All visible 'coast map' -> 'coastal map'.
+- Dec 19: Landing button 'calmest near me' -> 'nearest safe swim'.
+- Dec 19: coast-map-fab position: home page bottom-left on phones / bottom-24 right on sm+, other pages bottom-right.
