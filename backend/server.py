@@ -3546,6 +3546,65 @@ async def beach_access(slug: str):
     return doc
 
 
+WIKI_API = "https://en.wikipedia.org/w/api.php"
+WIKI_STOP = {"beach", "beaches", "bay", "the", "of", "and", "de", "la", "le", "playa", "plage", "praia", "spiaggia", "strand", "sands", "cove", "di", "del", "do", "da"}
+
+
+def wiki_words(t: str) -> set:
+    return {w for w in re.findall(r"[a-z0-9]+", unicodedata.normalize("NFKD", t).encode("ascii", "ignore").decode().lower()) if w not in WIKI_STOP and len(w) > 1}
+
+
+async def wiki_find(client: httpx.AsyncClient, b: dict) -> Optional[dict]:
+    want = wiki_words(b["name"])
+    town = (b.get("area") or "").split(",")[0].strip()
+    around = wiki_words(b.get("area") or "")
+    fits = lambda title: bool(want) and want <= wiki_words(title) and wiki_words(title) - want <= around
+    r = await client.get(WIKI_API, params={"action": "query", "list": "geosearch", "gscoord": f"{b['lat']}|{b['lon']}", "gsradius": 5000, "gslimit": 40, "format": "json"})
+    geo = r.json().get("query", {}).get("geosearch", [])
+    for g in geo:
+        if fits(g["title"]) and g["dist"] <= 4000:
+            return {"title": g["title"], "kind": "beach"}
+    r = await client.get(WIKI_API, params={"action": "query", "generator": "search", "gsrsearch": f"{b['name']} {town}", "gsrlimit": 5, "prop": "coordinates", "format": "json"})
+    for pg in (r.json().get("query", {}).get("pages") or {}).values():
+        co = (pg.get("coordinates") or [{}])[0]
+        if fits(pg["title"]) and co.get("lat") is not None and km_between((b["lat"], b["lon"]), (co["lat"], co["lon"])) <= 6:
+            return {"title": pg["title"], "kind": "beach"}
+    if town:
+        tw = wiki_words(town)
+        near = next((g for g in geo if tw and wiki_words(g["title"].split(",")[0]) == tw), None)
+        if near:
+            return {"title": near["title"], "kind": "place"}
+        r = await client.get(WIKI_API, params={"action": "query", "generator": "search", "gsrsearch": town, "gsrlimit": 5, "prop": "coordinates", "format": "json"})
+        for pg in (r.json().get("query", {}).get("pages") or {}).values():
+            co = (pg.get("coordinates") or [{}])[0]
+            if tw and wiki_words(pg["title"]) - around == set() and tw <= wiki_words(pg["title"]) and co.get("lat") is not None and km_between((b["lat"], b["lon"]), (co["lat"], co["lon"])) <= 20:
+                return {"title": pg["title"], "kind": "place"}
+    return None
+
+
+@api.get("/beach-pages/{slug}/wiki")
+async def beach_wiki(slug: str):
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "name": 1, "area": 1, "lat": 1, "lon": 1, "wiki": 1})
+    if not b:
+        raise HTTPException(404, "Beach not found")
+    if b.get("wiki") and b["wiki"].get("at", 0) > time.time() - 30 * 86400:
+        return b["wiki"]
+    try:
+        async with httpx.AsyncClient(timeout=12, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool; noisyboiler@googlemail.com)"}) as client:
+            hit = await wiki_find(client, b)
+            summary = None
+            if hit:
+                r = await client.get(f"https://en.wikipedia.org/api/rest_v1/page/summary/{quote(hit['title'].replace(' ', '_'), safe='')}")
+                if r.status_code == 200:
+                    summary = (r.json().get("extract") or "")[:280] or None
+    except (httpx.HTTPError, ValueError):
+        return {"title": None}
+    doc = {"title": hit["title"] if hit else None, "kind": hit["kind"] if hit else None, "summary": summary,
+           "url": f"https://en.wikipedia.org/wiki/{quote(hit['title'].replace(' ', '_'))}" if hit else None, "at": time.time()}
+    await db.beaches.update_one({"slug": slug}, {"$set": {"wiki": doc}})
+    return doc
+
+
 FOOD_KINDS = {"pub": "pub", "bar": "bar", "cafe": "café", "restaurant": "restaurant", "fast_food": "takeaway", "ice_cream": "ice cream"}
 
 

@@ -47,7 +47,15 @@ export function BeachFood({ slug, name, area, lat, lon }: { slug: string; name: 
   const w = useWeather(lat, lon);
   const town = area.split(",")[0]?.trim() || "";
   const [items, setItems] = useState<Place[] | null | undefined>(undefined);
-  useEffect(() => { setItems(undefined); api<{ items: Place[] }>(`/beach-pages/${slug}/food`).then((r) => setItems(r.items)).catch(() => setItems(null)); }, [slug]);
+  useEffect(() => {
+    let live = true;
+    setItems(undefined);
+    const load = (tries: number): Promise<unknown> => api<{ items: Place[] }>(`/beach-pages/${slug}/food`)
+      .then((r) => live && setItems(r.items))
+      .catch(() => (tries > 0 ? new Promise((ok) => setTimeout(ok, 5000)).then(() => live && load(tries - 1)) : live && setItems(null)));
+    load(2);
+    return () => { live = false; };
+  }, [slug]);
   if (items === null) return null;
   return (
     <section data-testid="beach-food" className="mt-10 rounded-3xl border border-[#1E3A57] bg-[#0B1724]/80 p-5">

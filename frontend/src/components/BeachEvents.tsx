@@ -21,7 +21,7 @@ export function BeachEvents({ slug, name, title, className = "mt-10", auto = fal
     setR((x) => ({ items: [], ...x, status: "searching" }));
     api<{ status: Res["status"] }>(`/beach-pages/${slug}/events/search`, { method: "POST" }).then(() => load()).catch(() => setR((x) => ({ items: [], ...x, status: "failed" })));
   };
-  useEffect(() => { setR(null); load().then((d) => { if (auto && d.status === "none") find(); }).catch(() => {}); }, [slug]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setR(null); load().then((d) => { if (auto && (d.status === "none" || d.status === "failed" || (d.status === "ready" && d.searched_at && Date.now() / 1000 - d.searched_at > 7 * 86400))) find(); }).catch(() => {}); }, [slug]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (r?.status !== "searching") return;
     const t = setInterval(() => load().catch(() => {}), 5000);

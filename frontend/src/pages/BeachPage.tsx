@@ -21,6 +21,7 @@ import { MoonTides } from "../components/MoonTides";
 import { AuroraCard } from "../components/AuroraCard";
 import { SwimRankBadge } from "../components/SwimRankBadge";
 import { BeachFood } from "../components/BeachFood";
+import { WikiLink } from "../components/WikiLink";
 import { BeachEvents } from "../components/BeachEvents";
 import { BeachWeather } from "../components/BeachWeather";
 import { BeachPlanner } from "../components/BeachPlanner";
@@ -210,6 +211,7 @@ export default function BeachPage() {
             <h1 data-testid="beach-page-name" className="mt-2 font-display text-4xl font-bold tracking-tight sm:text-5xl lg:text-6xl">{b.name}</h1>
             <p className="mt-2 flex items-center gap-1.5 text-sm text-[#C9DCEC]"><MapPin size={14} className="text-[#FF6B6B]" />{b.area || formatCoords(b.lat, b.lon)}</p>
             {b.area && <SwimRankBadge area={b.area} />}
+            <WikiLink slug={b.slug} />
             {b.safety && <div className="mt-3"><SafetyBadge s={b.safety} testId="beach-page-safety" big /></div>}
             {b.safety?.kind === "ice" && <IceNotice text={b.safety.text} />}
             {b.safety?.level === "danger" && !b.safety.kind && <CalmerNearby slug={b.slug} />}
