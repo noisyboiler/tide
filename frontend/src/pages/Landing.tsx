@@ -6,7 +6,6 @@ import { Map, TreePalm } from "lucide-react";
 import { Logo } from "../components/Logo";
 import { useAuth } from "../lib/auth";
 import { Dismissible, ShowHiddenLink } from "../components/Dismissible";
-import { BeachSearch } from "../components/BeachSearch";
 import { BeachOfTheDay } from "../components/BeachOfTheDay";
 import { CalmestNearMe } from "../components/CalmestNearMe";
 import { FocusPlace, useFocusPlace } from "../lib/focusPlace";
@@ -117,9 +116,6 @@ export default function Landing() {
         <LandingFooter />
       </div>
       <NextViewButton onNext={beachBg ? nextSlide : next} bg={beachBg || current} total={total} />
-      <div className="fixed left-1/2 top-20 z-30 -translate-x-1/2 sm:top-6">
-        <BeachSearch />
-      </div>
     </div>
   );
 }
