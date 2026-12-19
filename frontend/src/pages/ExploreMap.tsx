@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, CalendarDays, CloudRain, Crosshair, Info, Loader2, MapPin, Shuffle, TreePalm, Video, Waves, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, CloudRain, Coffee, Crosshair, Info, Loader2, MapPin, Shuffle, TreePalm, Video, Waves, X } from "lucide-react";
 import L from "leaflet";
 import { CircleMarker, MapContainer, Marker, Popup, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import { directionsUrl } from "../lib/directions";
@@ -8,6 +8,7 @@ import { MapHit, MapSearch } from "../components/MapSearch";
 import { Cam, WebcamViewer } from "../components/BeachWebcams";
 import { RainChip, RainLayer, useRadar } from "../components/RainRadar";
 import { AccessKind, AccessLayer } from "../components/MapAccess";
+import { FoodLayer } from "../components/MapFood";
 import { SharkLayer, SharkPanel, SharkSpot, useSharks } from "../components/MapSharks";
 import { EventSpot, EventsLayer, EventsPanel, EventsSearching } from "../components/MapEvents";
 import "leaflet/dist/leaflet.css";
@@ -176,6 +177,8 @@ export default function ExploreMap() {
   const [rainOn, setRainOn] = useState(false);
   const radar = useRadar(rainOn);
   const [sharksOn, setSharksOn] = useState(false);
+  const [foodOn, setFoodOn] = useState(false);
+  const [foodHint, setFoodHint] = useState<"zoom" | "none" | null>(null);
   const [accCount, setAccCount] = useState<Partial<Record<AccessKind, { shown: number; checked: number }>>>({});
   const [shark, setShark] = useState<SharkSpot | null>(null);
   const allSharks = useSharks(sharksOn);
@@ -305,6 +308,10 @@ export default function ExploreMap() {
             className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${eventsOn ? "border-[#F472B6] bg-[#F472B6] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#F472B6]"}`}>
             <CalendarDays size={15} /> events
           </button>
+          <button data-testid="map-food-toggle" onClick={() => setFoodOn((v) => !v)} aria-pressed={foodOn} aria-label="Show cafés, pubs and restaurants near beaches"
+            className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${foodOn ? "border-[#FDBA74] bg-[#FDBA74] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#FDBA74]"}`}>
+            <Coffee size={15} /> food
+          </button>
           <button data-testid="map-locate-btn" onClick={locate} aria-pressed={!!me} aria-label={me ? "Hide my location" : "Show my location"} title={me ? "hide my location" : "show my location"}
             className={`${btn} ${me ? "!border-[#38BDF8] !bg-[#38BDF8] text-[#070F18]" : ""}`}>{locating ? <Loader2 size={16} className="animate-spin" /> : <Crosshair size={16} />}</button>
           <button data-testid="map-random-btn" onClick={() => { if (!touring) setPins((p) => ({ ...p, photos: true })); setTouring((v) => !v); }} aria-pressed={touring} aria-label={touring ? "Stop the photo tour" : "Tour random photos"} title={touring ? "stop the photo tour" : "tour random photos"}
@@ -331,6 +338,7 @@ export default function ExploreMap() {
             <Tooltip direction="top" offset={[0, -12]} className="tide-tip"><span className="font-mono text-[11px]"><b className="text-[#FCD34D]">{c.live ? "live cam" : "cam"}</b> · {c.title}</span></Tooltip>
           </Marker>
         ))}
+        {foodOn && <FoodLayer onZoomHint={setFoodHint} />}
         {eventsOn && <EventsLayer onPick={(x) => { setSpot(x); setActive(null); }} onSearching={setEvSearch} />}
         {pins.photos && placed.map((p) => (
           <CircleMarker key={`p${p.i}`} center={[p.lat, p.lon]} radius={active?.i === p.i ? 7 : 4}
@@ -376,6 +384,7 @@ export default function ExploreMap() {
         </div>
       )}
       {sharksOn && sharks && !sharks.length && <p data-testid="map-sharks-none" className="absolute bottom-20 left-1/2 z-[1000] -translate-x-1/2 rounded-full bg-[#0B1724]/90 px-3 py-1.5 font-mono text-[10px] text-[#C9DCEC]">{allSharks?.length ? "no shark reports this week" : "no shark reports in the last 30 days, or still checking the news"}</p>}
+      {foodOn && foodHint && <p data-testid="map-food-hint" className="absolute bottom-36 left-1/2 z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#0B1724]/90 px-3 py-1.5 font-mono text-[10px] text-[#C9DCEC]">{foodHint === "zoom" ? "zoom in on a beach to see its cafés, pubs and restaurants" : "no cafés, pubs or restaurants mapped near beaches here"}</p>}
       {eventsOn && spot && <EventsPanel s={spot} onClose={() => setSpot(null)} />}
       {eventsOn && <EventsSearching name={evSearch} />}
       {eventsOn && <p data-testid="map-events-hint" className="absolute left-1/2 top-[4.5rem] z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#0B1724]/80 px-3 py-1 font-mono text-[9px] text-[#8BA2B9]">{zoom < 10 ? "zoom in on a stretch of coast to look up its events" : "events from local websites"}</p>}

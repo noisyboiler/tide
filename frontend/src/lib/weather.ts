@@ -7,6 +7,7 @@ export interface Weather {
   hours: { time: string; temp: number; code: number; rain: number | null; day: number }[];
   days: { date: string; code: number; max: number; min: number; rain: number | null; wind: number; gusts: number; uv: number | null }[];
   warnings?: { level: "danger" | "warn"; kind: string; text: string }[];
+  utc_offset_seconds?: number;
 }
 
 const seen = new Map<string, { at: number; p: Promise<Weather> }>();

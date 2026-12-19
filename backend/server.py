@@ -3592,6 +3592,61 @@ async def beach_food(slug: str):
     return doc
 
 
+FOOD_TILE = 0.1
+
+
+async def food_tile(la: float, lo: float) -> list:
+    key = f"{la:.1f},{lo:.1f}"
+    saved = await db.food_tiles.find_one({"key": key}, {"_id": 0})
+    if saved and saved.get("at", 0) > time.time() - 14 * 86400:
+        return saved["items"]
+    beaches = await db.beaches.find({"lat": {"$gte": la - 0.01, "$lt": la + FOOD_TILE + 0.01}, "lon": {"$gte": lo - 0.015, "$lt": lo + FOOD_TILE + 0.015}},
+                                    {"_id": 0, "slug": 1, "name": 1, "lat": 1, "lon": 1}).to_list(400)
+    items: list = []
+    if beaches:
+        q = f'[out:json][timeout:25];nwr["amenity"~"^({"|".join(FOOD_KINDS)})$"]["name"]({la},{lo},{la + FOOD_TILE},{lo + FOOD_TILE});out tags center 400;'
+        els = None
+        async with httpx.AsyncClient(timeout=30, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool)"}) as client:
+            for url in BULK_OVERPASS:
+                try:
+                    r = await client.post(url, data={"data": q})
+                    r.raise_for_status()
+                    d = r.json()
+                    if "runtime error" not in (d.get("remark") or ""):
+                        els = d.get("elements", [])
+                        break
+                except (httpx.HTTPError, ValueError):
+                    continue
+        if els is None:
+            return saved["items"] if saved else []
+        for e in els:
+            t = e.get("tags", {})
+            pla, plo = (e.get("lat"), e.get("lon")) if e["type"] == "node" else ((e.get("center") or {}).get("lat"), (e.get("center") or {}).get("lon"))
+            if pla is None or t.get("access") == "private":
+                continue
+            near = min(((km_between((pla, plo), (b["lat"], b["lon"])), b) for b in beaches), key=lambda x: x[0])
+            if near[0] > 0.9:
+                continue
+            site = t.get("website") or t.get("contact:website") or t.get("url")
+            items.append({"name": t.get("name:en") or t["name"], "kind": FOOD_KINDS.get(t.get("amenity"), t.get("amenity")), "lat": pla, "lon": plo,
+                          "website": site if not site or site.startswith("http") else f"https://{site}", "hours": t.get("opening_hours"),
+                          "beach": near[1]["name"], "beach_slug": near[1]["slug"], "km": round(near[0], 2)})
+    await db.food_tiles.update_one({"key": key}, {"$set": {"key": key, "items": items, "at": time.time()}}, upsert=True)
+    return items
+
+
+@api.get("/food-map")
+async def food_map(s: float = Query(ge=-90, le=90), n: float = Query(ge=-90, le=90), w: float = Query(ge=-180, le=180), e: float = Query(ge=-180, le=180)):
+    if (n - s) > 0.35 or (e - w) > 0.6 or n <= s or e <= w:
+        return {"items": [], "zoom_in": True}
+    tiles_ = [(round(math.floor(s / FOOD_TILE) * FOOD_TILE + i * FOOD_TILE, 1), round(math.floor(w / FOOD_TILE) * FOOD_TILE + j * FOOD_TILE, 1))
+              for i in range(int(math.floor(n / FOOD_TILE) - math.floor(s / FOOD_TILE)) + 1) for j in range(int(math.floor(e / FOOD_TILE) - math.floor(w / FOOD_TILE)) + 1)]
+    out = []
+    for la, lo in tiles_[:24]:
+        out += await food_tile(la, lo)
+    return {"items": [x for x in out if s <= x["lat"] <= n and w <= x["lon"] <= e][:300]}
+
+
 @api.get("/travel")
 async def travel(from_lat: float = Query(ge=-90, le=90), from_lon: float = Query(ge=-180, le=180), to_lat: float = Query(ge=-90, le=90), to_lon: float = Query(ge=-180, le=180)):
     key = (round(from_lat, 2), round(from_lon, 2), round(to_lat, 3), round(to_lon, 3))
