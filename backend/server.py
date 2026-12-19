@@ -2587,12 +2587,18 @@ EVENT_LOCK = asyncio.Lock()
 EVENT_JOBS: set = set()
 
 
+EVENTS_VERSION = 2
+
+
 def event_prompt(b: dict, today: str) -> str:
-    return (f"Find real upcoming public events happening within about 20 km of {b['name']}, {b['area']} (lat {b['lat']:.3f}, lon {b['lon']:.3f}) "
-            f"between {today} and the next 60 days. Search local websites: tourist boards, town and council sites, venues, harbours, festivals and local news. "
-            "Include beach cleans, festivals, markets, regattas, swims, concerts and sports. Only include events whose date you found on a web page. "
+    return (f"Find real upcoming public events held ON or AT a beach, within about 20 km of {b['name']}, {b['area']} (lat {b['lat']:.3f}, lon {b['lon']:.3f}), "
+            f"between {today} and the next 60 days. Search local websites: tourist boards, town and council sites, beach and lifeguard groups, harbours, festivals and local news. "
+            "Only events that take place on the sand or shore itself or right at the beach's edge (beach cleans, sea and festive swims, beach festivals and markets, "
+            "beach sports, regattas or races starting from the beach, bonfires, beach walks and rock pooling). Leave out anything indoors or in town: cinema, theatre, "
+            "concerts in halls, pubs, shops, churches and streets. Only include events whose date you found on a web page. "
             'Reply with ONLY a JSON array, no prose: [{"name": str, "date": "YYYY-MM-DD", "end_date": "YYYY-MM-DD" or null, "time": "HH:MM" or null, '
-            '"place": str, "kind": str, "url": "the exact page you found it on", "source": "website name"}]. At most 8 events, soonest first. If you find none, reply [].')
+            '"place": "the beach it is held on", "on_beach": true, "kind": str, "url": "the exact page you found it on", "source": "website name"}]. '
+            "At most 8 events, soonest first. If you find none, reply [].")
 
 
 async def search_events(slug: str) -> None:
@@ -2616,14 +2622,14 @@ async def search_events(slug: str) -> None:
         raw = json.loads(m.group(0))
         items = []
         for e in raw if isinstance(raw, list) else []:
-            if not isinstance(e, dict) or not str(e.get("url", "")).startswith("http") or not e.get("name"):
+            if not isinstance(e, dict) or not str(e.get("url", "")).startswith("http") or not e.get("name") or e.get("on_beach") is not True:
                 continue
             last = str(e.get("end_date") or e.get("date") or "")
             if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(e.get("date") or "")) or last < today:
                 continue
             items.append({k: (str(e[k])[:200] if e.get(k) else None) for k in ("name", "date", "end_date", "time", "place", "kind", "url", "source")})
         items.sort(key=lambda e: e["date"])
-        await db.beach_events.update_one({"slug": slug}, {"$set": {"slug": slug, "items": items[:8], "at": time.time(), "error": None, "tz": await beach_tz(b["lat"], b["lon"])}}, upsert=True)
+        await db.beach_events.update_one({"slug": slug}, {"$set": {"slug": slug, "items": items[:8], "at": time.time(), "error": None, "v": EVENTS_VERSION, "tz": await beach_tz(b["lat"], b["lon"])}}, upsert=True)
     except Exception as exc:
         logger.info("event search %s failed: %s", slug, exc)
         await db.beach_events.update_one({"slug": slug}, {"$set": {"slug": slug, "error": "search failed", "failed_at": time.time()}}, upsert=True)
@@ -2634,7 +2640,7 @@ async def search_events(slug: str) -> None:
 @api.get("/beach-pages/{slug}/events")
 async def beach_events(slug: str):
     saved = await db.beach_events.find_one({"slug": slug}, {"_id": 0})
-    fresh = saved and saved.get("at") and saved["at"] > time.time() - EVENT_TTL
+    fresh = saved and saved.get("at") and saved["at"] > time.time() - EVENT_TTL and saved.get("v") == EVENTS_VERSION
     status = "searching" if slug in EVENT_JOBS else "ready" if fresh else "failed" if saved and saved.get("error") else "none"
     if fresh and "tz" not in saved:
         b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "lat": 1, "lon": 1})
@@ -2659,7 +2665,7 @@ def upcoming_events(items) -> list:
 
 @api.get("/events-map")
 async def events_map(s: float = Query(ge=-90, le=90), n: float = Query(ge=-90, le=90), w: float = Query(ge=-540, le=540), e: float = Query(ge=-540, le=540)):
-    saved = await db.beach_events.find({"at": {"$gt": time.time() - EVENT_TTL}, "items.0": {"$exists": True}}, {"_id": 0, "slug": 1, "items": 1, "tz": 1}).to_list(3000)
+    saved = await db.beach_events.find({"at": {"$gt": time.time() - EVENT_TTL}, "v": EVENTS_VERSION, "items.0": {"$exists": True}}, {"_id": 0, "slug": 1, "items": 1, "tz": 1}).to_list(3000)
     by_slug = {d["slug"]: upcoming_events(d["items"]) for d in saved}
     tzs = {d["slug"]: d.get("tz") for d in saved}
     wrap = e - w >= 360
@@ -2688,7 +2694,7 @@ async def start_event_search(slug: str):
     if not await db.beaches.find_one({"slug": slug}, {"_id": 1}):
         raise HTTPException(404, "Beach not found")
     saved = await db.beach_events.find_one({"slug": slug}, {"_id": 0, "at": 1, "failed_at": 1})
-    if saved and saved.get("at") and saved["at"] > time.time() - EVENT_TTL:
+    if saved and saved.get("at") and saved["at"] > time.time() - EVENT_TTL and saved.get("v") == EVENTS_VERSION:
         return {"status": "ready"}
     if saved and saved.get("failed_at") and saved["failed_at"] > time.time() - 60:
         return {"status": "failed"}

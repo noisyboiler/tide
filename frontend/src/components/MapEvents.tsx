@@ -48,7 +48,7 @@ export function EventsLayer({ onPick, onSearching }: { onPick: (s: EventSpot) =>
     <>
       {spots.map((s) => (
         <Marker key={`ev${s.slug}`} position={[s.lat, s.lon]} icon={evIcon(s)} zIndexOffset={600} eventHandlers={{ click: () => onPick(s) }}>
-          <Tooltip direction="top" offset={[0, -14]} className="tide-tip"><span className="font-mono text-[11px]"><b className="text-[#F9A8D4]">{s.events.length} events</b> near {s.name} · next {s.events[0]?.name}</span></Tooltip>
+          <Tooltip direction="top" offset={[0, -14]} className="tide-tip"><span className="font-mono text-[11px]"><b className="text-[#F9A8D4]">{s.events.length} beach events</b> near {s.name} · next {s.events[0]?.name}</span></Tooltip>
         </Marker>
       ))}
     </>
@@ -60,7 +60,7 @@ export function EventsPanel({ s, onClose }: { s: EventSpot; onClose: () => void 
     <aside data-testid="map-events-panel" className="tide-rise absolute bottom-4 left-4 right-4 z-[1001] max-h-[70vh] overflow-y-auto rounded-2xl border border-[#1E3A57] bg-[#0B1724]/95 p-4 backdrop-blur-xl sm:bottom-auto sm:left-auto sm:right-6 sm:top-20 sm:w-[400px] sm:max-h-[calc(100vh-6rem)]">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.25em] text-[#F472B6]"><CalendarDays size={12} /> upcoming events near</p>
+          <p className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.25em] text-[#F472B6]"><CalendarDays size={12} /> beach events near</p>
           <h2 data-testid="map-events-beach" className="mt-1 font-display text-lg font-semibold leading-snug">{s.name}</h2>
         </div>
         <button data-testid="map-events-close-btn" onClick={onClose} aria-label="Close" className="rounded-full bg-[#070F18]/70 p-1.5 hover:bg-[#070F18]"><X size={16} /></button>
