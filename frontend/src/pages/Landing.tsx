@@ -99,7 +99,7 @@ export default function Landing() {
                 <TreePalm size={18} className="text-[#0EA5E9]" /> explore beaches
               </Link>
               <Link to="/cams" data-testid="landing-explore-cams-btn" className="tide-btn flex items-center gap-2.5 rounded-full border border-[#7DD3FC]/40 bg-[#070F18]/50 px-7 py-3.5 text-base font-semibold text-[#E0F2FE] backdrop-blur-md hover:bg-[#070F18]/80">
-                <Video size={18} className="text-[#7DD3FC]" /> explore cams
+                <Video size={18} className="text-[#7DD3FC]" /> explore beach cams
               </Link>
               <Link to="/map" data-testid="landing-coast-map-btn" className="tide-btn flex items-center gap-2.5 rounded-full border border-[#7DD3FC]/40 bg-[#070F18]/50 px-7 py-3.5 text-base font-semibold text-[#E0F2FE] backdrop-blur-md hover:bg-[#070F18]/80">
                 <Map size={18} className="text-[#7DD3FC]" /> coastal map

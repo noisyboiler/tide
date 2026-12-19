@@ -2785,7 +2785,9 @@ async def webcams_map(s: float = Query(ge=-90, le=90), n: float = Query(ge=-90, 
 
 
 @api.get("/beach-cams")
-async def beach_cams(offset: int = Query(0, ge=0, le=950), country: Optional[str] = Query(None, max_length=60), live: bool = False):
+async def beach_cams(offset: int = Query(0, ge=0, le=950), country: Optional[str] = Query(None, max_length=60), live: bool = False,
+                     lat: Optional[float] = Query(None, ge=-90, le=90), lon: Optional[float] = Query(None, ge=-180, le=180)):
+    here = (round(lat, 2), round(lon, 2)) if lat is not None and lon is not None and not country else None
     cc = None
     if country:
         import pycountry
@@ -2793,21 +2795,26 @@ async def beach_cams(offset: int = Query(0, ge=0, le=950), country: Optional[str
             cc = pycountry.countries.search_fuzzy(country)[0].alpha_2
         except LookupError:
             return {"items": [], "more": False}
-    key = ("list", offset, cc, live)
+    key = ("list", offset, cc, live, here)
     hit = WEBCAM_CACHE.get(key)
     if hit and hit[0] > time.time() - 600:
         return hit[1]
     params = {"categories": "beach", "sortKey": "popularity", "sortDirection": "desc", "limit": 48, "offset": offset, "include": "images,location,player,urls,categories"}
     if cc:
         params["countries"] = cc
+    if here:
+        params.pop("sortKey"), params.pop("sortDirection")
+        params["nearby"] = f"{here[0]},{here[1]},250"
     rows = await windy(params)
-    cams = [c for c in (cam_row(x) for x in rows) if c and c["lat"] is not None and (c["live"] or not live)]
+    cams = [c for c in (cam_row(x, here) for x in rows) if c and c["lat"] is not None and (c["live"] or not live)]
+    if here:
+        cams.sort(key=lambda c: c["km"])
     for c in cams:
         near = await db.beaches.find({"lat": {"$gt": c["lat"] - 0.03, "$lt": c["lat"] + 0.03}, "lon": {"$gt": c["lon"] - 0.045, "$lt": c["lon"] + 0.045}},
                                      {"_id": 0, "slug": 1, "name": 1, "lat": 1, "lon": 1}).to_list(60)
         best = min(near, key=lambda b: km_between((c["lat"], c["lon"]), (b["lat"], b["lon"])), default=None)
         c["beach_link"] = {"slug": best["slug"], "name": best["name"]} if best and km_between((c["lat"], c["lon"]), (best["lat"], best["lon"])) <= 3 else None
-    result = {"items": cams, "more": len(rows) == 48}
+    result = {"items": cams, "more": len(rows) == 48, "near": bool(here)}
     WEBCAM_CACHE[key] = (time.time(), result)
     return result
 

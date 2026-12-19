@@ -22,7 +22,7 @@ function CamCard({ c, i, onOpen }: { c: BeachCam; i: number; onOpen: () => void 
       </button>
       <div className="p-3">
         <p className="truncate text-sm font-semibold">{titleOf(c.title)}</p>
-        <p className="truncate font-mono text-[10px] text-[#8BA2B9]">{placeOf(c.place)}</p>
+        <p className="truncate font-mono text-[10px] text-[#8BA2B9]">{placeOf(c.place)}{c.km != null ? ` · ${c.km < 10 ? c.km.toFixed(1) : Math.round(c.km)} km away` : ""}</p>
         {c.beach_link && <Link to={`/beach/${c.beach_link.slug}`} data-testid={`explore-cam-beach-${i}`} className="mt-1 block truncate font-mono text-[10px] text-[#7DD3FC] hover:text-white">tides for {c.beach_link.name} →</Link>}
       </div>
     </div>
@@ -39,14 +39,22 @@ export default function ExploreCams() {
   const [live, setLive] = useState(false);
   const [countries, setCountries] = useState<string[]>([]);
   const [open, setOpen] = useState<BeachCam | null>(null);
+  const [me, setMe] = useState<[number, number] | null | undefined>(undefined);
+  const [near, setNear] = useState(true);
+  useEffect(() => {
+    if (!navigator.geolocation) { setMe(null); return; }
+    navigator.geolocation.getCurrentPosition((p) => setMe([p.coords.latitude, p.coords.longitude]), () => setMe(null), { timeout: 8000, maximumAge: 600000 });
+  }, []);
+  const byDistance = near && !!me && !country;
   useEffect(() => { api<{ countries: { name: string }[] }>("/beach-pages").then((r) => setCountries(r.countries.map((c) => c.name).sort())).catch(() => {}); }, []);
   const load = (offset: number) => {
     setLoading(true);
-    api<{ items: BeachCam[]; more: boolean }>(`/beach-cams?offset=${offset}${country ? `&country=${encodeURIComponent(country)}` : ""}${live ? "&live=true" : ""}`)
-      .then((r) => { setCams((c) => (offset ? [...(c || []), ...r.items.filter((x) => !(c || []).some((y) => y.id === x.id))] : r.items)); setMore(r.more); setNext(offset + 48); })
+    api<{ items: BeachCam[]; more: boolean }>(`/beach-cams?offset=${offset}${country ? `&country=${encodeURIComponent(country)}` : ""}${live ? "&live=true" : ""}${byDistance && me ? `&lat=${me[0].toFixed(2)}&lon=${me[1].toFixed(2)}` : ""}`)
+      .then((r) => {
+        if (byDistance && !offset && !r.items.length && !live) { setNear(false); return; } setCams((c) => (offset ? [...(c || []), ...r.items.filter((x) => !(c || []).some((y) => y.id === x.id))] : r.items)); setMore(r.more); setNext(offset + 48); })
       .catch(() => setCams((c) => (offset ? c : null))).finally(() => setLoading(false));
   };
-  useEffect(() => { setCams(undefined); load(0); }, [country, live]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (me === undefined) return; setCams(undefined); load(0); }, [country, live, byDistance, me]); // eslint-disable-line react-hooks/exhaustive-deps
   const chip = (on: boolean) => `rounded-full border px-3 py-1.5 font-mono text-[11px] transition-colors ${on ? "border-[#38BDF8] bg-[#38BDF8] text-[#070F18]" : "border-[#1E3A57] text-[#C9DCEC] hover:border-[#38BDF8]"}`;
   return (
     <div data-testid="explore-cams-page" className="min-h-screen bg-[#070F18] px-6 py-10 text-[#F0F9FF]">
@@ -55,10 +63,16 @@ export default function ExploreCams() {
           <Link to="/" aria-label="Back to Tide"><Logo /></Link>
           <Link to="/beaches" className="flex items-center gap-1.5 font-mono text-xs text-[#C9DCEC] hover:text-white"><ArrowLeft size={13} /> all beaches</Link>
         </div>
-        <p className="mt-12 flex items-center gap-2 font-mono text-xs uppercase tracking-[0.25em] text-[#7DD3FC]"><Video size={13} /> explore cams</p>
+        <p className="mt-12 flex items-center gap-2 font-mono text-xs uppercase tracking-[0.25em] text-[#7DD3FC]"><Video size={13} /> explore beach cams</p>
         <h1 data-testid="explore-cams-title" className="mt-2 font-display text-4xl font-bold tracking-tight sm:text-5xl">beach webcams</h1>
-        <p className="mt-3 max-w-2xl text-sm text-[#C9DCEC]">webcams looking at beaches around the world, most watched first. tap one to watch, or jump to the tides for the beach in view</p>
+        <p className="mt-3 max-w-2xl text-sm text-[#C9DCEC]">webcams looking at beaches around the world{byDistance ? ", closest to you first" : ", most watched first"}. tap one to watch, or jump to the tides for the beach in view</p>
         <div className="mt-6 flex flex-wrap items-center gap-2">
+          {me && !country && (
+            <span className="flex rounded-full border border-[#1E3A57] p-0.5">
+              <button data-testid="explore-cams-sort-near" aria-pressed={near} onClick={() => setNear(true)} className={`rounded-full px-3 py-1 font-mono text-[11px] ${near ? "bg-[#38BDF8] text-[#070F18]" : "text-[#C9DCEC]"}`}>nearest first</button>
+              <button data-testid="explore-cams-sort-popular" aria-pressed={!near} onClick={() => setNear(false)} className={`rounded-full px-3 py-1 font-mono text-[11px] ${!near ? "bg-[#38BDF8] text-[#070F18]" : "text-[#C9DCEC]"}`}>most watched</button>
+            </span>
+          )}
           <button data-testid="explore-cams-live" aria-pressed={live} onClick={() => setLive((v) => !v)} className={chip(live)}>live only</button>
           <select data-testid="explore-cams-country" value={country} onChange={(e) => setCountry(e.target.value)} aria-label="Country"
             className="rounded-full border border-[#1E3A57] bg-[#0B1724] px-3 py-1.5 font-mono text-[11px] text-[#C9DCEC] outline-none focus:border-[#38BDF8]">
