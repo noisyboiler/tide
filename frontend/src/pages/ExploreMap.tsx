@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, CalendarDays, CloudRain, Crosshair, Eraser, Info, Loader2, MapPin, Shuffle, TreePalm, Video, Waves, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, CloudRain, Crosshair, Info, Loader2, MapPin, Shuffle, TreePalm, Video, Waves, X } from "lucide-react";
 import L from "leaflet";
 import { CircleMarker, MapContainer, Marker, Popup, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import { directionsUrl } from "../lib/directions";
@@ -146,11 +146,16 @@ function PinTip({ b, t, sc }: { b: BeachPin; t?: number; sc?: number }) {
   );
 }
 
+const PIN_KINDS = ["beaches", "photos", "dogs", "accessible"] as const;
+type PinKind = (typeof PIN_KINDS)[number];
+
 export default function ExploreMap() {
   usePageMeta("Coastal photo map · Tide", "Explore thousands of beaches and coastal photos on a map you can pan and zoom, each with its own tide times and swim conditions.", "/map");
   const [list, setList] = useState<Bg[]>([]);
   const [active, setActive] = useState<Placed | null>(null);
-  const [show, setShow] = useState<"all" | "beaches" | "photos" | "dogs" | "accessible" | "none">("all");
+  const [pins, setPins] = useState<Record<PinKind, boolean>>({ beaches: true, photos: false, dogs: false, accessible: false });
+  const [touring, setTouring] = useState(false);
+  const [me, setMe] = useState<[number, number] | null>(null);
   const [full, setFull] = useState<{ list: Placed[]; start: number } | null>(null);
   const [map, setMap] = useState<L.Map | null>(null);
   const [locating, setLocating] = useState(false);
@@ -171,7 +176,7 @@ export default function ExploreMap() {
   const [rainOn, setRainOn] = useState(false);
   const radar = useRadar(rainOn);
   const [sharksOn, setSharksOn] = useState(false);
-  const [accCount, setAccCount] = useState<{ shown: number; checked: number } | null>(null);
+  const [accCount, setAccCount] = useState<Partial<Record<AccessKind, { shown: number; checked: number }>>>({});
   const [shark, setShark] = useState<SharkSpot | null>(null);
   const allSharks = useSharks(sharksOn);
   const [sharkWeek, setSharkWeek] = useState(true);
@@ -230,16 +235,35 @@ export default function ExploreMap() {
     () => list.flatMap((b, i) => (typeof b.lat === "number" && typeof b.lon === "number" ? [{ ...b, lat: b.lat, lon: b.lon, i }] : [])),
     [list],
   );
-  const random = () => {
-    if (!placed.length) return;
-    const p = placed[Math.floor(Math.random() * placed.length)];
-    setActive(p);
-    map?.flyTo([p.lat, p.lon], Math.max(map.getZoom(), 9), { duration: 1.2 });
-  };
+  useEffect(() => {
+    if (!touring || !placed.length || !map) return;
+    const hop = () => {
+      const p = placed[Math.floor(Math.random() * placed.length)];
+      setActive(p);
+      map.flyTo([p.lat, p.lon], Math.max(map.getZoom(), 9), { duration: 1.2 });
+    };
+    hop();
+    const t = setInterval(hop, 9000);
+    return () => clearInterval(t);
+  }, [touring, placed, map]);
   const locate = () => {
+    if (me) { setMe(null); return; }
     if (!navigator.geolocation || !map) return;
     setLocating(true);
-    navigator.geolocation.getCurrentPosition((pos) => { setLocating(false); map.flyTo([pos.coords.latitude, pos.coords.longitude], 10, { duration: 1.2 }); }, () => setLocating(false), { timeout: 10000 });
+    navigator.geolocation.getCurrentPosition((pos) => {
+      setLocating(false); setMe([pos.coords.latitude, pos.coords.longitude]);
+      map.flyTo([pos.coords.latitude, pos.coords.longitude], 10, { duration: 1.2 });
+    }, () => setLocating(false), { timeout: 10000 });
+  };
+  const togglePin = (k: PinKind) => {
+    setActive(null);
+    setPins((p) => {
+      const access = k === "dogs" || k === "accessible";
+      if (!p[k] && access) return { ...p, beaches: false, photos: false, [k]: true };
+      const next = { ...p, [k]: !p[k] };
+      return access && !Object.values(next).some(Boolean) ? { ...next, beaches: true } : next;
+    });
+    if (k === "photos" && pins.photos) setTouring(false);
   };
   const btn = "flex h-10 w-10 items-center justify-center rounded-full border border-[#1E3A57] bg-[#0B1724]/90 backdrop-blur-md hover:border-[#38BDF8] disabled:opacity-40";
   const shown = beaches.length;
@@ -255,10 +279,10 @@ export default function ExploreMap() {
           </div>
         </div>
         <div className="pointer-events-auto flex items-center gap-2">
-          <div role="radiogroup" aria-label="Show on map" data-testid="map-filter" className="flex rounded-full border border-[#1E3A57] bg-[#0B1724] p-0.5 font-mono text-[11px]">
-            {(["all", "beaches", "photos", "dogs", "accessible"] as const).map((v) => (
-              <button key={v} role="radio" aria-checked={show === v} data-testid={`map-filter-${v}`} onClick={() => { setShow(v); setActive(null); setAccCount(null); }}
-                className={`rounded-full px-3 py-1.5 transition-colors ${show === v ? "bg-[#38BDF8] text-[#070F18]" : "text-[#8BA2B9] hover:text-[#F0F9FF]"}`}>{v}</button>
+          <div role="group" aria-label="Pins on map" data-testid="map-filter" className="flex rounded-full border border-[#1E3A57] bg-[#0B1724] p-0.5 font-mono text-[11px]">
+            {PIN_KINDS.map((v) => (
+              <button key={v} aria-pressed={pins[v]} data-testid={`map-filter-${v}`} onClick={() => togglePin(v)}
+                className={`rounded-full px-3 py-1.5 transition-colors ${pins[v] ? "bg-[#38BDF8] text-[#070F18]" : "text-[#8BA2B9] hover:text-[#F0F9FF]"}`}>{v}</button>
             ))}
           </div>
           <button data-testid="map-wave-toggle" onClick={() => setWavesOn((v) => !v)} aria-pressed={wavesOn} aria-label="Shade the sea by wave height"
@@ -281,22 +305,18 @@ export default function ExploreMap() {
             className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${eventsOn ? "border-[#F472B6] bg-[#F472B6] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#F472B6]"}`}>
             <CalendarDays size={15} /> events
           </button>
-          <button data-testid="map-clear-btn" onClick={() => {
-            const empty = show === "none" && !wavesOn && !camsOn && !rainOn && !sharksOn && !eventsOn;
-            setShow(empty ? "all" : "none"); setWavesOn(false); setCamsOn(false); setRainOn(false); setSharksOn(false); setEventsOn(false);
-            setActive(null); setShark(null); setSpot(null); setEvSearch(null); setHit(null);
-          }} aria-pressed={show === "none"} aria-label={show === "none" ? "Show beach pins again" : "Clear all icons from the map"} title={show === "none" ? "show pins again" : "clear all icons"}
-            className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${show === "none" ? "border-[#F0F9FF] bg-[#F0F9FF] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#F0F9FF]"}`}>
-            <Eraser size={15} /> {show === "none" ? "show pins" : "clear"}
-          </button>
-          <button data-testid="map-locate-btn" onClick={locate} aria-label="Go to my location" className={btn}>{locating ? <Loader2 size={16} className="animate-spin" /> : <Crosshair size={16} />}</button>
-          <button data-testid="map-random-btn" onClick={random} disabled={show !== "all" && show !== "photos"} aria-label="Fly to a random photo" className={btn}><Shuffle size={16} /></button>
+          <button data-testid="map-locate-btn" onClick={locate} aria-pressed={!!me} aria-label={me ? "Hide my location" : "Show my location"} title={me ? "hide my location" : "show my location"}
+            className={`${btn} ${me ? "!border-[#38BDF8] !bg-[#38BDF8] text-[#070F18]" : ""}`}>{locating ? <Loader2 size={16} className="animate-spin" /> : <Crosshair size={16} />}</button>
+          <button data-testid="map-random-btn" onClick={() => { if (!touring) setPins((p) => ({ ...p, photos: true })); setTouring((v) => !v); }} aria-pressed={touring} aria-label={touring ? "Stop the photo tour" : "Tour random photos"} title={touring ? "stop the photo tour" : "tour random photos"}
+            className={`${btn} ${touring ? "!border-[#38BDF8] !bg-[#38BDF8] text-[#070F18]" : ""}`}><Shuffle size={16} /></button>
         </div>
       </header>
       <MapContainer center={start.current.c} zoom={start.current.z} minZoom={2} maxZoom={17} worldCopyJump zoomControl={false} className="tide-map absolute inset-0" data-testid="map-canvas">
         <TileLayer url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' />
         <Viewport onView={onView} />
-        {(show === "dogs" || show === "accessible") && <AccessLayer kind={show as AccessKind} onCount={setAccCount} />}
+        {pins.dogs && <AccessLayer kind="dogs" onCount={(n) => setAccCount((c) => ({ ...c, dogs: n }))} />}
+        {pins.accessible && <AccessLayer kind="accessible" onCount={(n) => setAccCount((c) => ({ ...c, accessible: n }))} />}
+        {me && <CircleMarker center={me} radius={7} pathOptions={{ color: "#FFFFFF", weight: 2, fillColor: "#38BDF8", fillOpacity: 1 }}><Tooltip direction="top" offset={[0, -8]} className="tide-tip">you are here</Tooltip></CircleMarker>}
         {rainOn && radar.frames && <RainLayer frames={radar.frames} i={radar.i} />}
         {sharksOn && sharks && <SharkLayer spots={sharks} onPick={(x) => { setShark(x); setActive(null); setSpot(null); }} />}
         {wavesOn && waves?.map(([la, lo, h]) => (
@@ -312,12 +332,12 @@ export default function ExploreMap() {
           </Marker>
         ))}
         {eventsOn && <EventsLayer onPick={(x) => { setSpot(x); setActive(null); }} onSearching={setEvSearch} />}
-        {(show === "all" || show === "photos") && placed.map((p) => (
+        {pins.photos && placed.map((p) => (
           <CircleMarker key={`p${p.i}`} center={[p.lat, p.lon]} radius={active?.i === p.i ? 7 : 4}
             pathOptions={{ color: active?.i === p.i ? "#FFFFFF" : "#070F18", weight: 1, fillColor: active?.i === p.i ? "#FF6B6B" : "#38BDF8", fillOpacity: 1 }}
             eventHandlers={{ click: () => openPhoto(p) }} />
         ))}
-        {(show === "all" || show === "beaches") && beaches.map((b) => {
+        {pins.beaches && beaches.map((b) => {
           const t = own[b.slug]?.temp ?? temps.temps[gridKey(b.lat, b.lon, temps.grid)];
           const sc = scores.scores[gridKey(b.lat, b.lon, scores.grid)]?.score;
           const c = colourBy === "temp" ? tempColour(t) : sc === undefined ? "#577390" : scoreColour(sc);
@@ -339,9 +359,10 @@ export default function ExploreMap() {
         <button data-testid="map-zoom-in-btn" onClick={() => map?.zoomIn()} aria-label="Zoom in" className={btn}>+</button>
         <button data-testid="map-zoom-out-btn" onClick={() => map?.zoomOut()} aria-label="Zoom out" className={btn}>−</button>
       </div>
-      {(show === "all" || show === "beaches") && <TempLegend colourBy={colourBy} setColourBy={setColourBy} />}
+      {pins.beaches && <TempLegend colourBy={colourBy} setColourBy={setColourBy} />}
       {wavesOn && <WaveLegend />}
-      {(show === "dogs" || show === "accessible") && accCount && <p data-testid="map-access-hint" className="absolute bottom-20 left-1/2 z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#0B1724]/90 px-3 py-1.5 font-mono text-[10px] text-[#C9DCEC]">{accCount.shown} {show === "dogs" ? "dog-friendly" : "accessible"} beaches in view · {accCount.checked.toLocaleString()} beaches checked so far, more added every hour</p>}
+      {(pins.dogs || pins.accessible) && (accCount.dogs || accCount.accessible) && <p data-testid="map-access-hint" className="absolute bottom-20 left-1/2 z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#0B1724]/90 px-3 py-1.5 font-mono text-[10px] text-[#C9DCEC]">
+        {[pins.dogs && accCount.dogs && `${accCount.dogs.shown} dog-friendly`, pins.accessible && accCount.accessible && `${accCount.accessible.shown} accessible`].filter(Boolean).join(" · ")} beaches in view · {Math.max(accCount.dogs?.checked ?? 0, accCount.accessible?.checked ?? 0).toLocaleString()} beaches checked so far, more added every hour</p>}
       {rainOn && <RainChip frames={radar.frames} i={radar.i} />}
       {sharksOn && shark && <SharkPanel s={shark} onClose={() => setShark(null)} />}
       {sharksOn && allSharks && !!allSharks.length && (
