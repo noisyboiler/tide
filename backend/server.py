@@ -2481,6 +2481,61 @@ async def beach_sun(slug: str):
             "golden_now": -0.833 <= alt <= 6}
 
 
+SYNODIC = 29.530588853
+NEW_MOON = datetime(2000, 1, 6, 18, 14, tzinfo=timezone.utc)
+PHASES = [(1.0, "new moon"), (6.4, "waxing crescent"), (8.4, "first quarter"), (13.8, "waxing gibbous"), (15.8, "full moon"),
+          (21.1, "waning gibbous"), (23.1, "last quarter"), (28.5, "waning crescent"), (SYNODIC, "new moon")]
+
+
+def moon_altitude(lat: float, lon: float, when: datetime) -> float:
+    d = (when - datetime(2000, 1, 1, 12, tzinfo=timezone.utc)).total_seconds() / 86400
+    L, M, F = (math.radians((a + b * d) % 360) for a, b in ((218.316, 13.176396), (134.963, 13.064993), (93.272, 13.229350)))
+    elon, elat = L + math.radians(6.289) * math.sin(M), math.radians(5.128) * math.sin(F)
+    eps = math.radians(23.439 - 0.00000036 * d)
+    ra = math.atan2(math.sin(elon) * math.cos(eps) - math.tan(elat) * math.sin(eps), math.cos(elon))
+    dec = math.asin(math.sin(elat) * math.cos(eps) + math.cos(elat) * math.sin(eps) * math.sin(elon))
+    ha = math.radians(((280.46061837 + 360.98564736629 * d) + lon - math.degrees(ra)) % 360)
+    la = math.radians(lat)
+    return math.degrees(math.asin(math.sin(la) * math.sin(dec) + math.cos(la) * math.cos(dec) * math.cos(ha)))
+
+
+@api.get("/beach-pages/{slug}/moon")
+async def beach_moon(slug: str):
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "lat": 1, "lon": 1})
+    if not b:
+        raise HTTPException(404, "Beach not found")
+    try:
+        week = await fetch_week_tides(b["lat"], b["lon"])
+    except Exception:
+        week = {}
+    offset = week.get("utc_offset_seconds") or round(b["lon"] / 15) * 3600
+    now = datetime.now(timezone.utc)
+    age = ((now - NEW_MOON).total_seconds() / 86400) % SYNODIC
+    name = next(n for limit, n in PHASES if age < limit)
+    local = now + timedelta(seconds=offset)
+    start = datetime(local.year, local.month, local.day, tzinfo=timezone.utc) - timedelta(seconds=offset)
+    rise = set_ = None
+    prev = moon_altitude(b["lat"], b["lon"], start)
+    for m in range(4, 1441, 4):
+        t = start + timedelta(minutes=m)
+        alt = moon_altitude(b["lat"], b["lon"], t)
+        if prev < 0.13 <= alt and not rise:
+            rise = t
+        if prev >= 0.13 > alt and not set_:
+            set_ = t
+        prev = alt
+    fmt = lambda t: t and (t + timedelta(seconds=offset)).strftime("%H:%M")
+    lows = []
+    for day in week.get("days") or []:
+        for e in day.get("events") or []:
+            if e.get("type") == "low" and day.get("sunrise") and day.get("sunset") and (e["time"] < day["sunrise"] or e["time"] > day["sunset"]):
+                lows.append({"date": day["date"], "time": e["time"], "height": e.get("height")})
+    to_spring = min(age, abs(age - SYNODIC / 2), SYNODIC - age)
+    return {"phase": name, "age": round(age, 1), "illumination": round((1 - math.cos(2 * math.pi * age / SYNODIC)) / 2 * 100),
+            "waxing": age < SYNODIC / 2, "moonrise": fmt(rise), "moonset": fmt(set_), "spring_tides": to_spring <= 2.5,
+            "night_lows": lows[:8], "timezone": week.get("timezone") or ""}
+
+
 @api.get("/sun-cams")
 async def sun_cams(phase: str = Query(default="sunset", pattern="^(sunset|sunrise)$")):
     now = datetime.now(timezone.utc)
