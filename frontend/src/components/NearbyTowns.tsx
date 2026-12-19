@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Building2, Navigation } from "lucide-react";
 import { api } from "../lib/api";
 import { directionsUrl } from "../lib/directions";
+import { TownMarkets } from "./TownMarkets";
 
 interface Town { name: string; kind: string; km: number; lat: number; lon: number; population?: number | null; summary?: string; url?: string | null; website?: string | null }
 
@@ -33,6 +34,7 @@ export function NearbyTowns({ slug, name }: { slug: string; name: string }) {
     <section data-testid="nearby-towns" className="mt-10 rounded-3xl border border-[#1E3A57] bg-[#0B1724]/80 p-5">
       <h2 className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.25em] text-[#7DD3FC]"><Building2 size={13} /> towns and villages near {name}</h2>
       <ul className="mt-4 grid gap-3 sm:grid-cols-2">{items.map((t, i) => <TownCard key={`${t.name}${t.lat}`} t={t} i={i} />)}</ul>
+      <TownMarkets slug={slug} />
       <p className="mt-3 text-[10px] text-[#577390]">places from OpenStreetMap, descriptions from Wikipedia. straight-line distances</p>
     </section>
   );

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, CalendarDays, CloudRain, Coffee, Crosshair, Info, Loader2, MapPin, Shuffle, TreePalm, Video, Waves, X } from "lucide-react";
 import L from "leaflet";
+import { RouteChip, RouteLines, useWalkRoute } from "../components/MapRoute";
 import { CircleMarker, MapContainer, Marker, Popup, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import { directionsUrl } from "../lib/directions";
 import { MapHit, MapSearch } from "../components/MapSearch";
@@ -218,6 +219,9 @@ export default function ExploreMap() {
   const req = useRef(0);
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
+  const routeId = params.get("route");
+  const walk = useWalkRoute(routeId, Number(params.get("lat")) || 0, Number(params.get("lon")) || 0);
+  const closeWalk = () => { const p = new URLSearchParams(params); p.delete("route"); setParams(p, { replace: true }); };
   const start = useRef<{ c: [number, number]; z: number }>({
     c: [Number(params.get("lat")) || 48, Number(params.get("lon")) || 4], z: Math.min(17, Math.max(2, Number(params.get("z")) || 4)),
   });
@@ -230,7 +234,7 @@ export default function ExploreMap() {
     const b = m.getBounds(), id = ++req.current, c = m.getCenter();
     setZoom(m.getZoom());
     if (camsOn) loadCams(m);
-    setParams({ lat: c.lat.toFixed(4), lon: c.lng.toFixed(4), z: String(m.getZoom()) }, { replace: true });
+    setParams((p) => ({ lat: c.lat.toFixed(4), lon: c.lng.toFixed(4), z: String(m.getZoom()), ...(p.get("route") ? { route: p.get("route")! } : {}) }), { replace: true });
     const q = `grid=${pinGrid(m.getZoom())}&s=${Math.max(-90, b.getSouth()).toFixed(3)}&n=${Math.min(90, b.getNorth()).toFixed(3)}&w=${Math.max(-540, b.getWest()).toFixed(3)}&e=${Math.min(540, b.getEast()).toFixed(3)}`;
     api<{ items: BeachPin[]; total: number }>(`/beach-pins?${q}`).then((r) => { if (id === req.current) { setBeaches(r.items); setInView(r.total); } }).catch(() => {});
   };
@@ -323,6 +327,7 @@ export default function ExploreMap() {
         <Viewport onView={onView} />
         {pins.dogs && <AccessLayer kind="dogs" onCount={(n) => setAccCount((c) => ({ ...c, dogs: n }))} />}
         {pins.accessible && <AccessLayer kind="accessible" onCount={(n) => setAccCount((c) => ({ ...c, accessible: n }))} />}
+        {walk && <RouteLines route={walk} />}
         {me && <CircleMarker center={me} radius={7} pathOptions={{ color: "#FFFFFF", weight: 2, fillColor: "#38BDF8", fillOpacity: 1 }}><Tooltip direction="top" offset={[0, -8]} className="tide-tip">you are here</Tooltip></CircleMarker>}
         {rainOn && radar.frames && <RainLayer frames={radar.frames} i={radar.i} />}
         {sharksOn && sharks && <SharkLayer spots={sharks} onPick={(x) => { setShark(x); setActive(null); setSpot(null); }} />}
@@ -363,6 +368,7 @@ export default function ExploreMap() {
           );
         })}
       </MapContainer>
+      {routeId && <RouteChip route={walk} onClose={closeWalk} />}
       <div className="absolute bottom-48 right-4 z-[1000] flex flex-col gap-2 sm:bottom-6">
         <button data-testid="map-zoom-in-btn" onClick={() => map?.zoomIn()} aria-label="Zoom in" className={btn}>+</button>
         <button data-testid="map-zoom-out-btn" onClick={() => map?.zoomOut()} aria-label="Zoom out" className={btn}>−</button>

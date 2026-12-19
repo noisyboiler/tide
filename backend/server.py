@@ -3926,6 +3926,157 @@ async def beach_towns(slug: str):
     return doc
 
 
+@api.get("/walk-route/{rid}")
+async def walk_route(rid: int, lat: Optional[float] = None, lon: Optional[float] = None):
+    near = (lat, lon) if lat is not None and lon is not None else None
+    saved = await db.walk_routes.find_one({"id": rid, "near": [round(near[0], 1), round(near[1], 1)] if near else None}, {"_id": 0})
+    if saved and saved.get("at", 0) > time.time() - 30 * 86400:
+        return saved
+    els = await overpass_json(f"[out:json][timeout:40];relation({rid});out tags;way(r);out geom;")
+    if els is None:
+        if saved:
+            return saved
+        raise HTTPException(503, "The route map is out of reach right now")
+    rel = next((e for e in els if e["type"] == "relation"), None)
+    if not rel:
+        raise HTTPException(404, "Route not found")
+    lines = []
+    for e in els:
+        g = e.get("geometry") if e["type"] == "way" else None
+        if g:
+            step = max(1, len(g) // 60)
+            lines.append([[round(p["lat"], 5), round(p["lon"], 5)] for p in g[::step]] + [[round(g[-1]["lat"], 5), round(g[-1]["lon"], 5)]])
+    if near and sum(len(x) for x in lines) > 12000:
+        lines = [x for x in lines if min(km_between(near, (p[0], p[1])) for p in x[::5] + [x[-1]]) <= 30]
+    out, pts = [], 0
+    for x in lines:
+        if pts > 12000:
+            break
+        out.append(x)
+        pts += len(x)
+    lines = out
+    t = rel.get("tags", {})
+    key = [round(near[0], 1), round(near[1], 1)] if near else None
+    doc = {"id": rid, "near": key, "name": t.get("name:en") or t.get("name") or "walking route", "lines": lines, "at": time.time()}
+    await db.walk_routes.update_one({"id": rid, "near": key}, {"$set": doc}, upsert=True)
+    return doc
+
+
+SIGHT_KIND = {"attraction": "attraction", "museum": "museum", "viewpoint": "viewpoint", "gallery": "gallery", "zoo": "zoo", "aquarium": "aquarium", "theme_park": "theme park",
+              "castle": "castle", "ruins": "ruins", "monument": "monument", "lighthouse": "lighthouse", "nature_reserve": "nature reserve"}
+
+
+@api.get("/beach-pages/{slug}/visit")
+async def beach_visit(slug: str):
+    saved = await db.beach_visit.find_one({"slug": slug}, {"_id": 0})
+    if saved and saved.get("at", 0) > time.time() - 60 * 86400:
+        return saved
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "lat": 1, "lon": 1, "area": 1})
+    if not b:
+        raise HTTPException(404, "Beach not found")
+    la, lo = b["lat"], b["lon"]
+    q = (f'[out:json][timeout:25];(nwr["tourism"~"^(attraction|museum|viewpoint|gallery|zoo|aquarium|theme_park)$"]["name"](around:10000,{la},{lo});'
+         f'nwr["historic"~"^(castle|ruins|monument)$"]["name"]["wikipedia"](around:10000,{la},{lo});nwr["man_made"="lighthouse"]["name"](around:10000,{la},{lo});'
+         f'nwr["leisure"="nature_reserve"]["name"]["wikipedia"](around:10000,{la},{lo}););out tags center 120;')
+    els = await overpass_json(q)
+    if els is None:
+        if saved:
+            return saved
+        raise HTTPException(503, "Things to do are out of reach right now")
+    rows, seen = [], set()
+    for e in els:
+        t = e.get("tags", {})
+        name = t.get("name:en") or t.get("name")
+        c = (e.get("lat"), e.get("lon")) if e["type"] == "node" else ((e.get("center") or {}).get("lat"), (e.get("center") or {}).get("lon"))
+        if not name or c[0] is None or name.lower() in seen or t.get("access") == "private":
+            continue
+        seen.add(name.lower())
+        kind = SIGHT_KIND.get(t.get("tourism")) or SIGHT_KIND.get(t.get("historic")) or ("lighthouse" if t.get("man_made") == "lighthouse" else "nature reserve" if t.get("leisure") else "attraction")
+        site = t.get("website") or t.get("contact:website")
+        rows.append({"name": name, "kind": kind, "lat": c[0], "lon": c[1], "km": round(km_between((la, lo), c), 1), "wiki": t.get("wikipedia"),
+                     "website": site if not site or site.startswith("http") else f"https://{site}", "hours": t.get("opening_hours")})
+    rows.sort(key=lambda r: (r["wiki"] is None, r["km"]))
+    rows = rows[:8]
+    async with httpx.AsyncClient(timeout=10, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool; noisyboiler@googlemail.com)"}) as client:
+        for r in rows[:6]:
+            r.update((await wiki_summary(client, r["wiki"]) if r["wiki"] else None) or {})
+    for r in rows:
+        r.pop("wiki", None)
+    rows.sort(key=lambda r: r["km"])
+    doc = {"slug": slug, "items": rows, "at": time.time()}
+    await db.beach_visit.update_one({"slug": slug}, {"$set": doc}, upsert=True)
+    return doc
+
+
+MARKET_JOBS: set = set()
+
+
+async def link_alive(client: httpx.AsyncClient, url: str) -> bool:
+    try:
+        r = await client.get(url)
+    except httpx.HTTPError:
+        return False
+    return r.status_code not in (404, 410) and r.status_code < 500
+
+
+async def search_markets(slug: str) -> None:
+    from emergentintegrations.llm.chat import LlmChat, StreamDone, TextDelta, UserMessage
+    try:
+        towns = (await beach_towns(slug))["items"]
+        names = [t["name"] for t in towns if t["kind"] in ("city", "town", "village")][:4]
+        b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "name": 1, "area": 1})
+        now = datetime.now(timezone.utc)
+        today, end = now.strftime("%Y-%m-%d"), (now + timedelta(days=7)).strftime("%Y-%m-%d")
+        items: list = []
+        if names:
+            prompt = (f"Find real markets and festivals happening between {today} and {end} in these towns and villages near {b['name']}, {b['area']}: {', '.join(names)}. "
+                      "Include weekly or monthly street, farmers', craft, Christmas and food markets, and festivals, fairs and carnivals. Search the towns' council, tourist and market websites and local news. "
+                      "For a regular market, give the actual date it falls on this week. Only include dates you found on a web page. "
+                      'Reply with ONLY a JSON array: [{"town": str, "name": str, "kind": "market" or "festival", "date": "YYYY-MM-DD", "time": "HH:MM-HH:MM" or null, '
+                      '"where": "street or venue" or null, "url": "the exact page you found it on"}]. At most 8, soonest first. If none, reply [].')
+            async with EVENT_LOCK:
+                chat = LlmChat(api_key=os.environ["EMERGENT_LLM_KEY"], session_id=f"markets-{slug}-{today}",
+                               system_message="You find local markets and festivals on the web and answer with strict JSON only.").with_model("anthropic", "claude-sonnet-5-5") \
+                    .with_tools([{"type": "web_search_20250305", "name": "web_search", "max_uses": 5}])
+                text = ""
+                async for ev in chat.stream_message(UserMessage(text=prompt)):
+                    if isinstance(ev, TextDelta):
+                        text += ev.content
+                    elif isinstance(ev, StreamDone):
+                        break
+            m = re.search(r"\[[\s\S]*\]", text)
+            raw = json.loads(m.group(0)) if m else []
+            async with httpx.AsyncClient(timeout=10, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0 (compatible; tide.cool/1.0)"}) as client:
+                for e in raw if isinstance(raw, list) else []:
+                    if not isinstance(e, dict) or not str(e.get("url", "")).startswith("http") or not e.get("name"):
+                        continue
+                    d = str(e.get("date") or "")
+                    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", d) or not today <= d <= end or not await link_alive(client, e["url"]):
+                        continue
+                    items.append({k: (str(e[k])[:160] if e.get(k) else None) for k in ("town", "name", "kind", "date", "time", "where", "url")})
+        logger.info("market search %s: %d found, %d kept", slug, len(raw) if names and isinstance(raw, list) else 0, len(items))
+        items.sort(key=lambda e: e["date"])
+        await db.beach_markets.update_one({"slug": slug}, {"$set": {"slug": slug, "items": items[:8], "towns": names, "at": time.time(), "error": None}}, upsert=True)
+    except Exception as exc:
+        logger.info("market search %s failed: %s", slug, exc)
+        await db.beach_markets.update_one({"slug": slug}, {"$set": {"slug": slug, "error": "search failed", "failed_at": time.time()}}, upsert=True)
+    finally:
+        MARKET_JOBS.discard(slug)
+
+
+@api.get("/beach-pages/{slug}/markets")
+async def beach_markets(slug: str):
+    saved = await db.beach_markets.find_one({"slug": slug}, {"_id": 0}) or {}
+    fresh = saved.get("at", 0) > time.time() - 3 * 86400
+    retry_ok = saved.get("failed_at", 0) < time.time() - 3600
+    if not fresh and slug not in MARKET_JOBS and retry_ok:
+        MARKET_JOBS.add(slug)
+        spawn(search_markets(slug))
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    items = [e for e in saved.get("items", []) if e["date"] >= today] if fresh else []
+    return {"status": "searching" if slug in MARKET_JOBS else "ready" if fresh else "failed", "items": items, "towns": saved.get("towns", [])}
+
+
 DAILY_WALK_LOCK = asyncio.Lock()
 
 
