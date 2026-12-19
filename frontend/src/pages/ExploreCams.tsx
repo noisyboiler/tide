@@ -30,7 +30,7 @@ function CamCard({ c, i, onOpen }: { c: BeachCam; i: number; onOpen: () => void 
 }
 
 export default function ExploreCams() {
-  usePageMeta("Beach webcams around the world · Tide", "Live webcams looking at beaches around the world, with tides for the beach in view.", "/cams");
+  usePageMeta("Live beach webcams around the world · Tide", "Watch live webcams looking at beaches around the world, nearest first, with tide times, sea temperature and waves for the beach in view.", "/cams");
   const [cams, setCams] = useState<BeachCam[] | null | undefined>(undefined);
   const [more, setMore] = useState(false);
   const [next, setNext] = useState(0);

@@ -1335,7 +1335,7 @@ async def remember_beaches(rows: list[dict], auto_photos: bool = True, fetch: bo
                 n += 1
                 slug = f"{base}-{n}"
             doc = {"slug": slug, "name": row["name"], "area": row.get("area", ""), "lat": lat, "lon": lon, "created_at": now_iso(),
-                   **place_slugs(row.get("area", "")), "auto_photos": auto_photos}
+                   **place_slugs(row.get("area", "")), "auto_photos": auto_photos, **{k: True for k in ("inland", "unnamed") if row.get(k)}}
             try:
                 await db.beaches.insert_one(doc.copy())
                 if fetch:
@@ -1632,8 +1632,13 @@ class OverpassTooBig(Exception):
     pass
 
 
-async def overpass_bulk(client: httpx.AsyncClient, box: tuple, first: int) -> list:
-    q = BULK_Q.format(b=f"{box[0]},{box[2]},{box[1]},{box[3]}")
+BULK_ALL_Q = ('[out:json][timeout:150];way["natural"="coastline"]({b})->.c;nwr["natural"="beach"]({b})->.a;'
+              '.a out tags center;nwr.a(around.c:1500);out ids;')
+BULK_ALL_RUN = "osm-bulk-every-beach-2026-12"
+
+
+async def overpass_bulk(client: httpx.AsyncClient, box: tuple, first: int, query: str = BULK_Q) -> list:
+    q = query.format(b=f"{box[0]},{box[2]},{box[1]},{box[3]}")
     errors = 0
     for i in range(len(BULK_OVERPASS)):
         url = BULK_OVERPASS[(first + i) % len(BULK_OVERPASS)]
@@ -1702,45 +1707,56 @@ BULK_RUN = "osm-bulk-coast-2026-12"
 BULK_STEP = 3.0
 
 
-async def bulk_worker(n: int, places: Places) -> None:
-    async with httpx.AsyncClient(timeout=150, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool)"}) as client:
+async def bulk_worker(n: int, places: Places, every: bool = False) -> None:
+    tiles_db, query, run = (db.bulk_tiles_all, BULK_ALL_Q, BULK_ALL_RUN) if every else (db.bulk_tiles, BULK_Q, BULK_RUN)
+    async with httpx.AsyncClient(timeout=170, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool)"}) as client:
         while True:
-            t = await db.bulk_tiles.find_one_and_update({"status": "todo"}, {"$set": {"status": "doing"}}, sort=[("priority", -1)])
+            t = await tiles_db.find_one_and_update({"status": "todo"}, {"$set": {"status": "doing"}}, sort=[("priority", -1)])
             if not t:
                 return
             box = tuple(t["box"])
             try:
-                els = await overpass_bulk(client, box, n)
+                els = await overpass_bulk(client, box, n, query)
             except OverpassTooBig:
                 half_la, half_lo = (box[1] - box[0]) / 2, (box[3] - box[2]) / 2
                 kids = [{"box": [box[0] + i * half_la, box[0] + (i + 1) * half_la, box[2] + j * half_lo, box[2] + (j + 1) * half_lo], "status": "todo", "priority": t["priority"]}
                         for i in range(2) for j in range(2)]
-                await db.bulk_tiles.insert_many(kids)
-                await db.bulk_tiles.update_one({"_id": t["_id"]}, {"$set": {"status": "split"}})
+                await tiles_db.insert_many(kids)
+                await tiles_db.update_one({"_id": t["_id"]}, {"$set": {"status": "split"}})
                 continue
             except httpx.HTTPError as exc:
                 logger.info("bulk osm %s busy: %s", box, exc)
-                await db.bulk_tiles.update_one({"_id": t["_id"]}, {"$set": {"status": "todo"}, "$inc": {"tries": 1, "priority": -1}})
+                await tiles_db.update_one({"_id": t["_id"]}, {"$set": {"status": "todo"}, "$inc": {"tries": 1, "priority": -1}})
                 await asyncio.sleep(90)
                 continue
             rows, seen = [], set()
+            sea = {(e["type"], e["id"]) for e in els if "tags" not in e and "center" not in e and "lat" not in e} if every else set()
             for e in els:
+                if every and "tags" not in e:
+                    continue
                 tags = e.get("tags", {})
                 name = (tags.get("name:en") or tags.get("name") or "").strip()
                 lat, lon = (e.get("lat"), e.get("lon")) if e["type"] == "node" else ((e.get("center") or {}).get("lat"), (e.get("center") or {}).get("lon"))
-                if not name or lat is None or name.lower() in GENERIC_BEACH or re.search(r"(?i)naturist|nudist|\bfkk\b", name) or tags.get("access") == "private":
+                if every and (not name or name.lower() in GENERIC_BEACH):
+                    name = ""
+                if (not name and not every) or lat is None or name.lower() in GENERIC_BEACH or re.search(r"(?i)naturist|nudist|\bfkk\b", name) or tags.get("access") == "private":
                     continue
                 if not (box[0] <= lat < box[1] and box[2] <= lon < box[3]) or (name.lower(), round(lat, 3), round(lon, 3)) in seen:
                     continue
                 seen.add((name.lower(), round(lat, 3), round(lon, 3)))
-                rows.append({"name": name[:120], "lat": lat, "lon": lon})
+                row = {"name": name[:120], "lat": lat, "lon": lon}
+                if every and (e["type"], e["id"]) not in sea:
+                    row["inland"] = True
+                rows.append(row)
             fresh = [r for r in rows if not await is_known_beach(r)]
             if fresh:
                 for r, area in zip(fresh, await places.areas([(r["lat"], r["lon"]) for r in fresh])):
                     r["area"] = area
+                    if not r["name"]:
+                        r["name"], r["unnamed"] = f"Beach near {area.split(',')[0].strip() or 'the coast'}", True
                 await remember_beaches(fresh, fetch=False)
-            await db.bulk_tiles.update_one({"_id": t["_id"]}, {"$set": {"status": "done", "found": len(rows), "added": len(fresh), "at": now_iso()}})
-            await db.seed_runs.update_one({"run": BULK_RUN}, {"$inc": {"found": len(fresh), "tiles": 1}}, upsert=True)
+            await tiles_db.update_one({"_id": t["_id"]}, {"$set": {"status": "done", "found": len(rows), "added": len(fresh), "at": now_iso()}})
+            await db.seed_runs.update_one({"run": run}, {"$inc": {"found": len(fresh), "tiles": 1}}, upsert=True)
             await asyncio.sleep(1)
 
 
@@ -1757,9 +1773,21 @@ async def bulk_osm_import() -> None:
     await db.bulk_tiles.update_many({"status": "doing"}, {"$set": {"status": "todo"}})
     places = Places()
     await places.learn()
-    await asyncio.gather(*(bulk_worker(i, places) for i in range(2)))
-    await db.seed_runs.update_one({"run": BULK_RUN}, {"$set": {"count": 1, "created_at": now_iso()}}, upsert=True)
-    logger.info("bulk osm import finished")
+    if not (await db.seed_runs.find_one({"run": BULK_RUN}) or {}).get("count"):
+        await asyncio.gather(*(bulk_worker(i, places) for i in range(2)))
+        await db.seed_runs.update_one({"run": BULK_RUN}, {"$set": {"count": 1, "created_at": now_iso()}}, upsert=True)
+        logger.info("bulk osm import finished")
+    if (await db.seed_runs.find_one({"run": BULK_ALL_RUN}) or {}).get("count"):
+        return
+    if not await db.bulk_tiles_all.find_one({}, {"_id": 1}):
+        old = {tuple(t["box"]): t.get("priority", 0) async for t in db.bulk_tiles.find({"status": {"$ne": "split"}}, {"_id": 0, "box": 1, "priority": 1})}
+        await db.bulk_tiles_all.insert_many([{"box": [la * BULK_STEP, (la + 1) * BULK_STEP, lo * BULK_STEP, (lo + 1) * BULK_STEP], "status": "todo",
+                                              "priority": old.get((la * BULK_STEP, (la + 1) * BULK_STEP, lo * BULK_STEP, (lo + 1) * BULK_STEP), 0)}
+                                             for la in range(int(-57 // BULK_STEP), int(81 // BULK_STEP)) for lo in range(int(-180 // BULK_STEP), int(180 // BULK_STEP))])
+    await db.bulk_tiles_all.update_many({"status": "doing"}, {"$set": {"status": "todo"}})
+    await asyncio.gather(*(bulk_worker(i, places, every=True) for i in range(2)))
+    await db.seed_runs.update_one({"run": BULK_ALL_RUN}, {"$set": {"count": 1, "created_at": now_iso()}}, upsert=True)
+    logger.info("every-beach osm import finished")
 
 
 async def seed_coasts() -> None:
@@ -1991,7 +2019,7 @@ async def beach_pins(grid: float = Query(default=1.0, ge=0.001, le=5), s: float 
     match = {"lat": {"$gte": s, "$lte": n}, **({"lon": lon} if lon else {}), **(wrap or {})}
     pins = await db.beaches.aggregate([
         {"$match": match},
-        {"$sort": {"views": -1}},
+        {"$sort": {"unnamed": 1, "views": -1}},
         {"$group": {"_id": {"a": {"$floor": {"$divide": ["$lat", grid]}}, "o": {"$floor": {"$divide": ["$lon", grid]}}},
                     "slug": {"$first": "$slug"}, "name": {"$first": "$name"}, "area": {"$first": "$area"}, "lat": {"$first": "$lat"}, "lon": {"$first": "$lon"}, "n": {"$sum": 1}}},
         {"$project": {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1, "n": 1}}, {"$limit": 2500}], allowDiskUse=True).to_list(2500)
@@ -2056,7 +2084,7 @@ async def beach_page(slug: str):
     own = [{**{k: p[k] for k in SCENE_KEYS if p.get(k) is not None}, "km": round(km_between(here, (p["lat"], p["lon"])), 1)} for p in stored if p["url"] not in seen]
     best = [p for p in own if p.get("quality")]
     photos = (best + sorted([p for p in own if not p.get("quality")] + picked, key=lambda p: p["km"]))[:12]
-    return {**{k: b[k] for k in ("slug", "name", "area", "lat", "lon")}, "conditions": conditions, "safety": swim_safety(conditions, b["lat"]),
+    return {**{k: b[k] for k in ("slug", "name", "area", "lat", "lon")}, "inland": bool(b.get("inland")), "unnamed": bool(b.get("unnamed")), "conditions": conditions, "safety": swim_safety(conditions, b["lat"]),
             "photos": [coastal_out(p, owners.get(p["owner_id"])) for p in ups] + photos}
 
 
@@ -2120,7 +2148,7 @@ SITEMAP_PAGE = 10000
 
 @api.get("/sitemap-index.xml")
 async def sitemap_index():
-    pages = max(1, math.ceil(await db.beaches.count_documents({}) / SITEMAP_PAGE))
+    pages = max(1, math.ceil(await db.beaches.count_documents({"unnamed": {"$ne": True}}) / SITEMAP_PAGE))
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     items = ["<sitemap><loc>https://tide.cool/sitemap-pages.xml</loc></sitemap>"] + [
         f"<sitemap><loc>https://tide.cool/api/sitemap-beaches.xml?page={i}</loc><lastmod>{today}</lastmod></sitemap>" for i in range(1, pages + 1)]
@@ -2131,7 +2159,7 @@ async def sitemap_index():
 @api.get("/sitemap-beaches.xml")
 async def beach_sitemap(page: int = Query(default=1, ge=1, le=60)):
     site = "https://tide.cool"
-    docs = await db.beaches.find({}, {"_id": 0, "slug": 1, "lat": 1, "lon": 1}).sort("slug", 1).skip((page - 1) * SITEMAP_PAGE).limit(SITEMAP_PAGE).to_list(SITEMAP_PAGE)
+    docs = await db.beaches.find({"unnamed": {"$ne": True}}, {"_id": 0, "slug": 1, "lat": 1, "lon": 1}).sort("slug", 1).skip((page - 1) * SITEMAP_PAGE).limit(SITEMAP_PAGE).to_list(SITEMAP_PAGE)
     pics: dict = {}
     if docs:
         async for p in db.beach_photos.find({"slug": {"$gte": docs[0]["slug"], "$lte": docs[-1]["slug"]}, "photos.0": {"$exists": True}},
@@ -4340,9 +4368,9 @@ async def beaches_near(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=
     here = (round(lat, 2), round(lon, 2))
     span = min(0.6 / max(math.cos(math.radians(here[0])), 0.2), 3)
     rows = await db.beaches.find({"lat": {"$gt": here[0] - 0.6, "$lt": here[0] + 0.6}, "lon": {"$gt": here[1] - span, "$lt": here[1] + span}},
-                                 {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1}).to_list(3000)
+                                 {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1, "unnamed": 1}).to_list(5000)
     rows = [{**r, "km": round(km_between(here, (r["lat"], r["lon"])), 1)} for r in rows if r.get("slug") and r["name"].strip().lower() not in GENERIC_BEACH]
-    rows = sorted([r for r in rows if r["km"] <= 60], key=lambda r: r["km"])[:12]
+    rows = sorted([r for r in rows if r["km"] <= 60], key=lambda r: r["km"] + (15 if r.pop("unnamed", False) else 0))[:12]
     galleries = await asyncio.gather(*(beach_gallery(r) for r in rows), return_exceptions=True)
     used, items = set(), []
     for r, g in zip(rows, galleries):
@@ -4423,7 +4451,7 @@ def search_score(r: dict, q: str, bias: Optional[tuple]) -> float:
         score += 40
     elif ql in f"{name} {area}":
         score += 25
-    score += min(r.get("views") or 0, 500) / 50 + (3 if r.get("photo_count") else 0)
+    score += min(r.get("views") or 0, 500) / 50 + (3 if r.get("photo_count") else 0) - (30 if r.get("unnamed") else 0)
     if bias:
         score += max(0, 20 - km_between(bias, (r["lat"], r["lon"])) / 50)
     return score
@@ -4478,10 +4506,10 @@ async def search_beaches(q: str = Query(min_length=2, max_length=80), lat: Optio
         return await with_swim_safety(BEACH_SEARCH_CACHE[key])
     words = [re.escape(w) for w in q.strip().split() if w]
     pool = await db.beaches.find({"$and": [{"$or": [{"name": {"$regex": w, "$options": "i"}}, {"area": {"$regex": w, "$options": "i"}}]} for w in words]},
-                                 {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1, "views": 1, "photo_count": 1}).limit(400).to_list(400)
+                                 {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1, "views": 1, "photo_count": 1, "unnamed": 1}).limit(400).to_list(400)
     known = sorted(pool, key=lambda r: -search_score(r, q, bias))[:6]
     for r in known:
-        r.pop("views", None), r.pop("photo_count", None)
+        r.pop("views", None), r.pop("photo_count", None), r.pop("unnamed", None)
     try:
         found = await find_beaches(q.strip(), bias=bias)
     except HTTPException:

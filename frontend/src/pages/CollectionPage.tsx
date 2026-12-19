@@ -64,7 +64,7 @@ export default function CollectionPage() {
   const { key = "" } = useParams();
   const [c, setC] = useState<Collection | null | undefined>(undefined);
   useEffect(() => { setC(undefined); api<Collection>(`/collections/${key}`).then(setC).catch(() => setC(null)); }, [key]);
-  usePageMeta(c ? `${c.title} · beach collections · Tide` : "Beach collections · Tide", c?.blurb ?? "Themed beach lists on Tide.", `/collections/${key}`);
+  usePageMeta(c ? `${c.title} · beach collections · Tide` : "Beach collections · Tide", c ? `${c.title}: ${c.blurb}. A hand-picked list of beaches on Tide with today's tide times, sea temperature, waves and photos.` : "Themed beach lists on Tide.", `/collections/${key}`);
   const st = COLLECTION_STYLE[key] ?? COLLECTION_STYLE.coves;
   const Icon = st.icon;
   return (

@@ -46,6 +46,8 @@ import { tidyTitle } from "../components/PhotoInfoCard";
 
 interface BeachData {
   slug: string; name: string; area: string; lat: number; lon: number;
+  inland?: boolean;
+  unnamed?: boolean;
   conditions: { water_temp?: number | null; wave_height?: number | null; wave_period?: number | null } | null;
   safety?: { level: "danger" | "warn" | "ok" | "unknown"; text: string; kind?: string } | null;
   photos: (Scene & { km?: number })[];
@@ -88,10 +90,26 @@ function useBeachLd(b: BeachData | null) {
   }, [b]);
 }
 
+function NoIndex() {
+  useEffect(() => {
+    const m = document.querySelector('meta[name="robots"]');
+    const was = m?.getAttribute("content");
+    m?.setAttribute("content", "noindex, follow");
+    return () => { if (was) m?.setAttribute("content", was); };
+  }, []);
+  return null;
+}
+
 function DayTides({ b }: { b: BeachData }) {
   const [dates, setDates] = useState<string[]>([]);
   const [day, setDay] = useState(0);
-  useEffect(() => { tidesFor(b.lat, b.lon, 0).then((t) => setDates(t?.dates || [])); }, [b.lat, b.lon]);
+  useEffect(() => { if (!b.inland) tidesFor(b.lat, b.lon, 0).then((t) => setDates(t?.dates || [])); }, [b.lat, b.lon, b.inland]);
+  if (b.inland) return (
+    <section data-testid="beach-page-inland" className="rounded-3xl border border-[#1E3A57] bg-[#0B1724]/80 p-5 backdrop-blur-xl">
+      <p className="font-mono text-xs uppercase tracking-[0.25em] text-[#7DD3FC]">lake or river beach</p>
+      <p className="mt-2 text-sm text-[#C9DCEC]">this beach is inland, so there are no sea tides or waves here. water levels can still change after heavy rain, follow local signs</p>
+    </section>
+  );
   return (
     <section data-testid="beach-page-tides" className="rounded-3xl border border-[#1E3A57] bg-[#0B1724]/80 p-5 backdrop-blur-xl">
       <h2 className="font-display text-lg font-semibold">tide times</h2>
@@ -192,6 +210,7 @@ export default function BeachPage() {
   if (b === undefined) return <TideLoader full label="Finding the beach" />;
   if (b === null) return (
     <div data-testid="beach-page-missing" className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#070F18] text-[#C9DCEC]">
+      <NoIndex />
       <p>we couldn't find that beach</p><Link to="/beaches" className="text-[#7DD3FC] hover:underline">see all beaches</Link>
     </div>
   );

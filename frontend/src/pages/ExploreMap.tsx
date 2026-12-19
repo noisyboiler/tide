@@ -281,7 +281,7 @@ export default function ExploreMap() {
         <div className="pointer-events-auto flex min-w-0 items-center gap-3">
           <Link to="/" data-testid="map-back-btn" aria-label="Back to Tide" className="rounded-full border border-[#1E3A57] bg-[#0B1724]/90 p-2 hover:border-[#38BDF8]"><ArrowLeft size={18} /></Link>
           <div className="min-w-0">
-            <h1 className="font-display text-lg font-semibold">Coastal map</h1>
+            <h1 className="font-display text-lg font-semibold">Explore coastlines</h1>
             <p className="truncate font-mono text-[10px] text-[#8BA2B9]" data-testid="map-count">{inView.toLocaleString()} beaches in view{shown < inView ? " · zoom in for every pin" : ""}<span className="hidden sm:inline"> · drag, scroll or pinch to explore</span></p>
           </div>
         </div>
