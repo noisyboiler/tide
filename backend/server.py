@@ -2646,7 +2646,21 @@ async def beach_events(slug: str):
         b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "lat": 1, "lon": 1})
         saved["tz"] = await beach_tz(b["lat"], b["lon"])
         await db.beach_events.update_one({"slug": slug}, {"$set": {"tz": saved["tz"]}})
-    return {"status": status, "items": upcoming_events((saved or {}).get("items")) if fresh else [], "searched_at": (saved or {}).get("at"), "tz": (saved or {}).get("tz")}
+    items = upcoming_events((saved or {}).get("items")) if fresh else []
+    if items:
+        items = await with_tides(slug, items)
+    return {"status": status, "items": items, "searched_at": (saved or {}).get("at"), "tz": (saved or {}).get("tz")}
+
+
+async def with_tides(slug: str, items: list) -> list:
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "lat": 1, "lon": 1})
+    key = (round(b["lat"], 2), round(b["lon"], 2), datetime.now(timezone.utc).strftime("%Y-%m-%d"))
+    try:
+        week = await once(("tides", *key), lambda: week_tides_cached(*key))
+    except HTTPException:
+        return items
+    turns = {d["date"]: [{"type": e["type"], "time": e["time"]} for e in d["events"]] for d in week["days"]}
+    return [{**e, "tides": turns.get(e["date"])} for e in items]
 
 
 async def beach_tz(lat: float, lon: float) -> Optional[str]:
