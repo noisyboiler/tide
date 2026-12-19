@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ArrowDown, CalendarCheck, Waves } from "lucide-react";
 import { api } from "../lib/api";
 import { round, weatherLook } from "../lib/weather";
+import { PlannerNearby } from "./PlannerNearby";
 
 interface PlanDay { date: string; label: string; score: number; weather: { code: number; max: number; rain: number | null; wind: number }; weather_score: number;
   swim_score: number | null; wave_height: number | null; water_temp: number | null; daylight_lows: string[] }
@@ -16,7 +17,7 @@ function why(d: PlanDay) {
     d.daylight_lows.length ? `low tide ${d.daylight_lows.join(" & ")} in daylight` : "no low tide in daylight"].filter(Boolean) as string[];
 }
 
-export function BeachPlanner({ slug }: { slug: string }) {
+export function BeachPlanner({ slug, name }: { slug: string; name: string }) {
   const [p, setP] = useState<{ days: PlanDay[]; best: string | null } | null | undefined>(undefined);
   useEffect(() => { setP(undefined); api<{ days: PlanDay[]; best: string | null }>(`/beach-pages/${slug}/planner`).then(setP).catch(() => setP(null)); }, [slug]);
   if (!p?.days.length) return null;
@@ -49,6 +50,7 @@ export function BeachPlanner({ slug }: { slug: string }) {
           );
         })}
       </div>
+      <PlannerNearby slug={slug} name={name} score={best.score} />
       <p className="mt-3 text-[10px] text-[#577390]">mixes the weather, waves, sea temperature and whether low tide falls in daylight. a forecast, not a safety check</p>
     </section>
   );

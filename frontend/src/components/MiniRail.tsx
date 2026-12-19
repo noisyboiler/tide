@@ -1,4 +1,5 @@
 import { SeaSoundsToggle } from "./SeaSounds";
+import { InstallApp } from "./InstallApp";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Instagram, LogOut, PenLine } from "lucide-react";
@@ -64,6 +65,7 @@ export function MiniRail({ nav, onCompose, onInstagram, onOpen, unread }: { nav:
         <LogOut size={13} /> sign out
       </button>
       <SeaSoundsToggle className="px-1 font-mono text-[9px] text-[#577390]/70 transition-colors hover:text-[#C9DCEC]" />
+      <InstallApp className="px-1 font-mono text-[9px] text-[#577390]/70 transition-colors hover:text-[#C9DCEC]" />
     </div>
   );
 }

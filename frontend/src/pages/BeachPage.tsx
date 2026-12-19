@@ -204,7 +204,7 @@ export default function BeachPage() {
           <Conditions b={b} />
         </div>
         <BeachWeather lat={b.lat} lon={b.lon} name={b.name} />
-        <BeachPlanner slug={b.slug} />
+        <BeachPlanner slug={b.slug} name={b.name} />
         <div className="mt-10"><Photos b={b} /></div>
         {walksNear(b.lat, b.lon).map((w) => <div key={w.id} className="mt-6"><TidalWalkCard w={w} /></div>)}
         <div className="mt-6"><LowTideWalks slug={b.slug} lat={b.lat} lon={b.lon} /></div>

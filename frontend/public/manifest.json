@@ -1,0 +1,22 @@
+{
+  "name": "Tide · tides and beaches",
+  "short_name": "Tide",
+  "description": "Tide times, swim conditions, weather, webcams and beach events for beaches around the world.",
+  "id": "/",
+  "start_url": "/?source=app",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#070F18",
+  "theme_color": "#070F18",
+  "categories": ["travel", "weather", "sports"],
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Coastal map", "url": "/map", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "All beaches", "url": "/beaches", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

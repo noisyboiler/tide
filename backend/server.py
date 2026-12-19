@@ -2751,6 +2751,31 @@ async def weather(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180,
     return await get_weather(lat, lon)
 
 
+PLANNER_NEAR_CACHE: dict = {}
+
+
+@api.get("/beach-pages/{slug}/planner-nearby")
+async def planner_nearby(slug: str):
+    key = (slug, datetime.now(timezone.utc).strftime("%Y-%m-%dT%H"))
+    if key in PLANNER_NEAR_CACHE:
+        return PLANNER_NEAR_CACHE[key]
+    near = (await nearby_beaches(slug))["items"]
+    plans = await asyncio.gather(*(beach_planner(n["slug"]) for n in near), return_exceptions=True)
+    items = []
+    for n, p in zip(near, plans):
+        if isinstance(p, Exception) or not p.get("best"):
+            continue
+        best = next(d for d in p["days"] if d["date"] == p["best"])
+        items.append({"slug": n["slug"], "name": n["name"], "km": n["km"], "date": best["date"], "label": best["label"], "score": best["score"],
+                      "weather": best["weather"], "wave_height": best["wave_height"], "water_temp": best["water_temp"], "daylight_lows": best["daylight_lows"]})
+    items.sort(key=lambda r: (-r["score"], r["km"]))
+    result = {"items": items}
+    if len(PLANNER_NEAR_CACHE) > 2000:
+        PLANNER_NEAR_CACHE.clear()
+    PLANNER_NEAR_CACHE[key] = result
+    return result
+
+
 def weather_points(d: dict) -> Optional[int]:
     if None in (d["code"], d["max"], d["rain"], d["wind"]):
         return None

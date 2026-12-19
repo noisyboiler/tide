@@ -12,6 +12,7 @@ import { CalmestNearMe } from "../components/CalmestNearMe";
 import { FocusPlace, useFocusPlace } from "../lib/focusPlace";
 import { setSeaWave } from "../lib/seaAmbience";
 import { SeaSoundsToggle } from "../components/SeaSounds";
+import { InstallApp } from "../components/InstallApp";
 import { CamOfTheDay } from "../components/CamOfTheDay";
 import { EventsNearMe } from "../components/EventsNearMe";
 import { WeatherNow } from "../components/WeatherNow";
@@ -104,7 +105,7 @@ export default function Landing() {
       <div className="fixed left-1/2 top-20 z-30 -translate-x-1/2 sm:top-6">
         <BeachSearch />
       </div>
-      <div className="fixed bottom-6 left-4 z-30 sm:bottom-20 sm:left-10"><SeaSoundsToggle pill /></div>
+      <div className="fixed bottom-6 left-4 z-30 flex gap-2 sm:bottom-20 sm:left-10"><SeaSoundsToggle pill /><InstallApp pill /></div>
       <nav className="fixed bottom-1.5 left-6 z-20 flex gap-4 font-mono text-[10px] text-[#8BA2B9] opacity-30 transition-opacity duration-300 hover:opacity-100 focus-within:opacity-100 sm:bottom-8 sm:left-10" data-testid="landing-footer-links">
         <Link to="/map" data-testid="landing-map-link" className="hover:text-[#F0F9FF]">coastal map</Link>
         <Link to="/beaches" data-testid="landing-beaches-link" className="hover:text-[#F0F9FF]">beaches</Link>
