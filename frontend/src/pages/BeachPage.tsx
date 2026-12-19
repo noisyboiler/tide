@@ -231,11 +231,11 @@ export default function BeachPage() {
         <div className="mt-6"><LowTideWalks slug={b.slug} lat={b.lat} lon={b.lon} /></div>
         <SunTimes slug={b.slug} />
         <MoonTides slug={b.slug} lat={b.lat} />
-        <AuroraCard slug={b.slug} lat={b.lat} />
         <BeachWebcams slug={b.slug} name={b.name} />
         <BeachEvents slug={b.slug} name={b.name} auto />
         <NearbyBeaches slug={b.slug} />
         {user && <section className="mt-10 max-w-md rounded-3xl border border-[#1E3A57] bg-[#0B1724]/80 p-5 text-[#C9DCEC]"><BeachWaves lat={b.lat} lon={b.lon} /></section>}
+        <AuroraCard slug={b.slug} lat={b.lat} />
         <p className="mt-14 font-mono text-[10px] text-[#577390]">tides, weather and sea data: Open-Meteo · beach data © OpenStreetMap contributors</p>
       </div>
     </div>
