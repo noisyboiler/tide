@@ -1566,19 +1566,24 @@ async def seed_coasts() -> None:
 
 
 EUROPE_RUN = "europe-wikidata-2026-12"
+SA_BOX = (-60, 16, -95, -30)
 EUROPE = [("Q142", "France"), ("Q29", "Spain"), ("Q45", "Portugal"), ("Q38", "Italy"), ("Q41", "Greece"), ("Q27", "Ireland"),
           ("Q145", "United Kingdom"), ("Q224", "Croatia"), ("Q229", "Cyprus"), ("Q233", "Malta"), ("Q222", "Albania"), ("Q236", "Montenegro"),
           ("Q225", "Bosnia and Herzegovina"), ("Q215", "Slovenia"), ("Q219", "Bulgaria"), ("Q218", "Romania"), ("Q212", "Ukraine"),
           ("Q20", "Norway"), ("Q34", "Sweden"), ("Q33", "Finland"), ("Q35", "Denmark"), ("Q183", "Germany"), ("Q55", "Netherlands"),
           ("Q31", "Belgium"), ("Q36", "Poland"), ("Q37", "Lithuania"), ("Q211", "Latvia"), ("Q191", "Estonia"), ("Q189", "Iceland"),
           ("Q235", "Monaco"), ("Q4628", "Faroe Islands"), ("Q1410", "Gibraltar"), ("Q9676", "Isle of Man"), ("Q25230", "Guernsey"), ("Q785", "Jersey"),
-          ("Q43", "Turkey", (40.0, 42.2, 25.9, 29.1)), ("Q159", "Russia", (41.0, 72.0, 19.0, 60.0))]
+          ("Q43", "Turkey", (40.0, 42.2, 25.9, 29.1)), ("Q159", "Russia", (41.0, 72.0, 19.0, 60.0)),
+          ("Q155", "Brazil", SA_BOX), ("Q414", "Argentina", SA_BOX), ("Q298", "Chile", (-60, -17, -110, -60)), ("Q419", "Peru", SA_BOX), ("Q739", "Colombia", (-5, 16, -82, -66)),
+          ("Q717", "Venezuela", SA_BOX), ("Q736", "Ecuador", SA_BOX), ("Q77", "Uruguay", SA_BOX), ("Q734", "Guyana", SA_BOX), ("Q730", "Suriname", SA_BOX),
+          ("Q142", "French Guiana", (1.5, 6.5, -55, -51)), ("Q145", "Falkland Islands", (-53, -50.5, -62, -57))]
 WIKIDATA_Q = """SELECT ?b ?bLabel ?coord (SAMPLE(?townLabel) AS ?town) (SAMPLE(?regLabel) AS ?region) WHERE {
   ?b wdt:P31/wdt:P279* wd:Q40080; wdt:P17 wd:%s; wdt:P625 ?coord.
-  OPTIONAL { ?b wdt:P131 ?t. ?t rdfs:label ?townLabel. FILTER(LANG(?townLabel)="en") }
-  OPTIONAL { ?b wdt:P131+ ?reg. ?reg wdt:P31/wdt:P279* wd:Q10864048. ?reg rdfs:label ?regLabel. FILTER(LANG(?regLabel)="en") }
+  OPTIONAL { ?b wdt:P131 ?t. ?t rdfs:label ?townLabel. FILTER(LANG(?townLabel) IN ("en", "es", "pt", "fr", "nl")) }
+  OPTIONAL { ?b wdt:P131+ ?reg. ?reg wdt:P31/wdt:P279* wd:Q10864048. ?reg rdfs:label ?regLabel. FILTER(LANG(?regLabel) IN ("en", "es", "pt", "fr", "nl")) }
   SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul,fr,es,pt,it,el,de,nl,hr,sv,no,da,fi,pl". ?b rdfs:label ?bLabel. }
 } GROUP BY ?b ?bLabel ?coord"""
+NOT_BEACH = re.compile(r"(?i)^(salar|salina|laguna|lago|lake|reservoir|embalse)\b")
 POINT_RE = re.compile(r"Point\(([-\d.eE]+) ([-\d.eE]+)\)")
 
 
@@ -1597,7 +1602,7 @@ async def wikidata_beaches(qid: str, country: str, box: tuple = (27, 72, -32, 45
     for x in r.json()["results"]["bindings"]:
         m = POINT_RE.match(x["coord"]["value"])
         name = x["bLabel"]["value"].strip()
-        if not m or re.fullmatch(r"Q\d+", name) or name.lower() in GENERIC_BEACH or "naturist" in name.lower():
+        if not m or re.fullmatch(r"Q\d+", name) or name.lower() in GENERIC_BEACH or "naturist" in name.lower() or NOT_BEACH.match(name):
             continue
         lon, lat = float(m.group(1)), float(m.group(2))
         if not (box[0] <= lat <= box[1] and box[2] <= lon <= box[3]) or (qid == "Q43" and not european_turkey(lat, lon)):
