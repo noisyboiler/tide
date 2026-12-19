@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { EigengrauToggle } from "../components/EigengrauPlayer";
 import { CalmerNearby } from "../components/CalmerNearby";
 import { SafetyBadge } from "../components/SafetyBadge";
 import { Link } from "react-router-dom";
@@ -101,6 +102,7 @@ export default function Landing() {
         <Link to="/privacy" data-testid="landing-privacy-link" className="hover:text-[#F0F9FF]">privacy</Link>
         <Link to="/data-deletion" data-testid="landing-data-deletion-link" className="hover:text-[#F0F9FF]">data deletion</Link>
         <Link to="/sitemap" data-testid="landing-sitemap-link" className="hover:text-[#F0F9FF]">site map</Link>
+        <EigengrauToggle />
         <a href="mailto:noisyboiler@googlemail.com" data-testid="landing-contact-link" className="hover:text-[#F0F9FF]">contact: noisyboiler@googlemail.com</a>
         <a href="https://eigengrau.life/" target="_blank" rel="noopener noreferrer" data-testid="landing-eigengrau-link" className="hover:text-[#F0F9FF]">eigengrau</a>
         <ShowHiddenLink className="hover:text-[#F0F9FF]" />
