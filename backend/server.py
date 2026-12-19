@@ -3168,7 +3168,11 @@ async def get_news(topic: str) -> dict:
         NEWS_JOBS[topic] = True
         spawn(refresh_news(topic))
     since = (datetime.now(timezone.utc) - timedelta(days=NEWS_TOPICS[topic][1])).strftime("%Y-%m-%d")
-    return {"items": [x for x in doc.get("items") or [] if x["date"] >= since], "updating": topic in NEWS_JOBS}
+    items = doc.get("items") or []
+    recent = [x for x in items if x["date"] >= since]
+    failing = (doc.get("failed_at") or 0) > (doc.get("at") or 0)
+    return {"items": recent or items, "updating": topic in NEWS_JOBS, "stale": failing or (not recent and bool(items)),
+            "updated_at": datetime.fromtimestamp(doc["at"], timezone.utc).isoformat() if doc.get("at") else None}
 
 
 @api.get("/shark-news")

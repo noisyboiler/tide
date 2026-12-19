@@ -16,7 +16,12 @@ const day = (d?: string | null) => (d ? new Date(`${d}T12:00:00`).toLocaleDateSt
 export function NewsBox({ topic, className = "" }: { topic: keyof typeof TOPICS; className?: string }) {
   const t = TOPICS[topic];
   const [items, setItems] = useState<Story[] | null>(null);
-  useEffect(() => { api<{ items: Story[] }>(t.path).then((r) => setItems(r.items)).catch(() => setItems([])); }, [t.path]);
+  const [stale, setStale] = useState<string | null>(null);
+  useEffect(() => {
+    api<{ items: Story[]; stale?: boolean; updated_at?: string | null }>(t.path)
+      .then((r) => { setItems(r.items); setStale(r.stale && r.updated_at ? new Date(r.updated_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : null); })
+      .catch(() => setItems([]));
+  }, [t.path]);
   if (!items?.length) return null;
   return (
     <section data-testid={`${topic}-news`} className={`${className} max-w-2xl rounded-3xl border border-[#1E3A57]/70 bg-[#070F18]/60 p-4 backdrop-blur-md`}>
@@ -35,6 +40,7 @@ export function NewsBox({ topic, className = "" }: { topic: keyof typeof TOPICS;
           </li>
         ))}
       </ul>
+      {stale && <p data-testid={`${topic}-news-stale`} className="mt-1 font-mono text-[10px] text-[#FCD34D]">new stories can't be fetched right now · showing the last ones found on {stale}</p>}
       <p className="mt-1 text-[9px] text-[#577390]">{t.note}</p>
     </section>
   );
