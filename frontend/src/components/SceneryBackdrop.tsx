@@ -1,3 +1,4 @@
+import { EigengrauToggle } from "./EigengrauPlayer";
 import { useCallback, useEffect, useState } from "react";
 import { ArrowRight, Heart, Moon, Volume2, VolumeX } from "lucide-react";
 import { startSea, stopSea } from "../lib/seaSounds";
@@ -65,6 +66,7 @@ function SceneControls({ current, bg, busy, setCover, onCalm, sound, toggleSound
         )}
         </FocusMap>
         <TideSearch align="start" />
+      <EigengrauToggle pill />
         <NearestBeachButton align="start" />
         <button data-testid="change-scene-btn" onClick={swap} disabled={busy} aria-label={cycleFavs ? "Next favourite scene" : "Change scene"} title={cycleFavs ? `next favourite (${favs.length})` : "next view"}
           className="tide-btn cursor-tide-logo flex h-12 w-12 items-center justify-center rounded-full bg-[#38BDF8] text-[#070F18] shadow-[0_0_24px_rgba(56,189,248,0.35)] hover:bg-[#7DD3FC] disabled:opacity-60">

@@ -1,3 +1,4 @@
+import { EigengrauToggle } from "./EigengrauPlayer";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Instagram, LogOut, PenLine } from "lucide-react";
@@ -62,8 +63,7 @@ export function MiniRail({ nav, onCompose, onInstagram, onOpen, unread }: { nav:
         className="flex items-center gap-1.5 rounded-lg px-1.5 py-1 text-[11px] text-[#8BA2B9] transition-colors hover:bg-[#102235] hover:text-[#FF6B6B]">
         <LogOut size={13} /> sign out
       </button>
-      <a href="https://eigengrau.life/" target="_blank" rel="noopener noreferrer" data-testid="mini-eigengrau-link"
-        className="px-1 font-mono text-[9px] text-[#577390]/70 transition-colors hover:text-[#C9DCEC]">eigengrau</a>
+      <EigengrauToggle className="px-1 font-mono text-[9px] text-[#577390]/70 transition-colors hover:text-[#C9DCEC]" />
     </div>
   );
 }

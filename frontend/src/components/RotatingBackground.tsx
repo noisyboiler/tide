@@ -1,3 +1,4 @@
+import { EigengrauToggle } from "./EigengrauPlayer";
 import { useCallback, useEffect, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { API } from "../lib/api";
@@ -131,6 +132,7 @@ export function NextViewButton({ onNext, bg, total }: Controls) {
         )}
         </FocusMap>
       <TideSearch />
+      <EigengrauToggle pill />
       <NearestBeachButton />
       <button data-testid="next-background-btn" onClick={onNext} disabled={!total} aria-label="Show the next coastal view" title="next view"
         className="tide-btn cursor-tide-logo flex h-12 w-12 items-center justify-center rounded-full bg-[#38BDF8] text-[#070F18] shadow-[0_0_24px_rgba(56,189,248,0.35)] hover:bg-[#7DD3FC] disabled:opacity-40">
