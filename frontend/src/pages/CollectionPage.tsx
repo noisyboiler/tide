@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Gem, Snowflake, TreePalm, Video, Waves } from "lucide-react";
+import { ArrowLeft, ArrowRight, Gem, Snowflake, Sun, TreePalm, Video, Waves } from "lucide-react";
 import { Cam, WebcamViewer } from "../components/BeachWebcams";
 import { api, mediaUrl } from "../lib/api";
 import { usePageMeta } from "../lib/seo";
@@ -13,9 +13,10 @@ export const COLLECTION_STYLE: Record<string, { icon: typeof Waves; colour: stri
   surf: { icon: Waves, colour: "#38BDF8" },
   family: { icon: TreePalm, colour: "#34D399" },
   coves: { icon: Gem, colour: "#FBBF24" },
+  baltic: { icon: Sun, colour: "#FDE68A" },
   polar: { icon: Snowflake, colour: "#A5F3FC" },
 };
-const LABEL: Record<string, string> = { surf: "surf today", family: "calm for families", coves: "hidden coves", polar: "ice and penguins" };
+const LABEL: Record<string, string> = { surf: "surf today", family: "calm for families", coves: "hidden coves", baltic: "Baltic summer", polar: "ice and penguins" };
 
 function Card({ b }: { b: Item }) {
   const [broken, setBroken] = useState(false);

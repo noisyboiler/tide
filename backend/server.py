@@ -2331,6 +2331,7 @@ COLLECTIONS = {
     "surf": {"title": "surf today", "blurb": "rideable waves of 1 to 2.5 m from today's sea readings. for surfers, not swimmers: check local conditions"},
     "family": {"title": "calm for families", "blurb": "flat water under half a metre and the warmest seas right now"},
     "coves": {"title": "hidden coves", "blurb": "small coves, calas and calanques tucked into the coast"},
+    "baltic": {"title": "Baltic summer", "blurb": "long sandy Baltic shores where the water warms up most in summer: Polish dunes, the Curonian Spit, Jūrmala, Pärnu and the German islands"},
     "polar": {"title": "ice and penguins", "blurb": "the wildest beaches at the ends of the earth, from Antarctic penguin shores to Arctic ice coasts, with live cams from the polar stations. look, don't swim"},
 }
 COLLECTION_CACHE: dict = {}
@@ -2362,7 +2363,35 @@ async def polar_collection() -> list[dict]:
     return rows[:120]
 
 
+BALTIC_SAND = re.compile(r"(?i)sand|plaż|plaz|pludmal|paplūd|paplud|rand\b|strand|hiekka|düne|dune|kopos|kopa|smiltyn|nida|jūrmal|jurmal|pärnu|parnu|sopot|łeba|leba|hel\b|usedom|rügen|ruegen|warnem|ahlbeck|heringsdorf|binz|palanga|liepāj|liepaj|ventspil|saulkrast|pirita|narva|yyteri|hanko|åhus|ystad|falsterbo|tylösand|böda|tofta|sudersand")
+BALTIC_SKIP = re.compile(r"(?i)nudy|naturis|nudist|fkk|psów|psow|dog|hunde|koer|suņ|šun|\d")
+BALTIC_WARM = re.compile(r"(?i)poland|lithuania|latvia|pärnu|parnu|gulf of riga|riga|mecklenburg|kaliningrad|jūrmala|jurmala|saulkrasti")
+
+
+async def baltic_collection() -> list[dict]:
+    rows = await db.beaches.find({"lat": {"$gte": 53.8, "$lte": 66.0}, "lon": {"$gte": 10.3, "$lte": 30.5}, "area": {"$not": re.compile("Norway")}},
+                                 {**BEACH_ROW, "photo_count": 1}).to_list(5000)
+    cells = {g["cell"]: g for g in await sea_grid()}
+    def score(b: dict) -> float:
+        t = (cells.get(grid_key(b["lat"], b["lon"])) or {}).get("temp")
+        b["temp"] = t
+        return (3 if BALTIC_SAND.search(f"{b['name']} {b['area']}") else 0) + (2 if BALTIC_WARM.search(b["area"]) else 0) \
+            + (1.5 if b.get("photo_count") else 0) - max(0, b["lat"] - 56) * 0.4 + (t or 0) * 0.1 + min(b.get("views") or 0, 50) / 50
+    rows = [b for b in rows if not BALTIC_SKIP.search(b["name"])]
+    rows.sort(key=score, reverse=True)
+    out, per_town = [], {}
+    for b in rows:
+        town = b["area"].split(",")[0].strip().lower()
+        if per_town.get(town, 0) >= 2:
+            continue
+        per_town[town] = per_town.get(town, 0) + 1
+        out.append(b)
+    return out[:120]
+
+
 async def collection_rows(key: str) -> list[dict]:
+    if key == "baltic":
+        return await baltic_collection()
     if key == "polar":
         return await polar_collection()
     if key == "coves":
@@ -2423,7 +2452,7 @@ async def collection(key: str):
     if hit and hit[0] > time.time() - (480 if key == "polar" else 1200):
         return hit[1]
     rows = await collection_rows(key)
-    if key not in ("coves", "polar"):
+    if key not in ("coves", "polar", "baltic"):
         async with httpx.AsyncClient(timeout=8) as client:
             reads = await asyncio.gather(*(own_reading(client, b) for b in rows[:90]))
         fits = (lambda c: c.get("wave_height") is not None and 1.0 <= c["wave_height"] <= 2.5) if key == "surf" else (
@@ -3036,6 +3065,21 @@ async def geocode_place(q: str) -> Optional[tuple]:
         return None
 
 
+BAD_PATH = re.compile(r"(?i)/(search|tag|tags|topic|topics|category|categories|author)(/|\?|$)|[?&](q|s|query)=")
+
+
+async def real_article(client: httpx.AsyncClient, url: str) -> Optional[str]:
+    try:
+        r = await client.get(url)
+    except httpx.HTTPError:
+        return None
+    final = str(r.url)
+    path = httpx.URL(final).path.strip("/")
+    if r.status_code in (404, 410) or (r.status_code < 400 and "html" not in r.headers.get("content-type", "")) or len(path) < 8 or BAD_PATH.search(final):
+        return None
+    return final
+
+
 async def refresh_news(topic: str) -> None:
     from emergentintegrations.llm.chat import LlmChat, StreamDone, TextDelta, UserMessage
     prompt, days = NEWS_TOPICS[topic]
@@ -3076,6 +3120,12 @@ async def refresh_news(topic: str) -> None:
                         break
             items.append({"title": str(a["title"])[:200], "url": a["url"], "source": str(a.get("source") or "")[:60] or None, "date": a["date"],
                           "place": place, "lat": where[0] if where else None, "lon": where[1] if where else None})
+        async with httpx.AsyncClient(timeout=12, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0 (compatible; TideBeaches/1.0; +https://tide.cool)"}) as client:
+            finals = await asyncio.gather(*(real_article(client, x["url"]) for x in items))
+        dropped = [x["url"] for x, f in zip(items, finals) if not f]
+        items = [{**x, "url": f} for x, f in zip(items, finals) if f]
+        if dropped:
+            logger.info("news %s dropped %d unreachable links: %s", topic, len(dropped), dropped[:5])
         items.sort(key=lambda x: x["date"], reverse=True)
         await db.news.update_one({"topic": topic}, {"$set": {"topic": topic, "items": items, "at": time.time(), "error": None}}, upsert=True)
     except Exception as exc:

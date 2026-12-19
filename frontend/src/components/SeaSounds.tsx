@@ -1,16 +1,17 @@
 import { Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef } from "react";
-import { setSeaSounds, useSeaSounds, useSeaWave } from "../lib/seaAmbience";
+import { setSeaSounds, useSeaSounds, useSeaWave, useSeaWeather } from "../lib/seaAmbience";
 import { makeSea } from "../lib/seaSounds";
 import { track } from "../lib/track";
 
 export function SeaSoundsPlayer() {
-  const on = useSeaSounds(), wave = useSeaWave();
+  const on = useSeaSounds(), wave = useSeaWave(), weather = useSeaWeather();
   const sea = useRef(makeSea());
   useEffect(() => {
     if (on) sea.current.update(Math.min(wave ?? 0.6, 1.5), 0.18);
     else sea.current.stop();
   }, [on, wave]);
+  useEffect(() => { sea.current.setWeather(weather || { rain: 0, wind: 0, thunder: false }); }, [weather, on]);
   useEffect(() => () => sea.current.stop(), []);
   return null;
 }

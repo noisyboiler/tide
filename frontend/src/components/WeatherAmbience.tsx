@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+import { setSeaWeather } from "../lib/seaAmbience";
 import { useWeather } from "../lib/weather";
 
 type Mood = "rain" | "storm" | "snow" | "fog" | "cloud" | "sun" | "night" | "drizzle";
@@ -16,6 +18,15 @@ const moodOf = (code: number | null, day: number | null): Mood | null => {
 export function WeatherAmbience({ lat, lon, className = "fixed inset-0" }: { lat: number; lon: number; className?: string }) {
   const w = useWeather(lat, lon);
   const mood = w ? moodOf(w.current.code, w.current.day) : null;
+  const code = w?.current.code ?? 0;
+  const gustiness = Math.max(w?.current.wind ?? 0, (w?.current.gusts ?? 0) * 0.7);
+  const rain = mood === "drizzle" ? 0.35 : mood === "storm" || [65, 82].includes(code) ? 1 : [63, 81].includes(code) ? 0.8 : mood === "rain" ? 0.6 : 0;
+  const windy = Math.min(1, Math.max(0, (gustiness - 15) / 45));
+  useEffect(() => {
+    if (!w) return;
+    setSeaWeather({ rain, wind: windy, thunder: mood === "storm" });
+    return () => setSeaWeather(null);
+  }, [w, rain, windy, mood]);
   if (!mood || !w) return null;
   const wind = Math.min(w.current.wind ?? 0, 80);
   const slant = `${Math.round(8 + wind / 3)}deg`;

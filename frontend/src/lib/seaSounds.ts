@@ -15,6 +15,21 @@ function brownNoise(c: AudioContext) {
   return src;
 }
 
+function whiteNoise(c: AudioContext) {
+  const len = c.sampleRate * 3;
+  const buf = c.createBuffer(2, len, c.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = buf.getChannelData(ch);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const src = c.createBufferSource();
+  src.buffer = buf;
+  src.loop = true;
+  return src;
+}
+
+export interface SeaWeather { rain: number; wind: number; thunder: boolean }
+
 // One independent sea: calm (wave ~0) is slow and soft, rough (wave 3 m+) is quicker and fuller.
 export function makeSea() {
   let ctx: AudioContext | null = null;
@@ -22,6 +37,46 @@ export function makeSea() {
   let nodes: AudioScheduledSourceNode[] = [];
   let lfos: OscillatorNode[] = [];
   let filters: BiquadFilterNode[] = [];
+  let rainGain: GainNode | null = null;
+  let windGain: GainNode | null = null;
+  let thunderTimer: ReturnType<typeof setTimeout> | null = null;
+  let wx: SeaWeather = { rain: 0, wind: 0, thunder: false };
+  const layers = (c: AudioContext, out: AudioNode) => {
+    const rain = whiteNoise(c), hp = c.createBiquadFilter(), lp = c.createBiquadFilter();
+    hp.type = "highpass"; hp.frequency.value = 1800;
+    lp.type = "lowpass"; lp.frequency.value = 8000;
+    rainGain = c.createGain(); rainGain.gain.value = 0;
+    rain.connect(hp).connect(lp).connect(rainGain).connect(out);
+    const wind = brownNoise(c), bp = c.createBiquadFilter();
+    bp.type = "bandpass"; bp.frequency.value = 500; bp.Q.value = 0.8;
+    windGain = c.createGain(); windGain.gain.value = 0;
+    const gust = c.createOscillator(), gustDepth = c.createGain();
+    gust.frequency.value = 0.07; gustDepth.gain.value = 260;
+    gust.connect(gustDepth).connect(bp.frequency);
+    wind.connect(bp).connect(windGain).connect(out);
+    rain.start(); wind.start(); gust.start();
+    nodes.push(rain, wind, gust);
+  };
+  const rumble = () => {
+    if (!ctx || !master || !wx.thunder) return;
+    const c = ctx, n = brownNoise(c), lp = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime;
+    lp.type = "lowpass"; lp.frequency.value = 140;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.9, t + 0.4);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 6);
+    n.connect(lp).connect(g).connect(master);
+    n.start(t); n.stop(t + 6.5);
+    thunderTimer = setTimeout(rumble, 18000 + Math.random() * 25000);
+  };
+  const applyWeather = () => {
+    if (!ctx || !rainGain || !windGain) return;
+    const t = ctx.currentTime;
+    rainGain.gain.setTargetAtTime(wx.rain * 0.22, t, 2);
+    windGain.gain.setTargetAtTime(wx.wind * 0.5, t, 2);
+    if (thunderTimer) { clearTimeout(thunderTimer); thunderTimer = null; }
+    if (wx.thunder) thunderTimer = setTimeout(rumble, 4000);
+  };
+  const setWeather = (w: SeaWeather) => { wx = w; applyWeather(); };
   const shape = (wave: number, loud: number) => {
     const k = Math.min(Math.max(wave, 0), 3) / 3;
     return { gain: loud * (0.45 + 0.55 * k), rate: 1 + 0.9 * k, freq: 0.75 + 0.7 * k };
@@ -59,6 +114,8 @@ export function makeSea() {
     master.gain.linearRampToValueAtTime(s.gain, ctx.currentTime + 3);
     master.connect(ctx.destination);
     BASE.forEach(([r, d, f]) => swell(ctx!, master!, r * s.rate, d, f * s.freq));
+    layers(ctx, master);
+    applyWeather();
   };
   const update = (wave: number, loud = 0.35) => {
     if (!ctx || !master) return start(wave, loud);
@@ -70,13 +127,14 @@ export function makeSea() {
   const stop = () => {
     if (!ctx || !master) return;
     const m = master, old = nodes, c = ctx;
-    master = null; nodes = []; lfos = []; filters = [];
+    master = null; nodes = []; lfos = []; filters = []; rainGain = null; windGain = null;
+    if (thunderTimer) { clearTimeout(thunderTimer); thunderTimer = null; }
     m.gain.cancelScheduledValues(c.currentTime);
     m.gain.setValueAtTime(m.gain.value, c.currentTime);
     m.gain.linearRampToValueAtTime(0, c.currentTime + 1.2);
     setTimeout(() => { old.forEach((n) => n.stop()); m.disconnect(); }, 1400);
   };
-  return { start, update, stop };
+  return { start, update, stop, setWeather };
 }
 
 const shared = makeSea();
