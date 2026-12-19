@@ -2892,6 +2892,24 @@ async def beach_planner(slug: str):
     return {"days": out, "best": best["date"] if best else None}
 
 
+@api.get("/beaches-near")
+async def beaches_near(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180)):
+    here = (round(lat, 2), round(lon, 2))
+    span = min(0.6 / max(math.cos(math.radians(here[0])), 0.2), 3)
+    rows = await db.beaches.find({"lat": {"$gt": here[0] - 0.6, "$lt": here[0] + 0.6}, "lon": {"$gt": here[1] - span, "$lt": here[1] + span}},
+                                 {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1}).to_list(3000)
+    rows = [{**r, "km": round(km_between(here, (r["lat"], r["lon"])), 1)} for r in rows if r.get("slug") and r["name"].strip().lower() not in GENERIC_BEACH]
+    rows = sorted([r for r in rows if r["km"] <= 60], key=lambda r: r["km"])[:12]
+    galleries = await asyncio.gather(*(beach_gallery(r) for r in rows), return_exceptions=True)
+    used, items = set(), []
+    for r, g in zip(rows, galleries):
+        pick = next((p for p in (g if isinstance(g, list) else []) if p.get("url") and p["url"] not in used), None)
+        if pick:
+            used.add(pick["url"])
+            items.append({**r, "photo": re.sub(r"/\d+px-", "/960px-", pick["url"]), "artist": pick.get("artist"), "license": pick.get("license"), "page": pick.get("page")})
+    return {"items": items[:8]}
+
+
 @api.get("/events-near")
 async def events_near(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180)):
     here = (round(lat, 2), round(lon, 2))
