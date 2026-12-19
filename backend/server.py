@@ -2582,6 +2582,78 @@ async def beach_webcams(slug: str, refresh: bool = False):
     return result
 
 
+EVENT_TTL = 86400
+EVENT_LOCK = asyncio.Lock()
+EVENT_JOBS: set = set()
+
+
+def event_prompt(b: dict, today: str) -> str:
+    return (f"Find real upcoming public events happening within about 20 km of {b['name']}, {b['area']} (lat {b['lat']:.3f}, lon {b['lon']:.3f}) "
+            f"between {today} and the next 60 days. Search local websites: tourist boards, town and council sites, venues, harbours, festivals and local news. "
+            "Include beach cleans, festivals, markets, regattas, swims, concerts and sports. Only include events whose date you found on a web page. "
+            'Reply with ONLY a JSON array, no prose: [{"name": str, "date": "YYYY-MM-DD", "end_date": "YYYY-MM-DD" or null, "time": "HH:MM" or null, '
+            '"place": str, "kind": str, "url": "the exact page you found it on", "source": "website name"}]. At most 8 events, soonest first. If you find none, reply [].')
+
+
+async def search_events(slug: str) -> None:
+    from emergentintegrations.llm.chat import LlmChat, StreamDone, TextDelta, UserMessage
+    try:
+        b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "name": 1, "area": 1, "lat": 1, "lon": 1})
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        async with EVENT_LOCK:
+            chat = LlmChat(api_key=os.environ["EMERGENT_LLM_KEY"], session_id=f"events-{slug}-{today}",
+                           system_message="You find local events on the web and answer with strict JSON only.").with_model("anthropic", "claude-sonnet-5-5") \
+                .with_tools([{"type": "web_search_20250305", "name": "web_search", "max_uses": 5}])
+            text = ""
+            async for ev in chat.stream_message(UserMessage(text=event_prompt(b, today))):
+                if isinstance(ev, TextDelta):
+                    text += ev.content
+                elif isinstance(ev, StreamDone):
+                    break
+        m = re.search(r"\[[\s\S]*\]", text)
+        raw = json.loads(m.group(0)) if m else []
+        items = []
+        for e in raw if isinstance(raw, list) else []:
+            if not isinstance(e, dict) or not str(e.get("url", "")).startswith("http") or not e.get("name"):
+                continue
+            last = str(e.get("end_date") or e.get("date") or "")
+            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(e.get("date") or "")) or last < today:
+                continue
+            items.append({k: (str(e[k])[:200] if e.get(k) else None) for k in ("name", "date", "end_date", "time", "place", "kind", "url", "source")})
+        items.sort(key=lambda e: e["date"])
+        await db.beach_events.update_one({"slug": slug}, {"$set": {"slug": slug, "items": items[:8], "at": time.time(), "error": None}}, upsert=True)
+    except Exception as exc:
+        logger.info("event search %s failed: %s", slug, exc)
+        await db.beach_events.update_one({"slug": slug}, {"$set": {"slug": slug, "error": "search failed", "failed_at": time.time()}}, upsert=True)
+    finally:
+        EVENT_JOBS.discard(slug)
+
+
+@api.get("/beach-pages/{slug}/events")
+async def beach_events(slug: str):
+    saved = await db.beach_events.find_one({"slug": slug}, {"_id": 0})
+    fresh = saved and saved.get("at") and saved["at"] > time.time() - EVENT_TTL
+    status = "searching" if slug in EVENT_JOBS else "ready" if fresh else "failed" if saved and saved.get("error") else "none"
+    return {"status": status, "items": (saved or {}).get("items") or [] if fresh else [], "searched_at": (saved or {}).get("at")}
+
+
+@api.post("/beach-pages/{slug}/events/search")
+async def start_event_search(slug: str):
+    if not await db.beaches.find_one({"slug": slug}, {"_id": 1}):
+        raise HTTPException(404, "Beach not found")
+    saved = await db.beach_events.find_one({"slug": slug}, {"_id": 0, "at": 1, "failed_at": 1})
+    if saved and saved.get("at") and saved["at"] > time.time() - EVENT_TTL:
+        return {"status": "ready"}
+    if saved and saved.get("failed_at") and saved["failed_at"] > time.time() - 300:
+        return {"status": "failed"}
+    if slug not in EVENT_JOBS:
+        if len(EVENT_JOBS) >= 20:
+            raise HTTPException(503, "Lots of searches running, try again in a minute")
+        EVENT_JOBS.add(slug)
+        spawn(search_events(slug))
+    return {"status": "searching"}
+
+
 COUNTRY_MAP_CACHE: dict = {}
 
 
