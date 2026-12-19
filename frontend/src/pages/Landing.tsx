@@ -24,6 +24,7 @@ import { WalkOfTheDay } from "../components/WalkOfTheDay";
 import { WarmestBeach } from "../components/WarmestBeach";
 import { LongestBeach } from "../components/LongestBeach";
 import { SnorkelPicks } from "../components/SnorkelPicks";
+import { SurfClassics } from "../components/SurfClassics";
 import { BeachLeague, SwimLeague } from "../components/BeachLeague";
 import { WeatherAmbience } from "../components/WeatherAmbience";
 import { useHomeSpot } from "../components/WeatherNow";
@@ -149,6 +150,7 @@ export default function Landing() {
           {!focus && <WalkOfTheDay className="mt-3" />}
           {!focus && <WarmestBeach className="mt-3" />}
           {!focus && <SnorkelPicks className="mt-3" />}
+          {!focus && <SurfClassics className="mt-3" />}
           {!focus && <EventsNearMe className="mt-3" />}
           {!focus && <NewsBox topic="surf" className="mt-10" />}
           {!focus && <NewsBox topic="shark" className="mt-3" />}

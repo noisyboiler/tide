@@ -1423,6 +1423,12 @@ FAMOUS_BEACHES = [("Fistral Beach, Newquay", "fistral"), ("Porthcurno Beach", "p
 COAST_SEEDS = {
     "extra-2026-12a": [("Charmouth Beach", "Charmouth, Dorset, United Kingdom", 50.7333, -2.9012)],
     "extra-2026-12b": [("West Bay Beach", "West Bay, Bridport, Dorset, United Kingdom", 50.7106, -2.7655)],
+    "surf-classics-2026-12": [
+        ("Banzai Pipeline", "Haleiwa, Hawaii, United States", 21.6650, -158.0530), ("Supertubes, Jeffreys Bay", "Jeffreys Bay, Eastern Cape, South Africa", -34.0330, 24.9300),
+        ("Uluwatu", "Pecatu, Bali, Indonesia", -8.8150, 115.0870), ("Supertubos", "Peniche, Leiria District, Portugal", 39.3440, -9.3630),
+        ("Mundaka", "Mundaka, Basque Country, Spain", 43.4080, -2.6980), ("Bells Beach", "Torquay, Victoria, Australia", -38.3700, 144.2810),
+        ("Teahupo'o", "Teahupo'o, Tahiti, French Polynesia", -17.8470, -149.2670), ("Trestles", "San Clemente, California, United States", 33.3830, -117.5890),
+        ("Thurso East", "Thurso, Scotland, United Kingdom", 58.5960, -3.5090), ("Cloud 9", "General Luna, Caraga, Philippines", 9.8130, 126.1650)],
     "scotland-extra-2026-12": [("Aberdeen Beach", "Aberdeen, Scotland, United Kingdom", 57.1587, -2.0780)],
     "jersey-2026-12": [
         ("Rozel Bay", "St Martin", 49.2365, -2.0447), ("Bouley Bay", "Trinity", 49.2384, -2.0810), ("Bonne Nuit Bay", "St John", 49.2509, -2.1127),
@@ -2383,6 +2389,61 @@ REEF_ZONES = [  # (south, north, west, east, name)
 
 def reef_zone(lat: float, lon: float) -> Optional[str]:
     return next((z[4] for z in REEF_ZONES if z[0] <= lat <= z[1] and z[2] <= lon <= z[3]), None)
+
+
+SURF_CLASSICS = ["banzai-pipeline-haleiwa", "supertubes-jeffreys-bay", "uluwatu-pecatu", "teahupo-o", "supertubos-peniche", "nazare-beach",
+                 "hossegor-central-beach-soorts-hossegor", "mundaka", "bells-beach-surf-coast-shire", "snapper-rocks-beach-tweed-heads-west", "trestles-san-clemente",
+                 "playa-zicatela-san-pedro-mixtepec-distrito-22-municipality", "plage-de-taghazout", "cloud-9-general-luna", "fistral-beach-newquay",
+                 "thurso-east", "ngarunui-beach-new-zealand", "the-pass-byron-shire-council", "praia-de-ribeira-d-ilhas-ericeira", "arugam-bay-beach-wattegama"]
+SURF_CACHE: dict = {}
+
+
+def surf_call(c: Optional[dict]) -> tuple[int, str]:
+    if not c or c.get("wave_height") is None:
+        return 0, "no reading"
+    h, per = c["wave_height"], c.get("wave_period") or 0
+    if h < 0.5:
+        return 1, "flat today"
+    if h > 3.5:
+        return 3, "huge, experts only"
+    if h >= 1 and per >= 9:
+        return 5, "firing"
+    if h >= 0.8:
+        return 4, "good"
+    return 2, "small"
+
+
+@api.get("/surf-classics")
+async def surf_classics():
+    if SURF_CACHE.get("at", 0) > time.time() - 1800:
+        return SURF_CACHE["data"]
+    docs = {d["slug"]: d async for d in db.beaches.find({"slug": {"$in": SURF_CLASSICS}}, {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1})}
+    if len(docs) < len(SURF_CLASSICS):
+        for slug in SURF_CLASSICS:
+            if slug not in docs:
+                logger.info("surf classic missing: %s", slug)
+    sem = asyncio.Semaphore(3)
+    async with httpx.AsyncClient(timeout=10) as client:
+        async def one(d):
+            async with sem:
+                return await cached_conditions(client, d["lat"], d["lon"])
+        conds = await asyncio.gather(*(one(d) for d in docs.values()), return_exceptions=True)
+    grid = {g["cell"]: g for g in await sea_grid()}
+    rows = []
+    for (slug, d), c in zip(docs.items(), conds):
+        c = c if isinstance(c, dict) and c.get("wave_height") is not None else None
+        if not c:
+            g = grid.get(f"{float(math.floor(d['lat'] / GRID) * GRID)},{float(math.floor(d['lon'] / GRID) * GRID)}")
+            c = {"wave_height": g["wave"], "wave_period": None} if g and g.get("wave") is not None else None
+        score, call = surf_call(c)
+        photo = ((await db.beach_photos.find_one({"slug": slug}, {"_id": 0, "photos": 1}) or {}).get("photos") or [None])[0]
+        rows.append({**d, "wave_height": c.get("wave_height") if c else None, "wave_period": c.get("wave_period") if c else None, "score": score, "call": call,
+                     "photo": re.sub(r"/\d+px-", "/960px-", photo["url"]) if photo else None, "rank": SURF_CLASSICS.index(slug)})
+    rows.sort(key=lambda r: (-r["score"], r["rank"]))
+    data = {"items": rows}
+    if sum(r["score"] > 0 for r in rows) >= len(rows) // 2:
+        SURF_CACHE.update(at=time.time(), data=data)
+    return data
 
 
 @api.get("/snorkel-picks")
