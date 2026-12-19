@@ -1,22 +1,24 @@
 import { Link } from "react-router-dom";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Sunset } from "lucide-react";
 import { COLLECTION_STYLE } from "../pages/CollectionPage";
 
 const LISTS = [
   { key: "surf", title: "surf today", line: "rideable waves right now" },
   { key: "family", title: "calm for families", line: "flat, warm water today" },
   { key: "coves", title: "hidden coves", line: "small coves and calas" },
+  { key: "sunset", title: "sunset cams", line: "live cams where the sun sets now" },
 ];
+const STYLE = { ...COLLECTION_STYLE, sunset: { icon: Sunset, colour: "#FB923C" } };
 
 export function CollectionCards() {
   return (
     <section data-testid="collection-cards" className="mt-10">
       <h2 className="font-mono text-xs uppercase tracking-[0.25em] text-[#C9DCEC]">collections</h2>
-      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {LISTS.map(({ key, title, line }) => {
-          const { icon: Icon, colour } = COLLECTION_STYLE[key];
+          const { icon: Icon, colour } = STYLE[key as keyof typeof STYLE];
           return (
-            <Link key={key} to={`/collections/${key}`} data-testid={`collection-card-${key}`}
+            <Link key={key} to={key === "sunset" ? "/sunset-cams" : `/collections/${key}`} data-testid={`collection-card-${key}`}
               className="group flex items-center gap-3 rounded-2xl border border-[#1E3A57] bg-[#0B1724] p-4 transition-colors hover:border-[#38BDF8]">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full" style={{ background: `${colour}22` }}><Icon size={18} style={{ color: colour }} /></span>
               <span className="min-w-0 flex-1">

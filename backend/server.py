@@ -2428,6 +2428,44 @@ async def cam_of_the_day():
     return result
 
 
+def sun_position(lat: float, lon: float, when: datetime) -> tuple[float, float]:
+    """Return (altitude deg, hour angle deg; positive = afternoon)."""
+    d = (when - datetime(2000, 1, 1, 12, tzinfo=timezone.utc)).total_seconds() / 86400
+    g = math.radians((357.529 + 0.98560028 * d) % 360)
+    q = (280.459 + 0.98564736 * d) % 360
+    lam = math.radians(q + 1.915 * math.sin(g) + 0.020 * math.sin(2 * g))
+    eps = math.radians(23.439 - 0.00000036 * d)
+    dec = math.asin(math.sin(eps) * math.sin(lam))
+    ra = math.degrees(math.atan2(math.cos(eps) * math.sin(lam), math.cos(lam))) % 360
+    gmst = (280.46061837 + 360.98564736629 * d) % 360
+    ha = ((gmst + lon - ra + 180) % 360) - 180
+    la = math.radians(lat)
+    alt = math.asin(math.sin(la) * math.sin(dec) + math.cos(la) * math.cos(dec) * math.cos(math.radians(ha)))
+    return math.degrees(alt), ha
+
+
+@api.get("/sunset-cams")
+async def sunset_cams():
+    now = datetime.now(timezone.utc)
+    hit = WEBCAM_CACHE.get("sunset")
+    if hit and hit[0] > time.time() - 420:
+        return hit[1]
+    pages = await asyncio.gather(*(windy({"categories": "beach,coast", "sortKey": "popularity", "sortDirection": "desc", "limit": 50, "offset": off,
+                                           "include": "images,location,player,urls,categories"}) for off in range(0, 400, 50)))
+    seen, items = set(), []
+    for c in (cam_row(x) for rows in pages for x in rows):
+        if not c or c["lat"] is None or c["lon"] is None or c["id"] in seen:
+            continue
+        seen.add(c["id"])
+        alt, ha = sun_position(c["lat"], c["lon"], now)
+        if ha > 0 and -5 <= alt <= 7:
+            items.append({**c, "sun": round(alt, 1), "minutes": round(alt / 0.25) if alt > 0 else 0})
+    items.sort(key=lambda c: (not re.search(r"\b(west|south-west|north-west|sunset)\b", c["title"], re.I), abs(c["sun"] - 1)))
+    result = {"items": items[:24], "checked": len(seen), "at": now.isoformat()}
+    WEBCAM_CACHE["sunset"] = (time.time(), result)
+    return result
+
+
 @api.get("/beach-pages/{slug}/webcams")
 async def beach_webcams(slug: str, refresh: bool = False):
     hit = WEBCAM_CACHE.get(slug)

@@ -53,6 +53,7 @@ export default function CollectionPage() {
             <h1 data-testid="collection-title" className="mt-2 font-display text-4xl font-bold tracking-tight sm:text-5xl">{c?.title ?? "…"}</h1>
             <p className="mt-3 max-w-2xl text-sm text-[#C9DCEC]">{c?.blurb}</p>
             <div className="mt-6 flex flex-wrap gap-2">
+              <Link to="/sunset-cams" data-testid="collection-switch-sunset" className="flex items-center gap-1 rounded-full border border-[#1E3A57] px-3 py-1.5 font-mono text-[11px] text-[#FDBA74] hover:border-[#FB923C]">sunset cams <ArrowRight size={11} /></Link>
               {Object.keys(COLLECTION_STYLE).filter((k) => k !== key).map((k) => (
                 <Link key={k} to={`/collections/${k}`} data-testid={`collection-switch-${k}`} className="flex items-center gap-1 rounded-full border border-[#1E3A57] px-3 py-1.5 font-mono text-[11px] text-[#C9DCEC] hover:border-[#38BDF8]">
                   {k === "surf" ? "surf today" : k === "family" ? "calm for families" : "hidden coves"} <ArrowRight size={11} />
