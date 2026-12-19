@@ -88,7 +88,7 @@ export default function Landing() {
         <h1 data-testid="tide-title" className="w-fit"><Logo /></h1>
         <BeachSearch small className="mt-3" />
         <div className="flex flex-1 flex-col pb-16 pt-8">
-          <p className="tide-rise mb-5 font-mono text-xs tracking-[0.3em] text-[#38BDF8]">tides and beaches</p>
+          <p data-testid="landing-eyebrow" className="tide-rise mb-5 font-mono text-base tracking-[0.3em] text-[#38BDF8] sm:text-lg">tides and beaches</p>
           <h2 className="tide-rise max-w-3xl font-display text-5xl font-bold leading-[1.02] tracking-tight sm:text-6xl lg:text-7xl" style={{ animationDelay: "80ms" }}>
             <span data-testid="landing-headline" key={focus?.name || "default"} className="tide-rise inline-block">{focus ? focus.name : user ? "the sea is calling" : "the sea is calling"}</span>
             {!user && (<><br /><span className="text-[#FF6B6B]" data-testid="join-the-tide">follow the tide</span></>)}
