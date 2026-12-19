@@ -6,7 +6,7 @@ import { ArrowRight, CalendarDays, Loader2, X } from "lucide-react";
 import { api } from "../lib/api";
 import { Ev, EventCard } from "./EventCard";
 
-export interface EventSpot { slug: string; name: string; area?: string; lat: number; lon: number; events: Ev[] }
+export interface EventSpot { slug: string; name: string; area?: string; lat: number; lon: number; events: Ev[]; tz?: string | null }
 
 const evIcon = (s: EventSpot) => L.divIcon({
   className: "", iconSize: [28, 28], iconAnchor: [14, 14],
@@ -65,7 +65,7 @@ export function EventsPanel({ s, onClose }: { s: EventSpot; onClose: () => void 
         </div>
         <button data-testid="map-events-close-btn" onClick={onClose} aria-label="Close" className="rounded-full bg-[#070F18]/70 p-1.5 hover:bg-[#070F18]"><X size={16} /></button>
       </div>
-      <div className="mt-3 space-y-2">{s.events.map((e, i) => <EventCard key={`${e.name}-${e.date}`} e={e} i={i} where={s.name} />)}</div>
+      <div className="mt-3 space-y-2">{s.events.map((e, i) => <EventCard key={`${e.name}-${e.date}`} e={e} i={i} where={s.name} tz={s.tz} />)}</div>
       <Link to={`/beach/${s.slug}`} data-testid="map-events-beach-link" className="mt-3 flex items-center gap-1 text-xs text-[#7DD3FC] hover:underline">tides, swim times and photos for {s.name} <ArrowRight size={13} /></Link>
       <p className="mt-2 text-[10px] text-[#577390]">found by searching local websites. always check details with the organiser before you go</p>
     </aside>

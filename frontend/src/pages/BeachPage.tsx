@@ -19,7 +19,7 @@ import { BeachWebcams } from "../components/BeachWebcams";
 import { SunTimes } from "../components/SunTimes";
 import { MoonTides } from "../components/MoonTides";
 import { BeachEvents } from "../components/BeachEvents";
-import { setSeaWave } from "../lib/eigengrau";
+import { setSeaWave } from "../lib/seaAmbience";
 import { BeachSwimScore } from "../components/SwimScore";
 import { TideRange } from "../components/TideRange";
 import { LowTideWalks } from "../components/LowTideWalks";

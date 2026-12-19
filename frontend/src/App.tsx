@@ -1,5 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { EigengrauPlayer } from "./components/EigengrauPlayer";
+import { SeaSoundsPlayer } from "./components/SeaSounds";
 import { Toaster } from "sonner";
 import { AuthProvider, useAuth } from "./lib/auth";
 import { TideLoader } from "./components/TideLoader";
@@ -80,7 +80,7 @@ export default function App() {
         </span>
         <FloatingSearch />
         <Gate />
-        <EigengrauPlayer />
+        <SeaSoundsPlayer />
         <Toaster
           theme="dark"
           position="bottom-center"

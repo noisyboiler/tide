@@ -17,7 +17,7 @@ export function weekendDates() {
   return out;
 }
 
-export function WeekendEvents({ slug, name, items }: { slug: string; name: string; items: Ev[] }) {
+export function WeekendEvents({ slug, name, items, tz }: { slug: string; name: string; items: Ev[]; tz?: string | null }) {
   const [days, setDays] = useState<Day[] | null>(null);
   useEffect(() => { api<{ days: Day[] }>(`/weekend?slugs=${slug}`).then((r) => setDays(r.days)).catch(() => setDays([])); }, [slug]);
   return (
@@ -34,7 +34,7 @@ export function WeekendEvents({ slug, name, items }: { slug: string; name: strin
               </span>
             </div>
             {on.length ? (
-              <div className="mt-2 grid gap-3 sm:grid-cols-2">{on.map((e) => <EventCard key={`${e.name}-${e.date}`} e={e} i={items.indexOf(e)} where={name} />)}</div>
+              <div className="mt-2 grid gap-3 sm:grid-cols-2">{on.map((e) => <EventCard key={`${e.name}-${e.date}`} e={e} i={items.indexOf(e)} where={name} tz={tz} />)}</div>
             ) : <p className="mt-1 text-sm text-[#8BA2B9]">nothing listed on local websites</p>}
           </div>
         );

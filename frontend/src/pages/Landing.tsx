@@ -10,8 +10,8 @@ import { BeachSearch } from "../components/BeachSearch";
 import { BeachOfTheDay } from "../components/BeachOfTheDay";
 import { CalmestNearMe } from "../components/CalmestNearMe";
 import { FocusPlace, useFocusPlace } from "../lib/focusPlace";
-import { setSeaWave } from "../lib/eigengrau";
-import { EigengrauToggle } from "../components/EigengrauPlayer";
+import { setSeaWave } from "../lib/seaAmbience";
+import { SeaSoundsToggle } from "../components/SeaSounds";
 import { CamOfTheDay } from "../components/CamOfTheDay";
 import { EventsNearMe } from "../components/EventsNearMe";
 import { api, mediaUrl } from "../lib/api";
@@ -75,7 +75,7 @@ export default function Landing() {
       <div className="relative z-10 mx-auto flex min-h-screen max-w-6xl flex-col px-6 pb-32 pt-8 sm:px-10 sm:pb-44">
         <Logo />
         <div className="flex flex-1 flex-col justify-center py-16">
-          <p className="tide-rise mb-5 font-mono text-xs tracking-[0.3em] text-[#38BDF8]">tides and beaches, worldwide</p>
+          <p className="tide-rise mb-5 font-mono text-xs tracking-[0.3em] text-[#38BDF8]">tides and beaches</p>
           <h1 className="tide-rise max-w-3xl font-display text-5xl font-bold leading-[1.02] tracking-tight sm:text-6xl lg:text-7xl" style={{ animationDelay: "80ms" }}>
             <span data-testid="landing-headline" key={focus?.name || "default"} className="tide-rise inline-block">{focus ? focus.name : user ? "the sea is calling" : "the sea is calling"}</span>
             {!user && (<><br /><span className="text-[#FF6B6B]" data-testid="join-the-tide">follow the tide</span></>)}
@@ -102,7 +102,7 @@ export default function Landing() {
       <div className="fixed left-1/2 top-20 z-30 -translate-x-1/2 sm:top-6">
         <BeachSearch />
       </div>
-      <div className="fixed bottom-6 left-4 z-30 sm:bottom-20 sm:left-10"><EigengrauToggle pill /></div>
+      <div className="fixed bottom-6 left-4 z-30 sm:bottom-20 sm:left-10"><SeaSoundsToggle pill /></div>
       <nav className="fixed bottom-1.5 left-6 z-20 flex gap-4 font-mono text-[10px] text-[#8BA2B9] opacity-30 transition-opacity duration-300 hover:opacity-100 focus-within:opacity-100 sm:bottom-8 sm:left-10" data-testid="landing-footer-links">
         <Link to="/map" data-testid="landing-map-link" className="hover:text-[#F0F9FF]">coastal map</Link>
         <Link to="/beaches" data-testid="landing-beaches-link" className="hover:text-[#F0F9FF]">beaches</Link>

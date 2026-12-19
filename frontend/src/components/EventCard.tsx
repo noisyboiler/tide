@@ -8,14 +8,15 @@ const esc = (s: string) => s.replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\n/g, 
 const ymd = (d: string) => d.replace(/-/g, "");
 const nextDay = (d: string) => { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
 
-export function icsFor(e: Ev, where: string) {
+export function icsFor(e: Ev, where: string, tz?: string | null) {
   const t = (e.time || "").match(/(\d{1,2})[:.](\d{2})/g);
   const hm = (v: string) => v.replace(/[:.]/, "").padStart(4, "0") + "00";
   let span: string[];
   if (t?.length) {
     const start = hm(t[0]);
     const end = t[1] ? hm(t[1]) : `${String(Math.min(23, Number(start.slice(0, 2)) + 2)).padStart(2, "0")}${start.slice(2)}`;
-    span = [`DTSTART:${ymd(e.date)}T${start}`, `DTEND:${ymd(e.date)}T${end}`];
+    const z = tz ? `;TZID=${tz}` : "";
+    span = [`DTSTART${z}:${ymd(e.date)}T${start}`, `DTEND${z}:${ymd(e.date)}T${end}`];
   } else {
     span = [`DTSTART;VALUE=DATE:${ymd(e.date)}`, `DTEND;VALUE=DATE:${ymd(nextDay(e.end_date || e.date))}`];
   }
@@ -27,9 +28,9 @@ export function icsFor(e: Ev, where: string) {
     "END:VEVENT", "END:VCALENDAR"].join("\r\n");
 }
 
-function addToCalendar(e: Ev, where: string) {
+function addToCalendar(e: Ev, where: string, tz?: string | null) {
   track("event_add_calendar", { event_name: e.name });
-  const url = URL.createObjectURL(new Blob([icsFor(e, where)], { type: "text/calendar;charset=utf-8" }));
+  const url = URL.createObjectURL(new Blob([icsFor(e, where, tz)], { type: "text/calendar;charset=utf-8" }));
   const a = document.createElement("a");
   a.href = url;
   a.download = `${e.name.replace(/[^\w\s-]/g, "").trim().slice(0, 60) || "event"}.ics`;
@@ -39,7 +40,7 @@ function addToCalendar(e: Ev, where: string) {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
-export function EventCard({ e, i, where }: { e: Ev; i: number; where: string }) {
+export function EventCard({ e, i, where, tz }: { e: Ev; i: number; where: string; tz?: string | null }) {
   const d = fmtDay(e.date).split(" ");
   return (
     <div data-testid={`beach-event-${i}`} className="group flex gap-3 rounded-2xl border border-[#1E3A57] bg-[#0B1724] p-3 transition-colors hover:border-[#F472B6]">
@@ -53,7 +54,7 @@ export function EventCard({ e, i, where }: { e: Ev; i: number; where: string }) 
         <span className="mt-0.5 block truncate text-[11px] text-[#C9DCEC]">{[e.time, e.place].filter(Boolean).join(" · ")}{e.end_date && e.end_date !== e.date ? ` · until ${fmtDay(e.end_date)}` : ""}</span>
         <span className="mt-1 flex items-center gap-1 truncate font-mono text-[10px] text-[#577390]">from {e.source || new URL(e.url).hostname} <ExternalLink size={10} /></span>
       </a>
-      <button data-testid={`beach-event-calendar-${i}`} onClick={() => addToCalendar(e, where)} aria-label={`Add ${e.name} to your calendar`} title="add to calendar"
+      <button data-testid={`beach-event-calendar-${i}`} onClick={() => addToCalendar(e, where, tz)} aria-label={`Add ${e.name} to your calendar`} title="add to calendar"
         className="flex h-9 w-9 shrink-0 items-center justify-center self-center rounded-full border border-[#1E3A57] text-[#F9A8D4] transition-colors hover:border-[#F472B6] hover:bg-[#F472B6]/10">
         <CalendarPlus size={15} />
       </button>

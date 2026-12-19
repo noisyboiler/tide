@@ -5,7 +5,7 @@ import { track } from "../lib/track";
 import { Ev, EventCard } from "./EventCard";
 import { WeekendEvents } from "./WeekendEvents";
 
-interface Res { status: "none" | "searching" | "ready" | "failed"; items: Ev[]; searched_at?: number | null }
+interface Res { status: "none" | "searching" | "ready" | "failed"; items: Ev[]; searched_at?: number | null; tz?: string | null }
 
 export function BeachEvents({ slug, name, title, className = "mt-10", auto = false }: { slug: string; name: string; title?: string; className?: string; auto?: boolean }) {
   const [r, setR] = useState<Res | null>(null);
@@ -48,10 +48,14 @@ export function BeachEvents({ slug, name, title, className = "mt-10", auto = fal
         </button>
       )}
       {r.status === "searching" && <p data-testid="beach-events-searching" className="mt-4 flex items-center gap-2 text-sm text-[#C9DCEC]"><Loader2 size={14} className="animate-spin" /> searching tourist boards, town sites and venues… this takes about a minute</p>}
-      {r.status === "failed" && <p data-testid="beach-events-failed" className="mt-4 text-sm text-[#8BA2B9]">couldn't search for events right now · try again in a few minutes</p>}
+      {r.status === "failed" && (
+        <p data-testid="beach-events-failed" className="mt-4 text-sm text-[#8BA2B9]">couldn't search for events just now ·{" "}
+          <button data-testid="beach-events-retry" onClick={find} className="text-[#F9A8D4] underline-offset-2 hover:underline">try again</button>
+        </p>
+      )}
       {r.status === "ready" && r.items.length === 0 && <p data-testid="beach-events-empty" className="mt-4 text-sm text-[#8BA2B9]">no upcoming events found on local websites for the next two months</p>}
-      {has && view === "all" && <div className="mt-4 grid gap-3 sm:grid-cols-2">{r.items.map((e, i) => <EventCard key={`${e.name}-${e.date}`} e={e} i={i} where={name} />)}</div>}
-      {has && view === "weekend" && <WeekendEvents slug={slug} name={name} items={r.items} />}
+      {has && view === "all" && <div className="mt-4 grid gap-3 sm:grid-cols-2">{r.items.map((e, i) => <EventCard key={`${e.name}-${e.date}`} e={e} i={i} where={name} tz={r.tz} />)}</div>}
+      {has && view === "weekend" && <WeekendEvents slug={slug} name={name} items={r.items} tz={r.tz} />}
       {r.status === "ready" && <p className="mt-3 text-[10px] text-[#577390]">found by searching local websites{r.searched_at ? ` ${Math.max(1, Math.round((Date.now() / 1000 - r.searched_at) / 3600))} h ago` : ""}. always check details with the organiser before you go</p>}
     </section>
   );
