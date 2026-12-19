@@ -102,7 +102,7 @@ export default function Landing() {
                 <Video size={18} className="text-[#7DD3FC]" /> explore beach live feeds
               </Link>
               <Link to="/map" data-testid="landing-coast-map-btn" className="tide-btn flex items-center gap-2.5 rounded-full border border-[#7DD3FC]/40 bg-[#070F18]/50 px-7 py-3.5 text-base font-semibold text-[#E0F2FE] backdrop-blur-md hover:bg-[#070F18]/80">
-                <Map size={18} className="text-[#7DD3FC]" /> coastal map
+                <Map size={18} className="text-[#7DD3FC]" /> explore coastlines
               </Link>
               <CalmestNearMe />
             </div>
@@ -136,7 +136,7 @@ function LandingFooter() {
     <footer className="mt-4 flex flex-col items-start gap-5" data-testid="landing-footer">
       <div className="flex flex-wrap gap-2"><SeaSoundsToggle pill /><InstallApp pill /></div>
       <nav className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-[10px] text-[#8BA2B9] opacity-40 transition-opacity duration-300 hover:opacity-100 focus-within:opacity-100" data-testid="landing-footer-links">
-        <Link to="/map" data-testid="landing-map-link" className="hover:text-[#F0F9FF]">coastal map</Link>
+        <Link to="/map" data-testid="landing-map-link" className="hover:text-[#F0F9FF]">explore coastlines</Link>
         <Link to="/beaches" data-testid="landing-beaches-link" className="hover:text-[#F0F9FF]">beaches</Link>
         <Link to="/privacy" data-testid="landing-privacy-link" className="hover:text-[#F0F9FF]">privacy</Link>
         <Link to="/data-deletion" data-testid="landing-data-deletion-link" className="hover:text-[#F0F9FF]">data deletion</Link>

@@ -6,7 +6,7 @@ import { Logo } from "../components/Logo";
 
 interface Place { name: string; slug: string; count: number; regions: { name: string; slug: string; count: number }[] }
 
-const PAGES: [string, string][] = [["/", "home"], ["/beaches", "all beaches"], ["/map", "coastal map"], ["/tidal-walks", "tidal walks"], ["/privacy", "privacy policy"], ["/data-deletion", "delete your data"]];
+const PAGES: [string, string][] = [["/", "home"], ["/beaches", "all beaches"], ["/map", "explore coastlines"], ["/tidal-walks", "tidal walks"], ["/privacy", "privacy policy"], ["/data-deletion", "delete your data"]];
 const link = "hover:text-[#7DD3FC] hover:underline";
 
 export default function SiteMap() {

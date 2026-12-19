@@ -240,3 +240,5 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Dec 19: Explore cams page /cams (ExploreCams.tsx, GET /api/beach-cams?offset&country&live: Windy category beach by popularity, 48/page, nearest Tide beach within 3 km as 'tides for X' link). Home 'explore cams' button right after 'explore beaches'.
 - Dec 19: Button renamed 'explore beach cams'. /cams sorts nearest first when location is available (Windy nearby 250 km, km shown), 'nearest first'/'most watched' switch; falls back to most watched when no cams nearby or a country is picked.
 - Dec 19: Home button and /cams eyebrow renamed 'explore beach live feeds'.
+- Dec 19: 'coastal map' link labels renamed 'explore coastlines' (home button + footer, beach page, tidal walks, sidebar, sitemap).
+- Dec 19: tidesFor retries once after 2.5-4.5 s (Open-Meteo 429 bursts showed 'tide times are out of reach').
