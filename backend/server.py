@@ -3999,6 +3999,64 @@ async def wave_grid():
     return {"grid": GRID, "waves": {g["cell"]: [round(g["lat"], 3), round(g["lon"], 3), round(g["wave"], 2)] for g in await sea_grid() if g.get("wave") is not None}}
 
 
+def search_score(r: dict, q: str, bias: Optional[tuple]) -> float:
+    ql, name, area = q.strip().lower(), r["name"].lower(), (r.get("area") or "").lower()
+    score = 0.0
+    if name == ql or name in (f"{ql} beach", f"{ql} beaches", f"{ql} bay"):
+        score += 100
+    elif name.startswith(ql):
+        score += 60
+    elif ql in name:
+        score += 40
+    elif ql in f"{name} {area}":
+        score += 25
+    score += min(r.get("views") or 0, 500) / 50 + (3 if r.get("photo_count") else 0)
+    if bias:
+        score += max(0, 20 - km_between(bias, (r["lat"], r["lon"])) / 50)
+    return score
+
+
+PLACES: dict = {}
+
+
+async def shared_places() -> "Places":
+    if "p" not in PLACES:
+        p = Places()
+        await p.learn()
+        PLACES["p"] = p
+    return PLACES["p"]
+
+
+async def wiki_beach_lookup(q: str) -> list[dict]:
+    term = q if BEACH_TITLE.search(q) else f"{q} beach"
+    try:
+        async with httpx.AsyncClient(timeout=10, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool; noisyboiler@googlemail.com)"}) as client:
+            r = await client.get(WIKI_API, params={"action": "query", "generator": "search", "gsrsearch": term, "gsrlimit": 8,
+                                                   "prop": "coordinates|description", "format": "json"})
+            pages = sorted((r.json().get("query", {}).get("pages") or {}).values(), key=lambda pg: pg.get("index", 99))
+    except (httpx.HTTPError, ValueError):
+        return []
+    want = wiki_words(q)
+    rows = []
+    for pg in pages:
+        co = (pg.get("coordinates") or [{}])[0]
+        desc = (pg.get("description") or "").lower()
+        if co.get("lat") is None or not (want and want <= wiki_words(pg["title"])):
+            continue
+        if not (BEACH_TITLE.search(pg["title"]) or re.search(r"\bbeach|\bbay\b|\bcove\b|seaside|coast", desc)):
+            continue
+        name = re.sub(r"\s*\(.*\)$", "", pg["title"]).split(",")[0].strip()
+        rows.append({"name": name, "lat": co["lat"], "lon": co["lon"]})
+    if not rows:
+        return []
+    fresh = [x for x in rows[:3] if not await is_known_beach(x)]
+    places = await shared_places()
+    for x, area in zip(fresh, await places.areas([(x["lat"], x["lon"]) for x in fresh])):
+        x["area"] = area
+    logger.info("wiki search fill %r: %s", q, [x["name"] for x in fresh])
+    return fresh
+
+
 @api.get("/beaches")
 async def search_beaches(q: str = Query(min_length=2, max_length=80), lat: Optional[float] = Query(default=None, ge=-90, le=90), lon: Optional[float] = Query(default=None, ge=-180, le=180)):
     bias = (round(lat, 1), round(lon, 1)) if lat is not None and lon is not None else None
@@ -4006,14 +4064,19 @@ async def search_beaches(q: str = Query(min_length=2, max_length=80), lat: Optio
     if key in BEACH_SEARCH_CACHE:
         return await with_swim_safety(BEACH_SEARCH_CACHE[key])
     words = [re.escape(w) for w in q.strip().split() if w]
-    known = await db.beaches.find({"$and": [{"$or": [{"name": {"$regex": w, "$options": "i"}}, {"area": {"$regex": w, "$options": "i"}}]} for w in words]},
-                                  {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1}).limit(6).to_list(6)
+    pool = await db.beaches.find({"$and": [{"$or": [{"name": {"$regex": w, "$options": "i"}}, {"area": {"$regex": w, "$options": "i"}}]} for w in words]},
+                                 {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1, "views": 1, "photo_count": 1}).limit(400).to_list(400)
+    known = sorted(pool, key=lambda r: -search_score(r, q, bias))[:6]
+    for r in known:
+        r.pop("views", None), r.pop("photo_count", None)
     try:
         found = await find_beaches(q.strip(), bias=bias)
     except HTTPException:
-        if not known:
+        found = [] if known else await wiki_beach_lookup(q.strip())
+        if not known and not found:
             raise
-        found = []
+    if not known and not found:
+        found = await wiki_beach_lookup(q.strip())
     out, seen = [], {(k["name"], k["area"]) for k in known}
     for row in found:
         if (row["name"], row["area"]) not in seen:

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { BeachSearch } from "../components/BeachSearch";
 import { CalmerNearby } from "../components/CalmerNearby";
 import { SafetyBadge } from "../components/SafetyBadge";
 import { Link } from "react-router-dom";
@@ -18,6 +19,7 @@ import { WeatherNow } from "../components/WeatherNow";
 import { NearestBeaches } from "../components/NearestBeaches";
 import { NewsBox } from "../components/SharkNews";
 import { FactOfTheDay } from "../components/FactOfTheDay";
+import { FunFactsGrid } from "../components/FunFactsGrid";
 import { BeachLeague, SwimLeague } from "../components/BeachLeague";
 import { WeatherAmbience } from "../components/WeatherAmbience";
 import { useHomeSpot } from "../components/WeatherNow";
@@ -113,11 +115,15 @@ export default function Landing() {
           {!focus && <NewsBox topic="shark" className="mt-3" />}
           {!focus && <BeachLeague className="mt-3" />}
           {!focus && <SwimLeague className="mt-3" />}
+          {!focus && <FunFactsGrid className="mt-3" />}
           </div>
         </div>
         <LandingFooter />
       </div>
       <NextViewButton onNext={beachBg ? nextSlide : next} bg={beachBg || current} total={total} />
+      <div className="fixed left-1/2 top-20 z-30 -translate-x-1/2 sm:top-6">
+        <BeachSearch />
+      </div>
     </div>
   );
 }
