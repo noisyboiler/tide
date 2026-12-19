@@ -3,7 +3,7 @@ import { Sparkles } from "lucide-react";
 import { api } from "../lib/api";
 
 interface Wiki { title: string | null; kind?: string | null; url?: string | null; summary?: string | null }
-interface Fact { fact: string | null; source?: string | null }
+interface Fact { fact: string | null; facts?: string[]; source?: string | null; title?: string }
 
 export function BeachSummary({ slug }: { slug: string }) {
   const [w, setW] = useState<Wiki | null>(null);
@@ -16,15 +16,22 @@ export function BeachSummary({ slug }: { slug: string }) {
   );
 }
 
-export function BeachFact({ slug }: { slug: string }) {
+export function BeachFunFacts({ slug, name }: { slug: string; name: string }) {
   const [f, setF] = useState<Fact | null>(null);
   useEffect(() => { setF(null); api<Fact>(`/beach-pages/${slug}/fact`).then(setF).catch(() => {}); }, [slug]);
-  if (!f?.fact) return null;
+  const facts = f?.facts?.length ? f.facts : f?.fact ? [f.fact] : [];
+  if (!facts.length) return null;
   return (
-    <p data-testid="beach-fact" className="mt-3 flex max-w-2xl items-start gap-2 rounded-2xl border border-[#FCD34D]/30 bg-[#070F18]/60 px-3 py-2 text-sm text-[#F0F9FF] backdrop-blur-md">
-      <Sparkles size={14} className="mt-0.5 shrink-0 text-[#FCD34D]" />
-      <span><span className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#FCD34D]">did you know? </span>{f.fact}
-        {f.source && <a href={f.source} target="_blank" rel="noreferrer" data-testid="beach-fact-source" className="ml-1 font-mono text-[10px] text-[#8BA2B9] hover:text-white">source</a>}</span>
-    </p>
+    <section data-testid="beach-fun-facts" className="mt-10 rounded-3xl border border-[#FCD34D]/25 bg-[#0B1724]/80 p-5">
+      <h2 className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.25em] text-[#FCD34D]"><Sparkles size={13} /> fun facts about {f?.title && f.title !== name ? f.title : name}</h2>
+      <ol className="mt-4 space-y-3">
+        {facts.map((t, i) => (
+          <li key={i} data-testid={`beach-fun-fact-${i}`} className="flex gap-3 text-sm text-[#E0F2FE]">
+            <span className="font-display text-lg font-bold leading-5 text-[#FCD34D]/80">{i + 1}</span><span>{t}</span>
+          </li>
+        ))}
+      </ol>
+      {f?.source && <p className="mt-4 text-[10px] text-[#577390]">picked from the <a href={f.source} target="_blank" rel="noreferrer" data-testid="beach-fun-facts-source" className="underline-offset-2 hover:text-white hover:underline">Wikipedia article</a> and checked against its text</p>}
+    </section>
   );
 }

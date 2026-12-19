@@ -297,3 +297,5 @@ body {
 .tide-food:hover { transform: scale(1.2); }
 .tide-food-glass { border-color: #FCD34D; color: #FCD34D; }
 .tide-food-plate { border-color: #F9A8D4; color: #F9A8D4; }
+
+@keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }

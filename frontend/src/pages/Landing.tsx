@@ -17,6 +17,7 @@ import { EventsNearMe } from "../components/EventsNearMe";
 import { WeatherNow } from "../components/WeatherNow";
 import { NearestBeaches } from "../components/NearestBeaches";
 import { NewsBox } from "../components/SharkNews";
+import { FactOfTheDay } from "../components/FactOfTheDay";
 import { BeachLeague, SwimLeague } from "../components/BeachLeague";
 import { WeatherAmbience } from "../components/WeatherAmbience";
 import { useHomeSpot } from "../components/WeatherNow";
@@ -106,6 +107,7 @@ export default function Landing() {
           <WeatherNow focus={focus} className="mt-3" />
           {!focus && <NearestBeaches className="mt-4" />}
           {!focus && <CamOfTheDay className="mt-3" />}
+          {!focus && <FactOfTheDay className="mt-3" />}
           {!focus && <EventsNearMe className="mt-3" />}
           {!focus && <NewsBox topic="surf" className="mt-10" />}
           {!focus && <NewsBox topic="shark" className="mt-3" />}

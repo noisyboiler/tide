@@ -22,7 +22,7 @@ import { AuroraCard } from "../components/AuroraCard";
 import { SwimRankBadge } from "../components/SwimRankBadge";
 import { BeachFood } from "../components/BeachFood";
 import { WikiLink } from "../components/WikiLink";
-import { BeachFact, BeachSummary } from "../components/BeachStory";
+import { BeachFunFacts, BeachSummary } from "../components/BeachStory";
 import { BeachEvents } from "../components/BeachEvents";
 import { BeachWeather } from "../components/BeachWeather";
 import { BeachPlanner } from "../components/BeachPlanner";
@@ -214,7 +214,6 @@ export default function BeachPage() {
             <p className="mt-2 flex items-center gap-1.5 text-sm text-[#C9DCEC]"><MapPin size={14} className="text-[#FF6B6B]" />{b.area || formatCoords(b.lat, b.lon)}</p>
             {b.area && <SwimRankBadge area={b.area} />}
             <WikiLink slug={b.slug} />
-            <BeachFact slug={b.slug} />
             {b.safety && <div className="mt-3"><SafetyBadge s={b.safety} testId="beach-page-safety" big /></div>}
             {b.safety?.kind === "ice" && <IceNotice text={b.safety.text} />}
             {b.safety?.level === "danger" && !b.safety.kind && <CalmerNearby slug={b.slug} />}
@@ -245,6 +244,7 @@ export default function BeachPage() {
         <NearbyBeaches slug={b.slug} />
         {user && <section className="mt-10 max-w-md rounded-3xl border border-[#1E3A57] bg-[#0B1724]/80 p-5 text-[#C9DCEC]"><BeachWaves lat={b.lat} lon={b.lon} /></section>}
         <AuroraCard slug={b.slug} lat={b.lat} />
+        <BeachFunFacts slug={b.slug} name={b.name} />
         <p className="mt-14 font-mono text-[10px] text-[#577390]">tides, weather and sea data: Open-Meteo · beach data © OpenStreetMap contributors</p>
       </div>
     </div>

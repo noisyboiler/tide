@@ -7,6 +7,7 @@ import json
 import logging
 import math
 import os
+import random
 import re
 import time
 import unicodedata
@@ -3614,7 +3615,7 @@ async def beach_fact(slug: str):
     b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "name": 1, "fact": 1})
     if not b:
         raise HTTPException(404, "Beach not found")
-    if b.get("fact") and b["fact"].get("at", 0) > time.time() - 90 * 86400:
+    if b.get("fact") and "facts" in b["fact"] and b["fact"].get("at", 0) > time.time() - 90 * 86400:
         return b["fact"]
     wiki = await beach_wiki(slug)
     if not wiki.get("title"):
@@ -3631,19 +3632,85 @@ async def beach_fact(slug: str):
                            system_message="You pick facts strictly from the text you are given and answer with strict JSON only.").with_model("anthropic", "claude-sonnet-5-5")
             reply = await chat.send_message(UserMessage(text=(
                 f"Here is the Wikipedia article '{wiki['title']}' (it is about {'the beach ' + b['name'] if wiki.get('kind') == 'beach' else 'the place near ' + b['name']}).\n\n{text}\n\n"
-                "Pick the single most surprising, delightful fact a beach visitor would not expect. Use ONLY what the text says, no outside knowledge. "
-                'Answer as JSON: {"fact": "<one friendly sentence, max 30 words>", "quote": "<the exact sentence from the text that proves it>"}. '
-                'If nothing is genuinely surprising, answer {"fact": null}.')))
-        m = re.search(r"\{[\s\S]*\}", reply or "")
-        got = json.loads(m.group(0)) if m else {}
+                "Pick up to 5 surprising, delightful fun facts a beach visitor would not expect, most surprising first, each about something different. "
+                "Use ONLY what the text says, no outside knowledge. "
+                'Answer as a JSON list: [{"fact": "<one friendly sentence, max 30 words>", "quote": "<the exact sentence from the text that proves it>"}]. '
+                "If nothing is genuinely surprising, answer [].")))
+        m = re.search(r"\[[\s\S]*\]", reply or "")
+        got = json.loads(m.group(0)) if m else []
     except (httpx.HTTPError, ValueError, KeyError) as exc:
         logger.info("beach fact %s: %s", slug, exc)
         return {"fact": None}
-    fact, quote_ = got.get("fact"), got.get("quote")
-    ok = isinstance(fact, str) and isinstance(quote_, str) and len(quote_) > 20 and squash(quote_) in squash(text)
-    doc = {"fact": fact.strip() if ok else None, "source": wiki["url"] if ok else None, "title": wiki["title"], "at": time.time()}
+    facts = [g["fact"].strip() for g in (got if isinstance(got, list) else []) if isinstance(g, dict) and isinstance(g.get("fact"), str)
+             and isinstance(g.get("quote"), str) and len(g["quote"]) > 20 and squash(g["quote"]) in squash(text)][:5]
+    doc = {"fact": facts[0] if facts else None, "facts": facts, "source": wiki["url"] if facts else None, "title": wiki["title"], "at": time.time()}
     await db.beaches.update_one({"slug": slug}, {"$set": {"fact": doc}})
     return doc
+
+
+FACT_WARM = {"busy": False}
+
+
+async def warm_facts(n: int) -> None:
+    if FACT_WARM["busy"]:
+        return
+    FACT_WARM["busy"] = True
+    try:
+        pool = [d async for d in db.beaches.find({"photo_count": {"$gt": 0}, "fact": {"$exists": False}}, {"_id": 0, "slug": 1}).sort("views", -1).limit(400)]
+        random.shuffle(pool)
+        for d in pool[:n]:
+            await beach_fact(d["slug"])
+    finally:
+        FACT_WARM["busy"] = False
+
+
+@api.get("/fun-facts")
+async def fun_facts(n: int = Query(12, ge=1, le=30)):
+    rows = [d async for d in db.beaches.aggregate([
+        {"$match": {"fact.facts.0": {"$exists": True}, "photo_count": {"$gt": 0}}},
+        {"$sample": {"size": n}},
+        {"$project": {"_id": 0, "slug": 1, "name": 1, "area": 1, "facts": "$fact.facts", "source": "$fact.source"}}])]
+    if await db.beaches.count_documents({"fact.facts.0": {"$exists": True}}) < 60:
+        spawn(warm_facts(8))
+    out = []
+    for r in rows:
+        photo = ((await db.beach_photos.find_one({"slug": r["slug"]}, {"_id": 0, "photos": 1}) or {}).get("photos") or [None])[0]
+        out.append({"slug": r["slug"], "name": r["name"], "area": r.get("area"), "fact": random.choice(r["facts"]), "source": r.get("source"),
+                    "photo": re.sub(r"/\d+px-", "/960px-", photo["url"]) if photo else None})
+    return {"items": out}
+
+
+DAILY_FACT_LOCK = asyncio.Lock()
+
+
+@api.get("/fact-of-the-day")
+async def fact_of_the_day():
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    async with DAILY_FACT_LOCK:
+        saved = await db.daily_facts.find_one({"date": today}, {"_id": 0})
+        if saved:
+            return saved
+        recent = {d["slug"] async for d in db.daily_facts.find({}, {"_id": 0, "slug": 1}).sort("date", -1).limit(120)}
+        rng = random.Random(today)
+        ready = [d async for d in db.beaches.find({"fact.fact": {"$type": "string"}, "wiki.kind": "beach", "photo_count": {"$gt": 0}, "slug": {"$nin": list(recent)}}, {"_id": 0, "slug": 1})]
+        pick = rng.choice(ready)["slug"] if len(ready) >= 10 else None
+        if not pick:
+            pool = [d async for d in db.beaches.find({"photo_count": {"$gt": 0}, "fact": {"$exists": False}, "slug": {"$nin": list(recent)}}, {"_id": 0, "slug": 1}).sort("views", -1).limit(300)]
+            rng.shuffle(pool)
+            for d in pool[:12]:
+                if (await beach_wiki(d["slug"])).get("kind") == "beach" and (await beach_fact(d["slug"])).get("fact"):
+                    pick = d["slug"]
+                    break
+            if not pick and ready:
+                pick = rng.choice(ready)["slug"]
+        if not pick:
+            return {"date": today, "slug": None}
+        b = await db.beaches.find_one({"slug": pick}, {"_id": 0, "slug": 1, "name": 1, "area": 1, "fact": 1})
+        photo = ((await db.beach_photos.find_one({"slug": pick}, {"_id": 0, "photos": 1}) or {}).get("photos") or [None])[0]
+        doc = {"date": today, "slug": pick, "name": b["name"], "area": b.get("area"), "fact": b["fact"]["fact"], "source": b["fact"].get("source"),
+               "photo": re.sub(r"/\d+px-", "/960px-", photo["url"]) if photo else None, "artist": (photo or {}).get("artist")}
+        await db.daily_facts.update_one({"date": today}, {"$set": doc}, upsert=True)
+        return doc
 
 
 FOOD_KINDS = {"pub": "pub", "bar": "bar", "cafe": "café", "restaurant": "restaurant", "fast_food": "takeaway", "ice_cream": "ice cream"}
