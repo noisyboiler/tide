@@ -8,8 +8,6 @@ import { Bg, loadBackgrounds } from "./RotatingBackground";
 import { PhotoInfoCard, tidyTitle } from "./PhotoInfoCard";
 import { CalmClock } from "./CalmClock";
 import { TideCurve } from "./TideCurve";
-import { NearestBeachButton } from "./NearestBeachButton";
-import { TideSearch } from "./TideSearch";
 import { FocusMap } from "./FocusMap";
 import { BeachSearch } from "./BeachSearch";
 import { useFocusPlace } from "../lib/focusPlace";
@@ -64,8 +62,6 @@ function SceneControls({ current, bg, busy, setCover, onCalm, sound, toggleSound
           </Dismissible>
         )}
         </FocusMap>
-        <TideSearch align="start" />
-        <NearestBeachButton align="start" />
         <button data-testid="change-scene-btn" onClick={swap} disabled={busy} aria-label={cycleFavs ? "Next favourite scene" : "Change scene"} title={cycleFavs ? `next favourite (${favs.length})` : "next view"}
           className="tide-btn cursor-tide-logo flex h-12 w-12 items-center justify-center rounded-full bg-[#38BDF8] text-[#070F18] shadow-[0_0_24px_rgba(56,189,248,0.35)] hover:bg-[#7DD3FC] disabled:opacity-60">
           <span className={`nudge-right flex ${busy ? "animate-pulse" : ""}`}><ArrowRight size={22} strokeWidth={2.5} /></span>
