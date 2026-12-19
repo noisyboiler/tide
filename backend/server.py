@@ -2324,6 +2324,52 @@ async def collection(key: str):
     return result
 
 
+WINDY_URL = "https://api.windy.com/webcams/api/v3/webcams"
+WEBCAM_CACHE: dict = {}
+
+
+def first_str(*vals):
+    return next((v for v in vals if isinstance(v, str) and v), None)
+
+
+@api.get("/beach-pages/{slug}/webcams")
+async def beach_webcams(slug: str, refresh: bool = False):
+    hit = WEBCAM_CACHE.get(slug)
+    if hit and not refresh and hit[0] > time.time() - 480:
+        return hit[1]
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "lat": 1, "lon": 1})
+    if not b:
+        raise HTTPException(404, "Beach not found")
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            r = await client.get(WINDY_URL, headers={"x-windy-api-key": os.environ["WINDY_API_KEY"]},
+                                 params={"nearby": f"{b['lat']:.4f},{b['lon']:.4f},15", "limit": 12, "include": "images,location,player,urls,categories", "lang": "en"})
+        r.raise_for_status()
+        raw = r.json()
+    except httpx.HTTPStatusError as exc:
+        logger.info("windy webcams %s: HTTP %s", slug, exc.response.status_code)
+        raise HTTPException(502, "Webcams are out of reach right now")
+    except (httpx.HTTPError, ValueError):
+        raise HTTPException(502, "Webcams are out of reach right now")
+    cams = []
+    for w in raw.get("webcams") or []:
+        loc, cur, player, urls = w.get("location") or {}, (w.get("images") or {}).get("current") or {}, w.get("player") or {}, w.get("urls") or {}
+        preview = first_str(cur.get("preview"), cur.get("thumbnail"))
+        link = first_str(player.get("live"), player.get("day"), urls.get("detail"))
+        if not preview or not link or w.get("status") not in (None, "active"):
+            continue
+        km = km_between((b["lat"], b["lon"]), (loc.get("latitude") or b["lat"], loc.get("longitude") or b["lon"]))
+        beachy = any((c.get("id") if isinstance(c, dict) else c) in ("beach", "coast") for c in w.get("categories") or [])
+        cams.append({"id": w.get("webcamId"), "title": w.get("title") or "webcam", "preview": preview, "link": link, "detail": first_str(urls.get("detail")),
+                     "live": bool(player.get("live")), "km": round(km, 1), "beach": beachy, "updated": w.get("lastUpdatedOn")})
+    cams.sort(key=lambda c: (not c["beach"], c["km"]))
+    result = {"items": cams[:6]}
+    if len(WEBCAM_CACHE) > 3000:
+        WEBCAM_CACHE.clear()
+    WEBCAM_CACHE[slug] = (time.time(), result)
+    return result
+
+
 COUNTRY_MAP_CACHE: dict = {}
 
 
