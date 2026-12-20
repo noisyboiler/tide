@@ -64,9 +64,12 @@ const licenseUrl = (l: string) => {
   if (cc) return `https://creativecommons.org/licenses/${cc[1].toLowerCase()}/${cc[2] || "4.0"}/`;
   return LICENSES.find(([r]) => r.test(l))?.[1];
 };
+const copyrightOf = (p: Scene) => /public domain|^PD|^CC0/i.test(p.license || "") ? `Public domain${p.artist ? `, by ${p.artist}` : ""}`
+  : `© ${p.artist || "Wikimedia Commons contributor"}${p.license ? `, ${p.license}` : ""}`;
 const imageLd = (p: Scene) => ({ "@type": "ImageObject", contentUrl: mediaUrl(p.url), name: tidyTitle(p.title),
   ...(p.artist ? { creditText: p.artist, creator: { "@type": "Person", name: p.artist } } : {}),
   ...(p.license && licenseUrl(p.license) ? { license: licenseUrl(p.license) } : {}),
+  copyrightNotice: copyrightOf(p),
   ...(p.page ? { acquireLicensePage: p.page } : {}) });
 
 function useBeachLd(b: BeachData | null) {

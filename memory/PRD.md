@@ -273,3 +273,6 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Background tide_check_sweep: checks up to 50 beach cells every 15 min, marks tide_ok or hides beaches. Rate-limited responses and errors never cause hiding.
 - Importers (remember_beaches) no longer re-add inland or previously hidden coordinates.
 - Preview only; not yet published to tide.cool.
+
+## 2026-12-20 — Image copyrightNotice
+- Every beach-page ImageObject (structured data) has copyrightNotice: "© artist, licence", or "Public domain…" for PD/CC0 images. The site-wide share image in index.html has an ImageObject with an Unsplash notice. Preview only.
