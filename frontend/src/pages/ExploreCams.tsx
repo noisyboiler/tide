@@ -36,7 +36,7 @@ export default function ExploreCams() {
   const [next, setNext] = useState(0);
   const [loading, setLoading] = useState(false);
   const [country, setCountry] = useState("");
-  const [live, setLive] = useState(true);
+  const live = true;
   const [countries, setCountries] = useState<string[]>([]);
   const [open, setOpen] = useState<BeachCam | null>(null);
   const [me, setMe] = useState<[number, number] | null | undefined>(undefined);
@@ -73,7 +73,6 @@ export default function ExploreCams() {
               <button data-testid="explore-cams-sort-popular" aria-pressed={!near} onClick={() => setNear(false)} className={`rounded-full px-3 py-1 font-mono text-[11px] ${!near ? "bg-[#38BDF8] text-[#070F18]" : "text-[#C9DCEC]"}`}>most watched</button>
             </span>
           )}
-          <button data-testid="explore-cams-live" aria-pressed={live} onClick={() => setLive((v) => !v)} className={chip(live)}>live only</button>
           <select data-testid="explore-cams-country" value={country} onChange={(e) => setCountry(e.target.value)} aria-label="Country"
             className="rounded-full border border-[#1E3A57] bg-[#0B1724] px-3 py-1.5 font-mono text-[11px] text-[#C9DCEC] outline-none focus:border-[#38BDF8]">
             <option value="">all countries</option>
@@ -83,7 +82,7 @@ export default function ExploreCams() {
         </div>
         {cams === undefined ? <p className="mt-10 flex items-center gap-2 font-mono text-xs text-[#8BA2B9]"><Loader2 size={13} className="animate-spin" /> finding beach cams…</p>
           : cams === null ? <p data-testid="explore-cams-error" className="mt-10 text-sm text-[#8BA2B9]">webcams are out of reach right now · try again later</p>
-          : cams.length === 0 ? <p data-testid="explore-cams-empty" className="mt-10 text-sm text-[#8BA2B9]">no beach webcams found{country ? ` in ${country}` : ""}{live ? " streaming live" : ""}. try another filter</p>
+          : cams.length === 0 ? <p data-testid="explore-cams-empty" className="mt-10 text-sm text-[#8BA2B9]">no beach webcams found{country ? ` in ${country}` : ""}. try another filter</p>
           : <div data-testid="explore-cams-grid" className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">{cams.map((c, i) => <CamCard key={c.id} c={c} i={i} onOpen={() => setOpen(c)} />)}</div>}
         {cams && more && (
           <button data-testid="explore-cams-more" onClick={() => load(next)} disabled={loading}

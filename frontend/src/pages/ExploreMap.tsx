@@ -173,7 +173,6 @@ export default function ExploreMap() {
   const [waves, setWaves] = useState<[number, number, number][] | null>(null);
   const [hit, setHit] = useState<MapHit | null>(null);
   const [camsOn, setCamsOn] = useState(false);
-  const [liveOnly, setLiveOnly] = useState(true);
   const [secret, setSecret] = useState(false);
   const [nudeOn, setNudeOn] = useState(false);
   const naturist = secret || nudeOn;
@@ -302,12 +301,6 @@ export default function ExploreMap() {
             className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${wavesOn ? "border-[#38BDF8] bg-[#38BDF8] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#38BDF8]"}`}>
             <Waves size={15} /> waves
           </button>
-          {camsOn && (
-            <button data-testid="map-cams-live-only" onClick={() => setLiveOnly((v) => !v)} aria-pressed={liveOnly} aria-label="Show only live webcams"
-              className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${liveOnly ? "border-[#FF6B6B] bg-[#FF6B6B] text-[#2A0606]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#FF6B6B]"}`}>
-              <span className={`h-1.5 w-1.5 rounded-full ${liveOnly ? "bg-[#2A0606]" : "animate-pulse bg-[#FF6B6B]"}`} /> live only
-            </button>
-          )}
           <button data-testid="map-cams-toggle" onClick={() => setCamsOn((v) => !v)} aria-pressed={camsOn} aria-label="Show beach webcams"
             className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${camsOn ? "border-[#FBBF24] bg-[#FBBF24] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#FBBF24]"}`}>
             <Video size={15} /> cams
@@ -356,7 +349,7 @@ export default function ExploreMap() {
         {hit?.kind === "place" && <CircleMarker center={[hit.lat, hit.lon]} radius={8} pathOptions={{ color: "#FFFFFF", weight: 2, fillColor: "#FF6B6B", fillOpacity: 0.9 }}
           eventHandlers={{ click: () => api<{ beach: NearBeach | null }>(`/nearest-beach?lat=${hit.lat.toFixed(2)}&lon=${hit.lon.toFixed(2)}`).then((r) => r.beach?.slug && navigate(`/beach/${r.beach.slug}`)).catch(() => {}) }}><Tooltip permanent direction="top" offset={[0, -8]} className="tide-tip">{hit.name}</Tooltip></CircleMarker>}
         <MapHandle set={setMap} />
-        {camsOn && cams.map((c, i) => c.lat != null && c.lon != null && (!liveOnly || c.live) && (
+        {camsOn && cams.map((c, i) => c.lat != null && c.lon != null && c.live && (
           <Marker key={`cam${c.id}`} position={[c.lat, c.lon]} icon={camIcon(i)} zIndexOffset={500} eventHandlers={{ click: () => setCam(c) }}>
             <Tooltip direction="top" offset={[0, -12]} className="tide-tip"><span className="font-mono text-[11px]"><b className="text-[#FCD34D]">{c.live ? "live cam" : "cam"}</b> · {c.title}</span></Tooltip>
           </Marker>

@@ -2973,7 +2973,7 @@ def cam_row(w: dict, here: Optional[tuple] = None) -> Optional[dict]:
     loc, cur, player, urls = w.get("location") or {}, (w.get("images") or {}).get("current") or {}, w.get("player") or {}, w.get("urls") or {}
     preview = first_str(cur.get("preview"), cur.get("thumbnail"))
     link = first_str(player.get("live"), player.get("day"), urls.get("detail"))
-    if not preview or not link or w.get("status") not in (None, "active"):
+    if not preview or not link or not player.get("live") or w.get("status") not in (None, "active"):
         return None
     lat, lon = loc.get("latitude"), loc.get("longitude")
     return {"id": w.get("webcamId"), "title": w.get("title") or "webcam", "preview": preview, "link": link, "detail": first_str(urls.get("detail")),
@@ -3208,7 +3208,7 @@ async def beach_webcams(slug: str, refresh: bool = False):
     b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "lat": 1, "lon": 1})
     if not b:
         raise HTTPException(404, "Beach not found")
-    rows = await windy({"nearby": f"{b['lat']:.4f},{b['lon']:.4f},15", "limit": 12, "include": "images,location,player,urls,categories"})
+    rows = await windy({"nearby": f"{b['lat']:.4f},{b['lon']:.4f},40", "limit": 50, "include": "images,location,player,urls,categories"})
     cams = [c for c in (cam_row(x, (b["lat"], b["lon"])) for x in rows) if c]
     cams.sort(key=lambda c: (not c["beach"], c["km"]))
     result = {"items": cams[:6]}
