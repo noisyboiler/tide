@@ -1,3 +1,4 @@
+import { SecretWords } from "./lib/secret";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { SeaSoundsPlayer } from "./components/SeaSounds";
 import { Toaster } from "sonner";
@@ -83,6 +84,7 @@ export default function App() {
           for juliette
         </span>
         <FloatingSearch />
+        <SecretWords />
         <Gate />
         <SeaSoundsPlayer />
         <Toaster

@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Loader2, MapPin, Search, TreePalm, X } from "lucide-react";
 import { api } from "../lib/api";
-import { isSecretWord } from "../lib/secret";
 
 export interface MapHit { kind: "beach" | "place"; name: string; area: string; lat: number; lon: number; zoom: number; slug?: string }
 
-export function MapSearch({ onPick, onSecret, placesOnly, placeholder = "fly to a beach or town" }: { onPick: (h: MapHit) => void; onSecret?: () => void; placesOnly?: boolean; placeholder?: string }) {
+export function MapSearch({ onPick, placesOnly, placeholder = "fly to a beach or town" }: { onPick: (h: MapHit) => void; placesOnly?: boolean; placeholder?: string }) {
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<MapHit[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -13,7 +12,6 @@ export function MapSearch({ onPick, onSecret, placesOnly, placeholder = "fly to 
   const picked = useRef(false);
   useEffect(() => {
     const term = q.trim();
-    if (isSecretWord(term)) { setHits(null); onSecret?.(); return; }
     if (picked.current) { picked.current = false; return; }
     const id = ++seq.current;
     if (term.length < 2) { setHits(null); setBusy(false); return; }
