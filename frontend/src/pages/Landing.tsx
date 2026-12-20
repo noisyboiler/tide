@@ -34,6 +34,7 @@ import { WaterLeague } from "../components/WaterLeague";
 import { CoastlineLeague } from "../components/CoastlineLeague";
 import { CleanWaterLeague } from "../components/CleanWaterLeague";
 import { WarmestLeague } from "../components/WarmestLeague";
+import { PartyBeaches } from "../components/PartyBeaches";
 import { IceSwimClub } from "../components/IceSwimClub";
 import { SnorkelPicks } from "../components/SnorkelPicks";
 import { SurfClassics } from "../components/SurfClassics";
@@ -206,6 +207,7 @@ export default function Landing() {
           {!focus && <WreckOfTheDay className="mt-3" />}
           {!focus && <BeautifulBeaches className="mt-3" />}
           {!focus && <LovedLakeBeaches className="mt-3" />}
+          {!focus && <PartyBeaches className="mt-3" />}
           {!focus && <DangerousBeach className="mt-3" />}
           {!focus && <SmallestBeaches className="mt-3" />}
           </div>

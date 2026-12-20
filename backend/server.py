@@ -6866,6 +6866,40 @@ async def sewage_now():
     return data
 
 
+PARTY_BEACHES = (
+    ("Playa d'en Bossa, Ibiza", 38.884, 1.408, "beach clubs and DJ sets from lunch to sunrise"),
+    ("Paradise Beach, Mykonos", 37.4101, 25.3568, "famous beach bars and all-day parties on the Aegean"),
+    ("Haad Rin, Koh Phangan", 9.676, 100.068, "home of the monthly Full Moon Party"),
+    ("Zrće Beach, Pag", 44.5387, 14.915, "open-air clubs on the sand, Croatia's party beach"),
+    ("Copacabana, Rio de Janeiro", -22.971, -43.182, "millions gather for New Year's Eve fireworks and music"),
+    ("South Beach, Miami", 25.781, -80.130, "Art Deco nightlife right behind the sand"),
+    ("Kuta Beach, Bali", -8.718, 115.169, "surf by day, beach bars and clubs by night"),
+    ("Sunny Beach, Bulgaria", 42.693, 27.715, "the Black Sea's biggest party resort"),
+    ("Nissi Beach, Ayia Napa", 34.988, 33.973, "foam parties and beach bars in Cyprus"),
+    ("Vagator Beach, Goa", 15.603, 73.734, "trance parties on the cliffs above the beach"),
+    ("Laganas Beach, Zakynthos", 37.727, 20.871, "a long strip of bars and clubs by the sea"),
+    ("White Beach, Boracay", 11.959, 121.925, "sunset sails and beachfront bars on soft white sand"),
+)
+PARTY_CACHE: dict = {}
+
+
+@api.get("/party-beaches")
+async def party_beaches():
+    if PARTY_CACHE.get("at", 0) > time.time() - 6 * 3600:
+        return PARTY_CACHE["data"]
+    items = []
+    for label, lat, lon, what in PARTY_BEACHES:
+        b = await tide_beach_near(lat, lon, 3)
+        if not b:
+            continue
+        cover = await beach_cover(b)
+        items.append({"slug": b["slug"], "name": b["name"], "label": label, "what": what,
+                      "photo": {k: cover[k] for k in ("url", "title", "artist", "license") if cover.get(k)} if cover else None})
+    data = {"items": items}
+    PARTY_CACHE.update(at=time.time(), data=data)
+    return data
+
+
 WATER_LEAGUE: dict = {}
 
 
