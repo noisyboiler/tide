@@ -4,7 +4,7 @@ import { api } from "../lib/api";
 
 interface Spill { company: string; water: string | null; km: number; start: string | null; end: string | null }
 interface Water {
-  level: "danger" | "caution" | "ok" | "clear" | "unknown"; year: number; km: number; spills_year: number; overflows: number; offline: number; monitored: boolean; spilling: Spill[]; recent: Spill[];
+  level: "danger" | "caution" | "ok" | "rated" | "clear" | "unknown"; year: number; km: number; spills_year: number; overflows: number; offline: number; monitored: boolean; spilling: Spill[]; recent: Spill[];
   bathing: { name: string; cls: string | null; year: number | null; hist: [number, string][]; url: string | null; source: string; advice: string | null; latest_sample?: boolean } | null;
 }
 interface News { items: { title: string; url: string; source: string; date: string | null }[] }
@@ -12,7 +12,7 @@ interface News { items: { title: string; url: string; source: string; date: stri
 const CLS: Record<string, string> = { Excellent: "#4ADE80", Good: "#86EFAC", Sufficient: "#FCD34D", Poor: "#F87171" };
 const LEVEL = {
   danger: { c: "#F87171", Icon: AlertTriangle }, caution: { c: "#FCD34D", Icon: AlertTriangle },
-  ok: { c: "#4ADE80", Icon: CheckCircle2 }, clear: { c: "#86EFAC", Icon: CheckCircle2 }, unknown: { c: "#8BA2B9", Icon: HelpCircle },
+  ok: { c: "#4ADE80", Icon: CheckCircle2 }, clear: { c: "#86EFAC", Icon: CheckCircle2 }, rated: { c: "#86EFAC", Icon: CheckCircle2 }, unknown: { c: "#8BA2B9", Icon: HelpCircle },
 };
 const ago = (t: string | null) => {
   if (!t) return "";
@@ -27,6 +27,7 @@ function headline(w: Water) {
   if (w.recent.length) return `sewage spilled nearby in the last 48 hours`;
   if (w.bathing?.cls === "Sufficient") return "water quality is only rated sufficient";
   if (w.level === "ok") return "rated good or better, with no live sewage spills reported nearby";
+  if (w.level === "rated") return "rated good or better. no live sewage monitoring here, so check local signs";
   if (w.level === "clear") return "no live sewage spills reported nearby. no official water-quality rating here";
   return "no official water-quality or sewage data for this beach";
 }

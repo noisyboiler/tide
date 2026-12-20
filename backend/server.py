@@ -3116,6 +3116,32 @@ async def warmest_beach():
     return {"slug": None}
 
 
+WARM_LEAGUE: dict = {}
+
+
+@api.get("/warmest-league")
+async def warmest_league():
+    if WARM_LEAGUE.get("at", 0) > time.time() - 1800:
+        return WARM_LEAGUE["data"]
+    cells = sorted((g for g in await sea_grid() if g.get("temp") is not None), key=lambda g: -g["temp"])[:500]
+    items, per = [], {}
+    for g in cells:
+        b = await photo_beach_in(g)
+        if not b:
+            continue
+        country = (b.get("area") or "").split(",")[-1].strip()
+        if per.get(country, 0) >= 2:
+            continue
+        per[country] = per.get(country, 0) + 1
+        items.append({"slug": b["slug"], "name": b["name"], "area": b.get("area") or "", "photo": b["photo"], "water_temp": round(g["temp"], 1), "wave_height": g.get("wave")})
+        if len(items) == 20:
+            break
+    data = {"items": items}
+    if items:
+        WARM_LEAGUE.update(at=time.time(), data=data)
+    return data
+
+
 DRIVE_KM = 60
 NEAR_ME_CACHE: dict = {}
 
@@ -6426,9 +6452,13 @@ async def england_wales_ratings(client: httpx.AsyncClient) -> list:
         if at:
             docs.append({"_id": f"ea:{ref}", "name": str(row[3]).strip(), "lat": at["latitude"] if "latitude" in at else at["lat"], "lon": at["longitude"] if "longitude" in at else at["lon"],
                          "country": "England", "cls": hist[0][1] if hist and hist[0][0] == 2025 else None, "year": 2025, "hist": hist, "url": EA_CLASS_PAGE, "source": "Environment Agency"})
-    r = await client.get(NRW_CLASS_PDF)
-    r.raise_for_status()
-    text = "\n".join(pg.extract_text() or "" for pg in pypdf.PdfReader(io.BytesIO(r.content)).pages)
+    try:
+        r = await client.get(NRW_CLASS_PDF)
+        r.raise_for_status()
+        text = "\n".join(pg.extract_text() or "" for pg in pypdf.PdfReader(io.BytesIO(r.content)).pages)
+    except Exception as exc:
+        logger.info("bathing wales: %s", exc)
+        return docs
     wales = [a for a in eea if 51.3 < a["latitude"] < 53.5 and -5.5 < a["longitude"] < -2.6]
     for line in text.splitlines():
         m = re.match(r"(.+?)\s+(Excellent|Good|Sufficient|Poor)\s*$", line.strip())
@@ -6550,7 +6580,7 @@ async def water_near(lat: float, lon: float) -> dict:
     monitored = bool(live) or await db.overflows.count_documents({**near_box(lat, lon, 25), "at": {"$gte": fresh}, "status": {"$in": [0, 1]}}, limit=1) > 0
     rated_ok = bool(bw and bw.get("cls") in ("Excellent", "Good"))
     level = "danger" if spilling or (bw and (bw.get("advice") or bw.get("cls") == "Poor")) else "caution" if recent or (bw and bw.get("cls") == "Sufficient") \
-        else "ok" if rated_ok else "clear" if live else "unknown"
+        else "ok" if rated_ok and live else "rated" if rated_ok else "clear" if live else "unknown"
     return {"level": level, "bathing": bw and {k: bw.get(k) for k in ("name", "country", "cls", "year", "hist", "url", "source", "advice", "latest_sample")},
             "spilling": spilling[:6], "recent": recent[:6], "spills_year": len(spills), "overflows": len(ofs), "offline": len(ofs) - len(live), "monitored": monitored, "year": now.year, "km": SPILL_KM}
 
@@ -6645,7 +6675,8 @@ async def clean_league() -> dict:
     cells: dict = {}
     total = 0
     async for d in db.bathing_waters.find({"cls": "Excellent", "hist.3": {"$exists": True}}, {"_id": 0}):
-        if all(c == "Excellent" for _, c in d["hist"][:4]):
+        h = d["hist"][:4]
+        if all(c == "Excellent" for _, c in h) and [y for y, _ in h] == list(range(h[0][0], h[0][0] - 4, -1)):
             total += 1
             cells.setdefault((int(d["lat"] * 50), int(d["lon"] * 50)), []).append(d)
     items, per, used = [], {}, set()

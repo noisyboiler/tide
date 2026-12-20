@@ -3,10 +3,13 @@ import { api } from "./api";
 
 type Grid = Map<string, [number, number][]>;
 let load: Promise<Grid> | null = null;
+let loadedAt = 0;
 const KM = 3;
 const key = (lat: number, lon: number) => `${Math.floor(lat * 20)}:${Math.floor(lon * 20)}`;
 
 function fetchGrid() {
+  if (load && Date.now() - loadedAt > 10 * 60 * 1000) load = null;
+  if (!load) loadedAt = Date.now();
   load = load || api<{ points: [number, number][] }>("/sewage-now").then((r) => {
     const g: Grid = new Map();
     r.points.forEach((p) => { const k = key(p[0], p[1]); g.set(k, [...(g.get(k) || []), p]); });
@@ -30,6 +33,12 @@ export function spillsNear(g: Grid | null, lat: number, lon: number) {
 
 export function useSewage() {
   const [g, setG] = useState<Grid | null>(null);
-  useEffect(() => { fetchGrid().then(setG); }, []);
+  useEffect(() => {
+    let stop = false;
+    const get = () => fetchGrid().then((v) => { if (!stop) setG(v); });
+    get();
+    const t = setInterval(get, 10 * 60 * 1000);
+    return () => { stop = true; clearInterval(t); };
+  }, []);
   return g;
 }

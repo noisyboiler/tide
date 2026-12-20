@@ -33,6 +33,7 @@ import { LovedLakeBeaches } from "../components/LovedLakeBeaches";
 import { WaterLeague } from "../components/WaterLeague";
 import { CoastlineLeague } from "../components/CoastlineLeague";
 import { CleanWaterLeague } from "../components/CleanWaterLeague";
+import { WarmestLeague } from "../components/WarmestLeague";
 import { IceSwimClub } from "../components/IceSwimClub";
 import { SnorkelPicks } from "../components/SnorkelPicks";
 import { SurfClassics } from "../components/SurfClassics";
@@ -197,6 +198,7 @@ export default function Landing() {
           {!focus && <VisitLeague className="mt-3" />}
           {!focus && <WaterLeague className="mt-3" />}
           {!focus && <CleanWaterLeague className="mt-3" />}
+          {!focus && <WarmestLeague className="mt-3" />}
           {!focus && <CoastlineLeague className="mt-3" />}
           {!focus && <FunFactsGrid className="mt-3" />}
           {!focus && <LongestBeach className="mt-3" />}
