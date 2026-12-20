@@ -2570,7 +2570,7 @@ async def calmest_near(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=
             r = (await remember_beaches([r]))[0]
         best = {k: r[k] for k in ("slug", "name", "area", "km", "lat", "lon")} | {"wave_height": c["wave_height"], "water_temp": c.get("water_temp"),
                                                                        "rating": swim_rating(c["wave_height"]), "safety": swim_safety(c)}
-    calm = sorted([(r, c) for r, c in rated if swim_safety(c, r["lat"])["level"] in ("ok", "warn") and c["wave_height"] < 0.5], key=lambda x: x[0]["km"])
+    calm = sorted([(r, c) for r, c in rated if swim_safety(c, r["lat"])["level"] in ("ok", "warn") and c["wave_height"] < 0.5 and c.get("water_temp") is not None], key=lambda x: x[0]["km"])
     rest = sorted([x for x in rated if x not in calm], key=lambda x: (x[1]["wave_height"], x[0]["km"]))
     trio = []
     for r, c in (calm + rest)[:3]:
@@ -2678,7 +2678,7 @@ async def nearby_beaches(slug: str):
     except HTTPException:
         found = []
     known = await db.beaches.find({"slug": {"$ne": slug}, "lat": {"$gt": here[0] - 0.5, "$lt": here[0] + 0.5}, "lon": {"$gt": here[1] - 0.8, "$lt": here[1] + 0.8}},
-                                  {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1}).to_list(500)
+                                  {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1, "unnamed": 1}).to_list(500)
     picks: dict = {}
     for row in found + known:
         name = row["name"].strip()
@@ -2687,7 +2687,7 @@ async def nearby_beaches(slug: str):
             continue
         if name.lower() not in picks or d < picks[name.lower()]["km"]:
             picks[name.lower()] = {**row, "km": round(d, 1)}
-    nearest = sorted(picks.values(), key=lambda r: r["km"])[:6]
+    nearest = sorted(picks.values(), key=lambda r: r["km"] + (15 if r.pop("unnamed", False) else 0))[:6]
     rows = await remember_beaches([r for r in nearest if not r.get("slug")])
     slugs = {(r["lat"], r["lon"]): r["slug"] for r in rows}
     async with httpx.AsyncClient(timeout=8) as client:
@@ -4337,9 +4337,20 @@ async def search_lifeguards(slug: str) -> None:
         raw = json.loads(m.group(0)) if m else {}
         info = {k: (str(raw[k])[:160] if raw.get(k) else None) for k in ("patrolled", "season", "hours", "notes", "provider", "url")}
         if info["url"]:
-            async with httpx.AsyncClient(timeout=10, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0 (compatible; tide.cool/1.0)"}) as client:
-                if not str(info["url"]).startswith("http") or not await link_alive(client, info["url"]):
-                    info.update(url=None, season=None, hours=None)
+            page = ""
+            try:
+                async with httpx.AsyncClient(timeout=12, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0 (compatible; tide.cool/1.0)"}) as client:
+                    r = await client.get(info["url"]) if str(info["url"]).startswith("http") else None
+                    page = re.sub(r"<[^>]+>", " ", r.text).lower() if r is not None and r.status_code < 400 else ""
+            except httpx.HTTPError:
+                page = ""
+            if not page:
+                info.update(url=None, season=None, hours=None)
+            for k in ("season", "hours"):
+                toks = re.findall(r"[a-z]{3,}|\d{1,2}", (info.get(k) or "").lower())
+                toks = [t[:3] if t.isalpha() else t for t in toks if t not in ("to", "and", "the", "from", "until", "daily")]
+                if info.get(k) and not all(t in page for t in toks):
+                    info[k] = None
         if not info["url"]:
             info.update(season=None, hours=None)
             if info["patrolled"] == "yes":

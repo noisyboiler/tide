@@ -10,13 +10,16 @@ interface Path { name: string; kind: string; url: string }
 export function useLowTide(lat: number, lon: number) {
   const [low, setLow] = useState<string | null>(null);
   useEffect(() => {
-    const now = new Date().toTimeString().slice(0, 5);
     const lows = (t: Awaited<ReturnType<typeof tidesFor>>) => (t?.events || []).filter((e) => e.type === "low");
-    tidesFor(lat, lon, 0).then((t) => {
+    const work = () => tidesFor(lat, lon, 0).then((t) => {
+      const now = new Date(Date.now() + (t?.utc_offset_seconds ?? 0) * 1000).toISOString().slice(11, 16);
       const next = lows(t).find((e) => e.time >= now);
       if (next) setLow(next.time);
       else tidesFor(lat, lon, 1).then((t2) => { const first = lows(t2)[0]; setLow(first ? `${first.time} tomorrow` : null); });
     });
+    work();
+    const iv = setInterval(work, 10 * 60 * 1000);
+    return () => clearInterval(iv);
   }, [lat, lon]);
   return low;
 }
