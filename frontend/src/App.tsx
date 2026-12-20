@@ -23,6 +23,7 @@ import TidalWalksPage from "./pages/TidalWalksPage";
 import CollectionPage from "./pages/CollectionPage";
 import SunsetCams from "./pages/SunsetCams";
 import ExploreCams from "./pages/ExploreCams";
+import NaturistBeaches from "./pages/NaturistBeaches";
 import { DataDeletionPage, PrivacyPage } from "./pages/Legal";
 
 function Gate() {
@@ -35,6 +36,7 @@ function Gate() {
   if (location.pathname === "/sitemap") return <SiteMap />;
   if (location.pathname === "/tidal-walks") return <TidalWalksPage />;
   if (location.pathname === "/cams") return <ExploreCams />;
+  if (location.pathname === "/naturist") return <NaturistBeaches />;
   if (location.pathname === "/sunset-cams") return <SunsetCams key="sunset" phase="sunset" />;
   if (location.pathname === "/sunrise-cams") return <SunsetCams key="sunrise" phase="sunrise" />;
   if (location.pathname.startsWith("/collections/")) return <Routes><Route path="/collections/:key" element={<CollectionPage />} /></Routes>;

@@ -47,7 +47,10 @@ export function BeachSearch({ className = "", go = false, small = false }: { cla
         {busy ? <Loader2 size={15} className="animate-spin text-[#577390]" />
           : q && <button data-testid="beach-search-clear-btn" onClick={() => setQ("")} aria-label="Clear search"><X size={15} className="text-[#8BA2B9]" /></button>}
       </label>
-      {results && (
+      {q.trim().toLowerCase() === "nude" && (
+        <Link to="/naturist" data-testid="secret-naturist-link" className="tide-rise absolute left-0 top-full z-50 mt-2 rounded-full border border-[#FDBA74]/50 bg-[#0B1724]/95 px-4 py-1.5 font-mono text-[11px] text-[#FDBA74] hover:text-white">psst… naturist beaches →</Link>
+      )}
+      {results && q.trim().toLowerCase() !== "nude" && (
         <ul data-testid="beach-search-results" className={`tide-rise max-h-[28rem] ${go || small ? "absolute z-40 w-[min(420px,88vw)] left-0 right-0 top-full mt-2 max-h-[70vh]" : "mt-2"} overflow-y-auto rounded-2xl border border-[#1E3A57] bg-[#0B1724]/95 p-1.5 shadow-2xl backdrop-blur-xl`}>
           {results.length === 0 && <li className="px-3 py-2.5 text-xs text-[#8BA2B9]">no beaches found, try another name</li>}
           {results.map((b, i) => (

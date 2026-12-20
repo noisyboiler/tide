@@ -76,6 +76,13 @@ const SOURCES: [string, string, string][] = [
   ["place names", "Nominatim, GeoNames and BigDataCloud", "https://nominatim.org/"],
 ];
 
+function BeachCount() {
+  const [c, setC] = useState<{ beaches: number; countries: number } | null>(null);
+  useEffect(() => { api<{ beaches: number; countries: number }>("/beach-count").then(setC).catch(() => {}); }, []);
+  if (!c) return null;
+  return <p data-testid="landing-beach-count" className="mt-2 font-mono text-[11px] text-[#C9DCEC]/80"><span className="font-semibold text-[#F0F9FF]">{c.beaches.toLocaleString()}</span> beaches mapped in {c.countries} countries</p>;
+}
+
 function DataSources() {
   return (
     <div data-testid="landing-data-sources" className="max-w-2xl font-mono text-[10px] leading-relaxed text-[#8BA2B9] opacity-40 transition-opacity duration-300 hover:opacity-100 focus-within:opacity-100">
@@ -119,6 +126,7 @@ export default function Landing() {
       <div className="relative z-10 mx-auto flex min-h-screen max-w-6xl flex-col px-6 pb-28 pt-8 sm:px-10 sm:pb-12">
         <h1 data-testid="tide-title" className="w-fit"><Logo /></h1>
         <BeachSearch small className="mt-3" />
+        <BeachCount />
         <div className="flex flex-1 flex-col pb-16 pt-8">
           <p data-testid="landing-eyebrow" className="tide-rise mb-5 font-mono text-base tracking-[0.3em] text-[#38BDF8] sm:text-lg">tides and beaches</p>
           <h2 className="tide-rise max-w-3xl font-display text-5xl font-bold leading-[1.02] tracking-tight sm:text-6xl lg:text-7xl" style={{ animationDelay: "80ms" }}>
@@ -149,6 +157,7 @@ export default function Landing() {
           {!focus && <FactOfTheDay className="mt-3" />}
           {!focus && <WalkOfTheDay className="mt-3" />}
           {!focus && <WarmestBeach className="mt-3" />}
+          {!focus && <WarmestBeach cold className="mt-3" />}
           {!focus && <SnorkelPicks className="mt-3" />}
           {!focus && <SurfClassics className="mt-3" />}
           {!focus && <EventsNearMe className="mt-3" />}

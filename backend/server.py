@@ -2467,6 +2467,58 @@ async def snorkel_picks():
     return {"items": picks}
 
 
+BEACH_COUNT: dict = {}
+
+
+@api.get("/beach-count")
+async def beach_count():
+    if BEACH_COUNT.get("at", 0) < time.time() - 300:
+        BEACH_COUNT.update(at=time.time(), n=await db.beaches.estimated_document_count(),
+                           countries=len(await db.beaches.distinct("country_slug")))
+    return {"beaches": BEACH_COUNT["n"], "countries": BEACH_COUNT["countries"]}
+
+
+@api.get("/coldest-beach")
+async def coldest_beach():
+    cells = sorted((g for g in await sea_grid() if g.get("temp") is not None), key=lambda g: g["temp"])[:40]
+    for g in cells:
+        b = await photo_beach_in(g)
+        if b:
+            t = g["temp"]
+            note = "sea ice and freezing water: cold shock can kill within minutes" if t <= 2 else "very cold water: cold shock risk, wear a wetsuit and get out quickly" if t <= 8 else None
+            return {**b, "water_temp": round(t, 1), "wave_height": g.get("wave"), "hazard": note}
+    return {"slug": None}
+
+
+NUDIST_CACHE: dict = {}
+
+
+@api.get("/naturist-beaches")
+async def naturist_beaches(lat: Optional[float] = Query(None, ge=-90, le=90), lon: Optional[float] = Query(None, ge=-180, le=180)):
+    key = (round(lat), round(lon)) if lat is not None and lon is not None else None
+    hit = NUDIST_CACHE.get(key)
+    if hit and hit[0] > time.time() - 86400:
+        return hit[1]
+    if key:
+        els = await overpass_json(f'[out:json][timeout:40];nwr["natural"="beach"]["nudism"~"^(yes|designated|customary)$"](around:150000,{lat},{lon});out tags center 60;')
+    else:
+        els = await overpass_json('[out:json][timeout:90];nwr["natural"="beach"]["nudism"="designated"]["name"](35,-10,60,30);out tags center 40;')
+    if els is None:
+        raise HTTPException(503, "Naturist beaches are out of reach right now")
+    rows = []
+    for e in els:
+        t = e.get("tags", {})
+        c = (e.get("lat"), e.get("lon")) if e["type"] == "node" else ((e.get("center") or {}).get("lat"), (e.get("center") or {}).get("lon"))
+        if c[0] is None:
+            continue
+        rows.append({"name": t.get("name:en") or t.get("name") or "naturist beach", "lat": c[0], "lon": c[1], "nudism": t.get("nudism"),
+                     "km": round(km_between((lat, lon), c), 1) if key else None})
+    rows.sort(key=lambda r: (r["km"] if r["km"] is not None else 0, r["name"]))
+    data = {"items": rows[:40], "near": bool(key)}
+    NUDIST_CACHE[key] = (time.time(), data)
+    return data
+
+
 @api.get("/warmest-beach")
 async def warmest_beach():
     cells = sorted((g for g in await sea_grid() if g.get("temp") is not None), key=lambda g: -g["temp"])[:40]
@@ -3706,9 +3758,51 @@ async def access_sweep() -> None:
             await asyncio.sleep(20)
 
 
+GUARD_LOCK = asyncio.Lock()
+
+
+async def guard_tile(la: int, lo: int) -> Optional[list]:
+    key = f"{la},{lo}"
+    saved = await db.guard_tiles.find_one({"tile": key}, {"_id": 0})
+    if saved and saved.get("at", 0) > time.time() - 30 * 86400:
+        return saved["posts"]
+    async with GUARD_LOCK:
+        els = await overpass_json(f'[out:json][timeout:40];nwr["emergency"~"^lifeguard"]({la},{lo},{la + 1},{lo + 1});out center 400;')
+    if els is None:
+        return saved["posts"] if saved else None
+    posts = [[round(e.get("lat") or e["center"]["lat"], 5), round(e.get("lon") or e["center"]["lon"], 5), (e.get("tags", {}).get("seasonal") or e.get("tags", {}).get("opening_hours") or "")[:40]]
+             for e in els if e.get("lat") is not None or e.get("center")]
+    await db.guard_tiles.update_one({"tile": key}, {"$set": {"tile": key, "posts": posts, "at": time.time()}}, upsert=True)
+    return posts
+
+
+async def lifeguard_map(s: float, n: float, w: float, e: float) -> dict:
+    w, e = max(w, -180), min(e, 180)
+    tiles = [(la, lo) for la in range(math.floor(s), math.ceil(n)) for lo in range(math.floor(w), math.ceil(e))]
+    if len(tiles) > 6:
+        return {"items": [], "checked": -1, "zoom_in": True}
+    posts = []
+    for la, lo in tiles:
+        posts += await guard_tile(la, lo) or []
+    if not posts:
+        return {"items": [], "checked": 0}
+    rows = await db.beaches.find({"lat": {"$gte": s, "$lte": n}, "lon": {"$gte": w, "$lte": e}, "unnamed": {"$ne": True}},
+                                 {"_id": 0, "slug": 1, "name": 1, "lat": 1, "lon": 1}).to_list(4000)
+    out = []
+    for r in rows:
+        near = [(km_between((r["lat"], r["lon"]), (p[0], p[1])), p[2]) for p in posts if abs(p[0] - r["lat"]) < 0.01 and abs(p[1] - r["lon"]) < 0.015]
+        if near:
+            d, when = min(near)
+            if d <= 0.8:
+                out.append({**r, "note": f"lifeguard post {round(d * 1000 / 10) * 10:.0f} m away" + (f" · {when}" if when else " · usually seasonal")})
+    return {"items": out[:800], "checked": len(posts)}
+
+
 @api.get("/access-map")
-async def access_map(kind: str = Query(pattern="^(dogs|accessible)$"), s: float = Query(ge=-90, le=90), n: float = Query(ge=-90, le=90),
+async def access_map(kind: str = Query(pattern="^(dogs|accessible|lifeguards)$"), s: float = Query(ge=-90, le=90), n: float = Query(ge=-90, le=90),
                      w: float = Query(ge=-540, le=540), e: float = Query(ge=-540, le=540)):
+    if kind == "lifeguards":
+        return await lifeguard_map(s, n, w, e)
     q = {"access_score": {"$gt": 0}} if kind == "accessible" else {"$or": [{"dogs.rule": {"$in": ["yes", "leashed", "designated", "unleashed"]}}, {"dogs.when": {"$nin": [None, ""]}}]}
     docs = {d["slug"]: d async for d in db.beach_access.find({"v": 3, **q}, {"_id": 0, "slug": 1, "dogs": 1, "accessibility": 1, "access_score": 1})}
     box = {"slug": {"$in": list(docs)}, "lat": {"$gte": s, "$lte": n}}

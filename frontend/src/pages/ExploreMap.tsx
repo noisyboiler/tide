@@ -148,14 +148,14 @@ function PinTip({ b, t, sc }: { b: BeachPin; t?: number; sc?: number }) {
   );
 }
 
-const PIN_KINDS = ["beaches", "photos", "dogs", "accessible"] as const;
+const PIN_KINDS = ["beaches", "photos", "dogs", "accessible", "lifeguards"] as const;
 type PinKind = (typeof PIN_KINDS)[number];
 
 export default function ExploreMap() {
   usePageMeta("Coastal photo map · Tide", "Explore thousands of beaches and coastal photos on a map you can pan and zoom, each with its own tide times and swim conditions.", "/map");
   const [list, setList] = useState<Bg[]>([]);
   const [active, setActive] = useState<Placed | null>(null);
-  const [pins, setPins] = useState<Record<PinKind, boolean>>({ beaches: true, photos: false, dogs: false, accessible: false });
+  const [pins, setPins] = useState<Record<PinKind, boolean>>({ beaches: true, photos: false, dogs: false, accessible: false, lifeguards: false });
   const [touring, setTouring] = useState(false);
   const [me, setMe] = useState<[number, number] | null>(null);
   const [full, setFull] = useState<{ list: Placed[]; start: number } | null>(null);
@@ -265,7 +265,7 @@ export default function ExploreMap() {
   const togglePin = (k: PinKind) => {
     setActive(null);
     setPins((p) => {
-      const access = k === "dogs" || k === "accessible";
+      const access = k === "dogs" || k === "accessible" || k === "lifeguards";
       if (!p[k] && access) return { ...p, beaches: false, photos: false, [k]: true };
       const next = { ...p, [k]: !p[k] };
       return access && !Object.values(next).some(Boolean) ? { ...next, beaches: true } : next;
@@ -327,6 +327,7 @@ export default function ExploreMap() {
         <Viewport onView={onView} />
         {pins.dogs && <AccessLayer kind="dogs" onCount={(n) => setAccCount((c) => ({ ...c, dogs: n }))} />}
         {pins.accessible && <AccessLayer kind="accessible" onCount={(n) => setAccCount((c) => ({ ...c, accessible: n }))} />}
+        {pins.lifeguards && <AccessLayer kind="lifeguards" onCount={(n) => setAccCount((c) => ({ ...c, lifeguards: n }))} />}
         {walk && <RouteLines route={walk} />}
         {me && <CircleMarker center={me} radius={7} pathOptions={{ color: "#FFFFFF", weight: 2, fillColor: "#38BDF8", fillOpacity: 1 }}><Tooltip direction="top" offset={[0, -8]} className="tide-tip">you are here</Tooltip></CircleMarker>}
         {rainOn && radar.frames && <RainLayer frames={radar.frames} i={radar.i} />}
@@ -377,6 +378,8 @@ export default function ExploreMap() {
       {wavesOn && <WaveLegend />}
       {(pins.dogs || pins.accessible) && (accCount.dogs || accCount.accessible) && <p data-testid="map-access-hint" className="absolute bottom-20 left-1/2 z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#0B1724]/90 px-3 py-1.5 font-mono text-[10px] text-[#C9DCEC]">
         {[pins.dogs && accCount.dogs && `${accCount.dogs.shown} dog-friendly`, pins.accessible && accCount.accessible && `${accCount.accessible.shown} accessible`].filter(Boolean).join(" · ")} beaches in view · {Math.max(accCount.dogs?.checked ?? 0, accCount.accessible?.checked ?? 0).toLocaleString()} beaches checked so far, more added every hour</p>}
+      {pins.lifeguards && accCount.lifeguards && <p data-testid="map-lifeguard-hint" className="absolute bottom-28 left-1/2 z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#0B1724]/90 px-3 py-1.5 font-mono text-[10px] text-[#FECACA]">
+        {accCount.lifeguards.checked < 0 ? "zoom in to see beaches with lifeguards" : `${accCount.lifeguards.shown} beaches with a mapped lifeguard post in view · most are only staffed in summer`}</p>}
       {rainOn && <RainChip frames={radar.frames} i={radar.i} />}
       {sharksOn && shark && <SharkPanel s={shark} onClose={() => setShark(null)} />}
       {sharksOn && allSharks && !!allSharks.length && (
