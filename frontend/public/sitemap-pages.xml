@@ -17,4 +17,6 @@
   <url><loc>https://tide.cool/collections/accessible</loc><changefreq>daily</changefreq></url>
   <url><loc>https://tide.cool/collections/dogs</loc><changefreq>daily</changefreq></url>
   <url><loc>https://tide.cool/collections/polar</loc><changefreq>daily</changefreq></url>
+  <url><loc>https://tide.cool/secret-beaches</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://tide.cool/stories</loc><changefreq>daily</changefreq><priority>0.6</priority></url>
 </urlset>

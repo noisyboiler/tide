@@ -1165,9 +1165,7 @@ async def fetch_week_tides(lat: float, lon: float) -> dict:
         days.append({**item, "sunrise": rise, "sunset": set_})
     if not any(h is not None for h in levels):
         sea = await nearest_sea(lat, lon)
-        if sea is None:
-            spawn(hide_beaches_at(lat, lon, 0.006))
-        elif sea != (lat, lon):
+        if sea and sea != (lat, lon):
             return await fetch_week_tides(*sea)
     return {"timezone": d.get("timezone_abbreviation") or d.get("timezone") or "", "utc_offset_seconds": d.get("utc_offset_seconds") or 0, "days": days}
 
@@ -1228,7 +1226,7 @@ async def tide_check_sweep() -> None:
     await asyncio.sleep(600)
     while True:
         try:
-            docs = await db.beaches.find({"tide_ok": {"$ne": True}}, {"_id": 1, "lat": 1, "lon": 1}).sort([("unnamed", 1), ("views", -1)]).limit(400).to_list(400)
+            docs = await db.beaches.find({"tide_ok": {"$exists": False}}, {"_id": 1, "lat": 1, "lon": 1}).sort([("unnamed", 1), ("views", -1)]).limit(400).to_list(400)
             cells: dict = {}
             for d in docs:
                 cells.setdefault((round(d["lat"], 2), round(d["lon"], 2)), []).append(d["_id"])
@@ -1252,8 +1250,7 @@ async def tide_check_sweep() -> None:
             if ok_ids:
                 await db.beaches.update_many({"_id": {"$in": ok_ids}}, {"$set": {"tide_ok": True}})
             if bad_ids:
-                n = await hide_docs(await db.beaches.find({"_id": {"$in": bad_ids}}).to_list(len(bad_ids)), "no tide")
-                logger.info("tide sweep hid %d beaches", n)
+                await db.beaches.update_many({"_id": {"$in": bad_ids}}, {"$set": {"tide_ok": False, "inland": True}})
         except (httpx.HTTPError, ValueError) as exc:
             logger.info("tide sweep error: %s", exc)
         await asyncio.sleep(900)
@@ -1423,7 +1420,7 @@ async def remember_beaches(rows: list[dict], auto_photos: bool = True, fetch: bo
     for row in rows:
         lat, lon = round(row["lat"], 4), round(row["lon"], 4)
         doc = await db.beaches.find_one({"lat": lat, "lon": lon}, {"_id": 0, "slug": 1})
-        if not doc and (row.get("inland") or await db.beaches_hidden.find_one({"lat": lat, "lon": lon}, {"_id": 1})):
+        if not doc and await db.beaches_hidden.find_one({"lat": lat, "lon": lon, "hidden_reason": "not a beach"}, {"_id": 1}):
             continue
         if not doc:
             town = (row.get("area") or "").split(",")[0]
@@ -2261,7 +2258,7 @@ SITEMAP_PAGE = 10000
 
 @api.get("/sitemap-index.xml")
 async def sitemap_index():
-    pages = max(1, math.ceil(await db.beaches.count_documents({"unnamed": {"$ne": True}}) / SITEMAP_PAGE))
+    pages = max(1, math.ceil(await db.beaches.count_documents({"unnamed": {"$ne": True}, "naturist": {"$ne": True}}) / SITEMAP_PAGE))
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     items = ["<sitemap><loc>https://tide.cool/sitemap-pages.xml</loc></sitemap>"] + [
         f"<sitemap><loc>https://tide.cool/api/sitemap-beaches.xml?page={i}</loc><lastmod>{today}</lastmod></sitemap>" for i in range(1, pages + 1)]
@@ -2272,7 +2269,7 @@ async def sitemap_index():
 @api.get("/sitemap-beaches.xml")
 async def beach_sitemap(page: int = Query(default=1, ge=1, le=60)):
     site = "https://tide.cool"
-    docs = await db.beaches.find({"unnamed": {"$ne": True}}, {"_id": 0, "slug": 1, "lat": 1, "lon": 1}).sort("slug", 1).skip((page - 1) * SITEMAP_PAGE).limit(SITEMAP_PAGE).to_list(SITEMAP_PAGE)
+    docs = await db.beaches.find({"unnamed": {"$ne": True}, "naturist": {"$ne": True}}, {"_id": 0, "slug": 1, "lat": 1, "lon": 1}).sort("slug", 1).skip((page - 1) * SITEMAP_PAGE).limit(SITEMAP_PAGE).to_list(SITEMAP_PAGE)
     pics: dict = {}
     if docs:
         async for p in db.beach_photos.find({"slug": {"$gte": docs[0]["slug"], "$lte": docs[-1]["slug"]}, "photos.0": {"$exists": True}},
@@ -5994,15 +5991,52 @@ async def tag_naturist_names() -> None:
 FAKE_BEACH = r"(?i)volley|sand ?pit|sandkasten|^bunker$|hole \d+ bunker|swimming pool|playground|spielplatz|aquapark|\bwaterpark\b|^water ?park"
 
 
+async def restore_inland() -> None:
+    q = {"hidden_reason": {"$in": ["inland", "no tide"]}}
+    back = 0
+    while True:
+        docs = await db.beaches_hidden.find(q).limit(2000).to_list(2000)
+        if not docs:
+            break
+        for d in docs:
+            d.pop("hidden_reason", None)
+            d.pop("hidden_at", None)
+            d["inland"] = True
+        try:
+            await db.beaches.insert_many(docs, ordered=False)
+        except Exception as exc:
+            logger.info("restore partial: %s", str(exc)[:120])
+        ids = [d["_id"] for d in docs]
+        landed = {x["_id"] for x in await db.beaches.find({"_id": {"$in": ids}}, {"_id": 1}).to_list(len(ids))}
+        for d in docs:
+            if d["_id"] in landed or await db.beaches.find_one({"lat": d["lat"], "lon": d["lon"]}, {"_id": 1}):
+                landed.add(d["_id"])
+                continue
+            for n in range(2, 9):
+                try:
+                    await db.beaches.insert_one({**d, "slug": f"{d['slug']}-{n}"})
+                    landed.add(d["_id"])
+                    break
+                except Exception:
+                    continue
+        await db.beaches_hidden.delete_many({"_id": {"$in": list(landed)}})
+        back += len(landed)
+        if len(landed) < len(ids):
+            await db.beaches_hidden.update_many({"_id": {"$in": [i for i in ids if i not in landed]}}, {"$set": {"hidden_reason": "restore failed"}})
+    if back:
+        logger.info("restored %d inland beaches", back)
+        BEACH_COUNT.clear()
+
+
 async def hide_non_beaches() -> None:
-    q = {"$or": [{"inland": True}, {"name": {"$regex": FAKE_BEACH}}]}
+    q = {"name": {"$regex": FAKE_BEACH}}
     moved = 0
     while True:
         docs = await db.beaches.find(q).limit(2000).to_list(2000)
         if not docs:
             break
         for d in docs:
-            d["hidden_reason"] = "inland" if d.get("inland") else "not a beach"
+            d["hidden_reason"] = "not a beach"
             d["hidden_at"] = now_iso()
         await db.beaches_hidden.insert_many(docs, ordered=False)
         await db.beaches.delete_many({"_id": {"$in": [d["_id"] for d in docs]}})
@@ -6030,6 +6064,7 @@ async def fix_areas() -> None:
 async def startup():
     spawn(fix_areas())
     spawn(hide_non_beaches())
+    spawn(restore_inland())
     await db.beaches_hidden.create_index([("lat", 1), ("lon", 1)])
     spawn(tide_check_sweep())
     spawn(tag_naturist_names())
