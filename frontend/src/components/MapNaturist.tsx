@@ -1,3 +1,4 @@
+import { NaturistPeople } from "./NaturistPeople";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import L from "leaflet";
@@ -115,6 +116,7 @@ export function NaturistCard({ s, onClose }: { s: NudeSpot; onClose: () => void 
         {s.slug ? <Link to={`/beach/${s.slug}`} data-testid="map-naturist-card-name" className="mt-0.5 block font-display text-lg font-semibold leading-snug hover:text-[#FDBA74]">{s.name} →</Link>
           : <p data-testid="map-naturist-card-name" className="mt-0.5 font-display text-lg font-semibold leading-snug">{s.name}</p>}
         <CardTides lat={s.lat} lon={s.lon} />
+        <NaturistPeople lat={s.lat} lon={s.lon} name={s.name} town="" testId="map-naturist-people" />
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <NaturistCam lat={s.lat} lon={s.lon} testId="map-naturist-card-cam" />
           <a href={directionsUrl(s.lat, s.lon, s.name)} target="_blank" rel="noreferrer" data-testid="map-naturist-card-directions" className="flex items-center gap-1 rounded-full border border-[#1E3A57] px-3 py-1.5 font-mono text-[11px] text-[#7DD3FC] hover:border-[#38BDF8]"><Navigation size={11} /> directions</a>

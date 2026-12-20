@@ -35,6 +35,7 @@ import { CoastlineLeague } from "../components/CoastlineLeague";
 import { CleanWaterLeague } from "../components/CleanWaterLeague";
 import { WarmestLeague } from "../components/WarmestLeague";
 import { PartyBeaches } from "../components/PartyBeaches";
+import { HugeWaves } from "../components/HugeWaves";
 import { IceSwimClub } from "../components/IceSwimClub";
 import { SnorkelPicks } from "../components/SnorkelPicks";
 import { SurfClassics } from "../components/SurfClassics";
@@ -225,6 +226,7 @@ export default function Landing() {
 
 function LandingFooter() {
   return (
+    <>
     <footer className="mt-4 flex flex-col items-start gap-5" data-testid="landing-footer">
       <div className="flex flex-wrap gap-2"><SeaSoundsToggle pill /><InstallApp pill /></div>
       <nav className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-[10px] text-[#8BA2B9] opacity-40 transition-opacity duration-300 hover:opacity-100 focus-within:opacity-100" data-testid="landing-footer-links">
@@ -238,5 +240,7 @@ function LandingFooter() {
       </nav>
       <DataSources />
     </footer>
+    <HugeWaves />
+    </>
   );
 }

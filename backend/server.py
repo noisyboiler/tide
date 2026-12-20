@@ -3162,6 +3162,75 @@ async def naturist_extras(rows: list) -> list:
     return rows
 
 
+NUDE_CATS = re.compile(r"(?i)nud|naked|nackt|desnud|naturis|nudis|fkk|textile-free|clothing-optional")
+NOT_ADULT_SAFE = re.compile(r"(?i)child|kid|girl|boy|teen|minor|baby|infant|toddler|youth|juvenile|school|erotic|sex|porn|explicit|genital|penis|vulva|vagina|masturb|fetish|bdsm|arous|intercourse")
+
+
+async def naturist_people_pages(pages: list) -> dict:
+    titles = {p: unquote(p.split("/wiki/", 1)[1]).replace("_", " ") for p in set(pages) if "/wiki/File:" in p}
+    known = {d["page"]: d["nat"] async for d in db.photo_safety.find({"page": {"$in": list(titles)}, "nat": {"$exists": True}}, {"_id": 0})}
+    todo = [p for p in titles if p not in known]
+    async with httpx.AsyncClient(timeout=20, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool)"}) as client:
+        for i in range(0, len(todo), 40):
+            chunk = todo[i:i + 40]
+            try:
+                r = await client.get("https://commons.wikimedia.org/w/api.php", params={"action": "query", "format": "json", "prop": "categories", "cllimit": "max",
+                                                                                      "titles": "|".join(titles[p] for p in chunk)})
+                by_title = {pg.get("title"): [c["title"] for c in pg.get("categories") or []] for pg in ((r.json().get("query") or {}).get("pages") or {}).values()}
+            except (httpx.HTTPError, ValueError):
+                break
+            for p in chunk:
+                cats = by_title.get(titles[p])
+                if cats is None:
+                    continue
+                text = " ".join(cats + [titles[p]])
+                ok = bool(NUDE_CATS.search(text)) and not NOT_ADULT_SAFE.search(text)
+                known[p] = ok
+                await db.photo_safety.update_one({"page": p}, {"$set": {"page": p, "nat": ok}}, upsert=True)
+    return known
+
+
+@api.get("/naturist-people")
+async def naturist_people(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180), name: str = Query(default="", max_length=200), town: str = Query(default="", max_length=200)):
+    k = nude_key(lat, lon)
+    saved = await db.naturist_people.find_one({"key": k}, {"_id": 0})
+    if saved and saved.get("at", 0) > time.time() - 14 * 86400:
+        return saved
+    if WIKIMEDIA_PAUSE["until"] > time.time():
+        return saved or {"photos": [], "error": True}
+    places = [x for x in (re.sub(r"(?i)\b(fkk|naturist|nudist|nude|beach|strand|plage|playa)\b", " ", name).strip(), town.strip()) if len(x) > 2]
+    photos, seen = [], set()
+    try:
+        async with httpx.AsyncClient(timeout=20, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool)"}) as client:
+            for place in places[:2]:
+                r = await client.get("https://commons.wikimedia.org/w/api.php", params={
+                    "action": "query", "format": "json", "generator": "search", "gsrnamespace": 6, "gsrlimit": 40,
+                    "gsrsearch": f'"{place}" (naturism OR naturist OR nudism OR nudist OR FKK OR nude OR naked)',
+                    "prop": "imageinfo|categories", "cllimit": "max", "iiprop": "url|extmetadata|mime", "iiurlwidth": 800})
+                if r.status_code == 429:
+                    WIKIMEDIA_PAUSE["until"] = time.time() + 300
+                    break
+                for pg in ((r.json().get("query") or {}).get("pages") or {}).values():
+                    info = (pg.get("imageinfo") or [{}])[0]
+                    meta = info.get("extmetadata") or {}
+                    text = " ".join([pg.get("title", "")] + [c["title"] for c in pg.get("categories") or []])
+                    words = [w for w in re.findall(r"[a-z]{3,}", fold(place)) if w not in ("the", "des", "del", "les", "and")]
+                    if info.get("mime") not in ("image/jpeg", "image/png", "image/webp") or not NUDE_CATS.search(text) or NOT_ADULT_SAFE.search(text) or pg["title"] in seen \
+                            or not words or not all(w in fold(text) for w in words) or not SHORE_TITLE.search(text):
+                        continue
+                    seen.add(pg["title"])
+                    photos.append({"url": info.get("thumburl") or info.get("url"), "title": pg["title"].removeprefix("File:").rsplit(".", 1)[0],
+                                   "artist": strip_html((meta.get("Artist") or {}).get("value", ""))[:120] or None, "license": (meta.get("LicenseShortName") or {}).get("value"),
+                                   "page": info.get("descriptionurl")})
+                if len(photos) >= 8:
+                    break
+    except (httpx.HTTPError, ValueError) as exc:
+        logger.info("naturist people %s: %s", k, exc)
+        return saved or {"photos": [], "error": True}
+    data = {"key": k, "photos": photos[:8], "at": time.time()}
+    await db.naturist_people.update_one({"key": k}, {"$set": data}, upsert=True)
+    return data
+
 class NudeRatingIn(BaseModel):
     key: str = Field(pattern=r"^-?\d{1,2}\.\d{4},-?\d{1,3}\.\d{4}$")
     device: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9-]+$")
@@ -7191,6 +7260,47 @@ async def wildlife_season(slug: str):
         return saved or {"kinds": {}, "error": "wildlife seasons are out of reach right now"}
     data = {"slug": slug, "kinds": kinds, "km": 25, "at": time.time()}
     await db.beach_season.update_one({"slug": slug}, {"$set": data}, upsert=True)
+    return data
+
+
+HUGE_WAVE_CATS = ("Category:Big wave surfing", "Category:Praia do Norte (Nazaré)", "Category:Mavericks, California", "Category:Peʻahi", "Category:Waimea Bay", "Category:Storm waves")
+HUGE_WAVES: dict = {}
+
+
+@api.get("/huge-waves")
+async def huge_waves():
+    if HUGE_WAVES.get("at", 0) > time.time() - 7 * 86400:
+        return HUGE_WAVES["data"]
+    saved = await db.cache.find_one({"_id": "huge-waves"})
+    if saved and saved.get("at", 0) > time.time() - 7 * 86400:
+        HUGE_WAVES.update(at=saved["at"], data=saved["data"])
+        return saved["data"]
+    items, seen = [], set()
+    async with httpx.AsyncClient(timeout=20, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool)"}) as client:
+        for cat in HUGE_WAVE_CATS:
+            try:
+                r = await client.get("https://commons.wikimedia.org/w/api.php", params={"action": "query", "format": "json", "generator": "categorymembers", "gcmtitle": cat,
+                                                                                      "gcmtype": "file", "gcmlimit": 50, "prop": "imageinfo|categories", "cllimit": "max",
+                                                                                      "iiprop": "url|extmetadata|mime|size", "iiurlwidth": 1600})
+                pages = ((r.json().get("query") or {}).get("pages") or {}).values()
+            except (httpx.HTTPError, ValueError):
+                continue
+            for pg in pages:
+                info = (pg.get("imageinfo") or [{}])[0]
+                meta = info.get("extmetadata") or {}
+                cats = " ".join(c["title"] for c in pg.get("categories") or [])
+                if info.get("mime") != "image/jpeg" or (info.get("width") or 0) < 1200 or (info.get("width") or 0) < (info.get("height") or 1) * 1.2 \
+                        or pg["title"] in seen or NOT_ADULT_SAFE.search(cats) or not re.search(r"(?i)wave|swell|storm|nazar|maverick|jaws|breaker|vague|onda|\bola", pg["title"]) or re.search(r"(?i)lifesav|beach\b|calm", pg["title"]) or PEOPLE_CATS.search(cats + pg["title"]) and not re.search(r"(?i)surf", cats + pg["title"]):
+                    continue
+                seen.add(pg["title"])
+                items.append({"url": info.get("thumburl") or info.get("url"), "title": pg["title"].removeprefix("File:").rsplit(".", 1)[0].replace("_", " "),
+                              "artist": strip_html((meta.get("Artist") or {}).get("value", ""))[:120] or None, "license": (meta.get("LicenseShortName") or {}).get("value"),
+                              "page": info.get("descriptionurl")})
+    random.Random(7).shuffle(items)
+    data = {"items": items[:40]}
+    if items:
+        HUGE_WAVES.update(at=time.time(), data=data)
+        await db.cache.update_one({"_id": "huge-waves"}, {"$set": {"data": data, "at": time.time()}}, upsert=True)
     return data
 
 

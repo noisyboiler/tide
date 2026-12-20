@@ -1,0 +1,34 @@
+import { useEffect, useState } from "react";
+import { api } from "../lib/api";
+
+interface Wave { url: string; title: string; artist: string | null; license: string | null; page: string | null }
+
+export function HugeWaves() {
+  const [items, setItems] = useState<Wave[]>([]);
+  const [i, setI] = useState(0);
+  useEffect(() => { api<{ items: Wave[] }>("/huge-waves").then((r) => setItems(r.items || [])).catch(() => {}); }, []);
+  useEffect(() => {
+    if (items.length < 2) return;
+    const t = setInterval(() => setI((v) => (v + 1) % items.length), 6000);
+    return () => clearInterval(t);
+  }, [items]);
+  if (!items.length) return null;
+  const w = items[i];
+  const copyright = `${w.license && /public domain|cc0/i.test(w.license) ? "Public domain" : `© ${w.artist || "Wikimedia Commons contributor"}`}${w.license && !/public domain/i.test(w.license) ? `, ${w.license}` : ""}`;
+  return (
+    <section data-testid="huge-waves" aria-label="Huge waves" className="relative mt-8 h-56 w-full overflow-hidden rounded-3xl sm:h-72">
+      {items.map((x, n) => (
+        <img key={x.url} src={x.url} alt={x.title} loading={n === 0 ? "eager" : "lazy"} title={n === i ? copyright : undefined} data-copyright={n === i ? copyright : undefined}
+          className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-[1500ms] ${n === i ? "opacity-100" : "opacity-0"}`} />
+      ))}
+      <span className="absolute inset-0 bg-gradient-to-t from-[#070F18]/85 via-transparent to-transparent" />
+      <span className="absolute bottom-3 left-4 right-4 flex items-end justify-between gap-3">
+        <span>
+          <span className="block font-mono text-[10px] uppercase tracking-[0.25em] text-[#7DD3FC]">huge waves</span>
+          <span data-testid="huge-waves-title" className="block text-sm font-semibold">{w.title}</span>
+        </span>
+        <a href={w.page || "#"} target="_blank" rel="noreferrer" data-testid="huge-waves-credit" className="shrink-0 text-right font-mono text-[9px] text-[#C9DCEC]/80 hover:text-white">{copyright}<br />Wikimedia Commons</a>
+      </span>
+    </section>
+  );
+}

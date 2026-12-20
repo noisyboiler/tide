@@ -9,6 +9,7 @@ import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Droplets, MapPin, Waves } from "lucide-react";
 import { api, mediaUrl, Scene } from "../lib/api";
 import { BeachWater } from "../components/BeachWater";
+import { NaturistPeople } from "../components/NaturistPeople";
 import { BeachNature } from "../components/BeachNature";
 import { WildlifeSeason } from "../components/WildlifeSeason";
 import { useAuth } from "../lib/auth";
@@ -285,6 +286,7 @@ export default function BeachPage() {
         {nudeMode() && <section data-testid="beach-page-naturist" className="mt-10 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[#FDBA74]/30 bg-[#0B1724]/80 px-5 py-4">
           <p className="font-mono text-[10px] uppercase tracking-[0.25em] text-[#FDBA74]">naturist mode</p>
           <NaturistCam lat={b.lat} lon={b.lon} testId="beach-page-naturist-cam" />
+          <div className="w-full"><NaturistPeople lat={b.lat} lon={b.lon} name={b.name} town={(b.area || "").split(",")[0]} testId="beach-page-naturist-people" /></div>
         </section>}
         <BeachWeather lat={b.lat} lon={b.lon} name={b.name} />
         <BeachPlanner slug={b.slug} name={b.name} />
