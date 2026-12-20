@@ -59,6 +59,7 @@ import { tidyTitle } from "../components/PhotoInfoCard";
 interface BeachData {
   slug: string; name: string; area: string; lat: number; lon: number;
   inland?: boolean;
+  naturist?: boolean;
   unnamed?: boolean;
   conditions: { water_temp?: number | null; wave_height?: number | null; wave_period?: number | null } | null;
   safety?: { level: "danger" | "warn" | "ok" | "unknown"; text: string; kind?: string } | null;
@@ -282,7 +283,7 @@ export default function BeachPage() {
           <Conditions b={b} />
         </div>
         <BeachWater slug={b.slug} name={b.name} />
-        {nudeMode() && <section data-testid="beach-page-naturist" className="mt-10 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[#FDBA74]/30 bg-[#0B1724]/80 px-5 py-4">
+        {(nudeMode() || b.naturist) && <section data-testid="beach-page-naturist" className="mt-10 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[#FDBA74]/30 bg-[#0B1724]/80 px-5 py-4">
           <p className="font-mono text-[10px] uppercase tracking-[0.25em] text-[#FDBA74]">naturist mode</p>
           <NaturistCam lat={b.lat} lon={b.lon} testId="beach-page-naturist-cam" />
           <div className="w-full"><NaturistPeople lat={b.lat} lon={b.lon} name={b.name} town={(b.area || "").split(",")[0]} testId="beach-page-naturist-people" /></div>
