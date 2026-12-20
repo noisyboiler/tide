@@ -178,8 +178,7 @@ function Photos({ b }: { b: BeachData }) {
   const slides = shown.map((p) => ({ url: mediaUrl(p.url), title: tidyTitle(p.title), credit: [p.artist, p.license].filter(Boolean).join(" · ") }));
   return (
     <section data-testid="beach-page-photos">
-      <h2 className="font-display text-lg font-semibold">photos nearby</h2>
-      <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {b.photos.map((p, i) => (
           <figure key={p.url} data-testid={`beach-page-photo-${i}`} className="overflow-hidden rounded-2xl border border-[#1E3A57]/70 bg-[#0B1724]">
             <button data-testid={`beach-page-photo-open-${i}`} onClick={() => setOpen(i)} aria-label={`Open ${tidyTitle(p.title)} full screen`} className="block w-full cursor-zoom-in overflow-hidden">
