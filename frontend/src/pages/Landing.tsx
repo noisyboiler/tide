@@ -28,6 +28,9 @@ import { SmallestBeaches } from "../components/SmallestBeaches";
 import { DangerousBeach } from "../components/DangerousBeach";
 import { BeautifulBeaches } from "../components/BeautifulBeaches";
 import { StoryOfTheDay } from "../components/StoryOfTheDay";
+import { WreckOfTheDay } from "../components/WreckOfTheDay";
+import { LovedLakeBeaches } from "../components/LovedLakeBeaches";
+import { WaterLeague } from "../components/WaterLeague";
 import { IceSwimClub } from "../components/IceSwimClub";
 import { SnorkelPicks } from "../components/SnorkelPicks";
 import { SurfClassics } from "../components/SurfClassics";
@@ -181,10 +184,13 @@ export default function Landing() {
           {!focus && <BeachLeague className="mt-3" />}
           {!focus && <SwimLeague className="mt-3" />}
           {!focus && <VisitLeague className="mt-3" />}
+          {!focus && <WaterLeague className="mt-3" />}
           {!focus && <FunFactsGrid className="mt-3" />}
           {!focus && <LongestBeach className="mt-3" />}
           {!focus && <StoryOfTheDay className="mt-3" />}
+          {!focus && <WreckOfTheDay className="mt-3" />}
           {!focus && <BeautifulBeaches className="mt-3" />}
+          {!focus && <LovedLakeBeaches className="mt-3" />}
           {!focus && <DangerousBeach className="mt-3" />}
           {!focus && <SmallestBeaches className="mt-3" />}
           </div>

@@ -1,0 +1,84 @@
+import { useEffect, useState } from "react";
+import { AlertTriangle, CheckCircle2, Droplet, HelpCircle, Newspaper } from "lucide-react";
+import { api } from "../lib/api";
+
+interface Spill { company: string; water: string | null; km: number; start: string | null; end: string | null }
+interface Water {
+  level: "danger" | "caution" | "ok" | "unknown"; year: number; km: number; spills_year: number; overflows: number; monitored: boolean; spilling: Spill[]; recent: Spill[];
+  bathing: { name: string; cls: string | null; year: number | null; hist: [number, string][]; url: string | null; source: string; advice: string | null; latest_sample?: boolean } | null;
+}
+interface News { items: { title: string; url: string; source: string; date: string | null }[] }
+
+const CLS: Record<string, string> = { Excellent: "#4ADE80", Good: "#86EFAC", Sufficient: "#FCD34D", Poor: "#F87171" };
+const LEVEL = {
+  danger: { c: "#F87171", Icon: AlertTriangle }, caution: { c: "#FCD34D", Icon: AlertTriangle },
+  ok: { c: "#4ADE80", Icon: CheckCircle2 }, unknown: { c: "#8BA2B9", Icon: HelpCircle },
+};
+const ago = (t: string | null) => {
+  if (!t) return "";
+  const h = (Date.now() - new Date(t).getTime()) / 36e5;
+  return h < 1 ? "under an hour ago" : h < 48 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} days ago`;
+};
+
+function headline(w: Water) {
+  if (w.spilling.length) return `sewage is spilling from ${w.spilling.length} storm overflow${w.spilling.length > 1 ? "s" : ""} within ${w.km} km right now`;
+  if (w.bathing?.advice) return `official advice: ${w.bathing.advice}`;
+  if (w.bathing?.cls === "Poor") return "officially rated poor water quality, bathing is advised against";
+  if (w.recent.length) return `sewage spilled nearby in the last 48 hours`;
+  if (w.bathing?.cls === "Sufficient") return "water quality is only rated sufficient";
+  if (w.level === "ok") return "no sewage or pollution alerts nearby";
+  return "no official water-quality or sewage data for this beach";
+}
+
+function SpillRow({ s, now, i }: { s: Spill; now: boolean; i: number }) {
+  return (
+    <li data-testid={`beach-water-spill-${now ? "now" : "recent"}-${i}`} className="text-xs text-[#C9DCEC]">
+      <span className={now ? "text-[#F87171]" : "text-[#FCD34D]"}>{now ? `spilling since ${ago(s.start)}` : `stopped ${ago(s.end)}`}</span>
+      {" · "}{s.company}{s.water ? ` into ${s.water}` : ""} · {s.km} km away
+    </li>
+  );
+}
+
+export function BeachWater({ slug, name }: { slug: string; name: string }) {
+  const [w, setW] = useState<Water | null>(null);
+  const [news, setNews] = useState<News | null>(null);
+  useEffect(() => {
+    setW(null); setNews(null);
+    api<Water>(`/beach-pages/${slug}/water-quality`).then(setW).catch(() => {});
+    api<News>(`/beach-pages/${slug}/pollution-news`).then(setNews).catch(() => {});
+  }, [slug]);
+  if (!w) return null;
+  const { c, Icon } = LEVEL[w.level];
+  const bw = w.bathing;
+  return (
+    <section data-testid="beach-water-quality" className="mt-10 rounded-3xl border bg-[#0B1724]/80 p-5 backdrop-blur-xl" style={{ borderColor: `${c}55` }}>
+      <h2 className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.25em] text-[#7DD3FC]"><Droplet size={13} /> pollution & sewage</h2>
+      <p data-testid="beach-water-headline" className="mt-3 flex items-start gap-2 font-display text-lg font-semibold leading-snug" style={{ color: c }}><Icon size={20} className="mt-0.5 shrink-0" /> {headline(w)}</p>
+      {bw && (
+        <div data-testid="beach-water-rating" className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+          <span className="text-[#8BA2B9]">{bw.latest_sample ? "latest sample" : `official rating${bw.year ? ` ${bw.year}` : ""}`}</span>
+          <span className="rounded-full px-3 py-0.5 font-semibold text-[#070F18]" style={{ background: bw.cls ? CLS[bw.cls] : "#577390" }}>{bw.cls || "not classified"}</span>
+          {bw.hist.slice(1).map(([y, k]) => <span key={y} className="font-mono text-[11px]" style={{ color: CLS[k] }}>{y} {k.toLowerCase()}</span>)}
+          <span className="w-full text-[11px] text-[#577390]">{bw.name} · {bw.url ? <a href={bw.url} target="_blank" rel="noreferrer" data-testid="beach-water-source" className="hover:text-white hover:underline">{bw.source}</a> : bw.source}</span>
+        </div>
+      )}
+      {(w.spilling.length > 0 || w.recent.length > 0) && <ul className="mt-4 space-y-1">{w.spilling.map((s, i) => <SpillRow key={`n${i}`} s={s} now i={i} />)}{w.recent.map((s, i) => <SpillRow key={`r${i}`} s={s} now={false} i={i} />)}</ul>}
+      {w.monitored && (
+        <p data-testid="beach-water-year" className="mt-3 text-xs text-[#8BA2B9]">
+          {w.overflows ? `${w.overflows} storm overflow${w.overflows > 1 ? "s" : ""} within ${w.km} km · ${w.spills_year} spill${w.spills_year === 1 ? "" : "s"} recorded in ${w.year}` : `no storm overflows within ${w.km} km`}
+          <span className="block text-[10px] text-[#577390]">live water company overflow data. a spill nearby does not always reach the beach</span>
+        </p>
+      )}
+      {news && news.items.length > 0 && (
+        <div data-testid="beach-water-news" className="mt-5 border-t border-[#1E3A57] pt-4">
+          <p className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.2em] text-[#8BA2B9]"><Newspaper size={11} /> pollution in the news · reports, not official data</p>
+          <ul className="mt-2 space-y-1.5">{news.items.map((n, i) => (
+            <li key={n.url}><a href={n.url} target="_blank" rel="noreferrer" data-testid={`beach-water-news-${i}`} className="text-sm text-[#C9DCEC] hover:text-white hover:underline">{n.title}</a>
+              <span className="ml-2 font-mono text-[10px] text-[#577390]">{[n.source, n.date].filter(Boolean).join(" · ")}</span></li>
+          ))}</ul>
+        </div>
+      )}
+      <p className="mt-4 text-[10px] text-[#577390]">{name}: always check local signs before swimming, especially after heavy rain</p>
+    </section>
+  );
+}

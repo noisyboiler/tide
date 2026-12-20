@@ -16,11 +16,11 @@ export function DangerousBeach({ className = "" }: { className?: string }) {
   useEffect(() => { api<{ photos: { url: string }[] }>("/beach-pages/hanakapiai-beach-kauai-county").then((r) => setPhoto(r.photos?.[0]?.url || null)).catch(() => {}); }, []);
   return (
     <section data-testid="dangerous-beach" className={`${className} overflow-hidden rounded-3xl border border-[#FF6B6B]/30 bg-[#070F18]/60 backdrop-blur-md`}>
-      <Link to="/beach/hanakapiai-beach-kauai-county" data-testid="dangerous-beach-link" className="group relative block h-48 overflow-hidden bg-gradient-to-r from-[#7F1D1D]/50 via-[#0E3A5C] to-[#155E75]">
+      <Link to="/beach/hanakapiai-beach-kauai-county" data-testid="dangerous-beach-link" className="group relative flex min-h-60 items-end overflow-hidden bg-gradient-to-r from-[#7F1D1D]/50 via-[#0E3A5C] to-[#155E75]">
         {photo && <img src={mediaUrl(photo)} alt="Hanakāpīʻai Beach, Kauai" loading="lazy" className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" />}
         <span className="absolute inset-0 bg-gradient-to-t from-[#070F18] via-[#070F18]/40 to-transparent" />
-        <span className="absolute inset-x-0 bottom-0 p-4">
-          <span className="flex items-center gap-1.5 font-mono text-xs font-bold uppercase tracking-[0.2em] text-[#FF6B6B]"><AlertTriangle size={14} /> often called the most dangerous beach</span>
+        <span className="relative block w-full p-4 pt-16">
+          <span className="flex items-center gap-1.5 font-mono text-xl font-black uppercase tracking-[0.12em] [text-shadow:0_2px_10px_rgba(0,0,0,0.95)] sm:text-2xl text-[#FF6B6B]"><AlertTriangle size={24} strokeWidth={3} className="shrink-0" /> the most dangerous beaches</span>
           <span className="mt-1 block font-display text-3xl font-extrabold group-hover:text-[#FCA5A5]">Hanakāpīʻai Beach, Kauai</span>
           <span className="mt-1 block text-sm font-bold leading-snug text-[#F0F9FF] sm:text-base">a hand-made sign on the trail counts more than 80 drownings. powerful rips, no lifeguards, no reef</span>
         </span>

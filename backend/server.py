@@ -29,7 +29,7 @@ from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, Query, Req
 from fastapi.responses import JSONResponse
 from motor.motor_asyncio import AsyncIOMotorClient
 from pydantic import BaseModel, Field
-from pymongo import ASCENDING, DESCENDING, IndexModel
+from pymongo import ASCENDING, DESCENDING, IndexModel, UpdateOne
 from pymongo.errors import DuplicateKeyError
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.cors import CORSMiddleware
@@ -2187,7 +2187,18 @@ async def beach_page(slug: str):
     async def conds():
         async with httpx.AsyncClient(timeout=8) as client:
             return await cached_conditions(client, b["lat"], b["lon"])
-    conditions, _ = await asyncio.gather(conds(), photos_for_visit(b) if b.get("photos_version") != PHOTOS_VERSION else asyncio.sleep(0))
+    async def tide_check():
+        if "tide_ok" in b or b.get("inland"):
+            return
+        try:
+            sea = await asyncio.wait_for(nearest_sea(b["lat"], b["lon"]), 8)
+        except asyncio.TimeoutError:
+            return
+        if sea is False:
+            return
+        b.update(tide_ok=sea is not None, **({} if sea else {"inland": True}))
+        await db.beaches.update_one({"slug": slug}, {"$set": {"tide_ok": sea is not None, **({} if sea else {"inland": True})}})
+    conditions, _, _ = await asyncio.gather(conds(), photos_for_visit(b) if b.get("photos_version") != PHOTOS_VERSION else asyncio.sleep(0), tide_check())
     stored = (await db.beach_photos.find_one({"slug": slug}, {"_id": 0, "photos": 1}) or {}).get("photos", [])
     seen = {p["url"] for p in picked}
     own = [{**{k: p[k] for k in SCENE_KEYS if p.get(k) is not None}, "km": round(km_between(here, (p["lat"], p["lon"])), 1)} for p in stored if p["url"] not in seen]
@@ -4911,6 +4922,98 @@ async def story_of_the_day():
     return doc
 
 
+LAKE_TEMP: dict = {}
+
+
+@api.get("/lake-temp")
+async def lake_temp(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180)):
+    key = (round(lat, 1), round(lon, 1), datetime.now(timezone.utc).date().isoformat())
+    if key in LAKE_TEMP:
+        return LAKE_TEMP[key]
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            r = await client.get("https://api.open-meteo.com/v1/forecast", params={"latitude": key[0], "longitude": key[1], "daily": "temperature_2m_mean", "past_days": 30, "forecast_days": 1, "timezone": "auto"})
+            r.raise_for_status()
+            temps = [t for t in r.json()["daily"]["temperature_2m_mean"] if t is not None]
+    except (httpx.HTTPError, ValueError, KeyError):
+        return {"temp": None}
+    if not temps:
+        return {"temp": None}
+    est = temps[0]
+    for t in temps[1:]:
+        est += (t - est) * 0.12
+    est = max(0.0, min(30.0, est + 1.0))
+    data = {"temp": round(est, 1), "icy": est < 2}
+    if len(LAKE_TEMP) > 5000:
+        LAKE_TEMP.clear()
+    LAKE_TEMP[key] = data
+    return data
+
+
+LOVED_LAKES = (
+    ("Lake Garda, Italy", 45.4985, 10.6075, "Jamaica Beach at Sirmione, smooth limestone slabs sloping into clear alpine water"),
+    ("Lake Tahoe, USA", 39.1985, -119.9305, "Sand Harbor, granite boulders and turquoise shallows below the Sierra Nevada"),
+    ("Lake Bled, Slovenia", 46.3665, 14.1005, "swimming below the cliff castle, looking out to the island church"),
+    ("Lake Annecy, France", 45.9065, 6.1535, "Plage d'Albigny, lawns and a long shore on one of Europe's cleanest lakes"),
+    ("Lake Como, Italy", 45.9855, 9.2585, "swimming near the point where the lake's three arms meet, below steep wooded hills"),
+    ("Lake Balaton, Hungary", 46.9005, 18.0775, "the warm, shallow Gold Coast at Siófok, central Europe's favourite summer shore"),
+    ("Lake Geneva, Switzerland", 46.2115, 6.1535, "Bains des Pâquis, a city bathing pier with views of the Jet d'Eau"),
+    ("Wannsee, Berlin, Germany", 52.4365, 13.1785, "Strandbad Wannsee, a kilometre of white sand and wicker beach chairs"),
+    ("Lake Ohrid, North Macedonia", 41.0265, 20.8015, "pebble coves on one of the oldest lakes on Earth"),
+    ("Lake Michigan, USA", 42.6685, -86.2155, "Oval Beach at Saugatuck, golden dunes on a lake that looks like the sea"),
+    ("Lake Malawi, Malawi", -14.0205, 34.8405, "Cape Maclear, warm fresh water full of colourful cichlid fish"),
+    ("Lake Wanaka, New Zealand", -44.6975, 169.1375, "Roys Bay, cold clear water ringed by Southern Alps peaks"),
+    ("Lake Taupō, New Zealand", -38.6995, 176.0405, "Acacia Bay, swimming in a giant volcanic crater lake"),
+)
+LOVED_CACHE: dict = {}
+
+
+@api.get("/loved-lake-beaches")
+async def loved_lake_beaches():
+    if LOVED_CACHE.get("at", 0) > time.time() - 6 * 3600:
+        return LOVED_CACHE["data"]
+    items = []
+    for lake, lat, lon, what in LOVED_LAKES:
+        near = await db.beaches.find({"lat": {"$gte": lat - 0.03, "$lte": lat + 0.03}, "lon": {"$gte": lon - 0.04, "$lte": lon + 0.04}, "naturist": {"$ne": True}},
+                                     {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1, "unnamed": 1}).to_list(60)
+        near.sort(key=lambda d: (bool(d.get("unnamed")), km_between((lat, lon), (d["lat"], d["lon"]))))
+        if not near:
+            continue
+        b = near[0]
+        cover = await beach_cover(b)
+        items.append({"slug": b["slug"], "name": b["name"], "lake": lake, "what": what,
+                      "photo": {k: cover[k] for k in ("url", "title", "artist", "license") if cover.get(k)} if cover else None})
+    data = {"items": items}
+    LOVED_CACHE.update(at=time.time(), data=data)
+    return data
+
+
+@api.get("/wreck-of-the-day")
+async def wreck_of_the_day():
+    today = datetime.now(timezone.utc).date().isoformat()
+    hit = await db.wreck_of_day.find_one({"date": today}, {"_id": 0})
+    if hit:
+        return hit
+    pool = [w for w in (await map_wrecks_famous()).get("items", []) if w.get("wiki")]
+    recent = {d["name"] async for d in db.wreck_of_day.find({}, {"_id": 0, "name": 1}).sort("date", -1).limit(90)}
+    pool = [w for w in pool if w["name"] not in recent] or pool
+    rng = random.Random(today)
+    rng.shuffle(pool)
+    async with httpx.AsyncClient(timeout=10, headers=OSM_HEADERS) as client:
+        for w in pool[:6]:
+            story = await wiki_summary(client, w["wiki"])
+            if not story:
+                continue
+            near = await db.beaches.find({"lat": {"$gte": w["lat"] - 0.3, "$lte": w["lat"] + 0.3}, "lon": {"$gte": w["lon"] - 0.45, "$lte": w["lon"] + 0.45},
+                                          "naturist": {"$ne": True}, "unnamed": {"$ne": True}}, {"_id": 0, "slug": 1, "name": 1, "lat": 1, "lon": 1}).to_list(300)
+            beach = min(near, key=lambda d: km_between((w["lat"], w["lon"]), (d["lat"], d["lon"])), default=None)
+            doc = {"date": today, "name": w["name"], "lat": w["lat"], "lon": w["lon"], "sunk": w.get("date"), "depth": w.get("depth"), "story": story,
+                   "beach": {"slug": beach["slug"], "name": beach["name"], "km": round(km_between((w["lat"], w["lon"]), (beach["lat"], beach["lon"])), 1)} if beach else None}
+            await db.wreck_of_day.update_one({"date": today}, {"$setOnInsert": doc}, upsert=True)
+            return doc
+    return {"date": today, "name": None}
+
+
 BEAUTIFUL = ("anse-source-d-argent-l-union", "whitehaven-beach-queensland", "praia-do-sancho-fernando-de-noronha", "navagio-beach-elaties-municipal-unit",
              "rabbit-beach-lampedusa-e-linosa", "elafonisi-beach-greece", "praia-da-marinha-lagoa", "railay-beach-ao-nang", "matira-beach-anau", "lucky-bay-beach-esperance")
 
@@ -6060,6 +6163,336 @@ async def fix_areas() -> None:
             await db.beaches.update_one({"_id": b["_id"]}, {"$set": upd})
 
 
+ARC = "/FeatureServer/0/query"
+EDM_FEEDS = {
+    "Thames Water": "https://services2.arcgis.com/g6o32ZDQ33GpCIu3/arcgis/rest/services/Thames_Water_Storm_Overflow_Activity_(Production)_view" + ARC,
+    "South West Water": "https://services-eu1.arcgis.com/OMdMOtfhATJPcHe3/arcgis/rest/services/NEH_outlets_PROD" + ARC,
+    "Wessex Water": "https://services.arcgis.com/3SZ6e0uCvPROr4mS/arcgis/rest/services/Wessex_Water_Storm_Overflow_Activity" + ARC,
+    "United Utilities": "https://services5.arcgis.com/5eoLvR0f8HKb7HWP/arcgis/rest/services/United_Utilities_Storm_Overflow_Activity" + ARC,
+    "Yorkshire Water": "https://services-eu1.arcgis.com/1WqkK5cDKUbF0CkH/arcgis/rest/services/Yorkshire_Water_Storm_Overflow_Activity" + ARC,
+    "Northumbrian Water": "https://services-eu1.arcgis.com/MSNNjkZ51iVh8yBj/arcgis/rest/services/Northumbrian_Water_Storm_Overflow_Activity_2_view" + ARC,
+    "Anglian Water": "https://services3.arcgis.com/VCOY1atHWVcDlvlJ/arcgis/rest/services/stream_service_outfall_locations_view" + ARC,
+    "Severn Trent": "https://services1.arcgis.com/NO7lTIlnxRMMG9Gw/arcgis/rest/services/Severn_Trent_Water_Storm_Overflow_Activity" + ARC,
+    "Southern Water": "https://services-eu1.arcgis.com/6qJmARkS2dt2IjVA/arcgis/rest/services/SouthernWater_StormOverflowActivity_PROD_view" + ARC,
+}
+DCWW_FEED = "https://services3.arcgis.com/KLNF7YxtENPLYVey/arcgis/rest/services/Spill_Prod__view" + ARC
+SCOTTISH_FEED = "https://api.scottishwater.co.uk/overflow-event-monitoring/v1/near-real-time"
+EEA_BW = "https://water.discomap.eea.europa.eu/arcgis/rest/services/BathingWater/BathingWater_Dyna_WM_{year}/MapServer/3/query"
+SEPA_BW = "https://map.sepa.org.uk/server/rest/services/Open/Environmental_Monitoring/MapServer/1/query"
+DAERA_BW = "https://services-eu1.arcgis.com/kswen6BYexuc1SUk/arcgis/rest/services/Bathing_Water_Monitoring_Points_Public_View_PRD" + ARC
+IRELAND_BW = "https://api.beaches.ie/odata/beaches"
+WATER_CLASSES = ("Excellent", "Good", "Sufficient", "Poor")
+SPILL_KM = 3
+
+
+def water_class(v) -> Optional[str]:
+    v = str(v or "").strip().lower()
+    return next((c for c in WATER_CLASSES if v.startswith(c.lower())), None)
+
+
+def ms_time(v) -> Optional[datetime]:
+    if isinstance(v, (int, float)) and v > 0:
+        return datetime.fromtimestamp(v / 1000, timezone.utc)
+    if isinstance(v, str) and v[:4].isdigit():
+        with suppress(ValueError):
+            return datetime.fromisoformat(v.replace("Z", "+00:00"))
+    return None
+
+
+async def arcgis_rows(client: httpx.AsyncClient, url: str) -> list:
+    rows, off = [], 0
+    while off < 60000:
+        r = await client.get(url, params={"where": "1=1", "outFields": "*", "outSR": 4326, "f": "json", "resultOffset": off, "resultRecordCount": 2000})
+        d = r.json()
+        feats = d.get("features") or []
+        rows += feats
+        if not feats or not (d.get("exceededTransferLimit") or len(feats) == 2000):
+            break
+        off += len(feats)
+    return rows
+
+
+def overflow_doc(oid: str, company: str, lat, lon, water, status: int, start, end, now) -> tuple:
+    doc = {"company": company, "lat": float(lat), "lon": float(lon), "water": (water or "")[:80], "status": status, "start": start, "end": end, "at": now}
+    evs = [UpdateOne({"_id": f"{oid}:{int(t.timestamp())}"}, {"$setOnInsert": {"oid": oid, "lat": doc["lat"], "lon": doc["lon"], "start": t}}, upsert=True) for t in start if t]
+    return UpdateOne({"_id": oid}, {"$set": {**doc, "start": start[0]}}, upsert=True), evs
+
+
+async def overflow_sync_once() -> int:
+    now = datetime.now(timezone.utc)
+    ops, evs = [], []
+    async with httpx.AsyncClient(timeout=90, headers=OSM_HEADERS) as client:
+        for company, url in EDM_FEEDS.items():
+            try:
+                feats = await arcgis_rows(client, url)
+            except (httpx.HTTPError, ValueError) as exc:
+                logger.info("overflows %s: %s", company, exc)
+                continue
+            for f in feats:
+                a = {k.lower(): v for k, v in (f.get("attributes") or {}).items()}
+                g = f.get("geometry") or {}
+                lat, lon = a.get("latitude") or g.get("y"), a.get("longitude") or g.get("x")
+                if lat is None or lon is None or not a.get("id"):
+                    continue
+                o, e = overflow_doc(f"{company}:{a['id']}", company, lat, lon, a.get("receivingwatercourse"), a.get("status") if a.get("status") in (-1, 0, 1) else -1,
+                                    [ms_time(a.get("latesteventstart"))], ms_time(a.get("latesteventend")), now)
+                ops.append(o)
+                evs += e
+        try:
+            for f in await arcgis_rows(client, DCWW_FEED):
+                a, g = f.get("attributes") or {}, f.get("geometry") or {}
+                if g.get("y") is None or not a.get("asset_name"):
+                    continue
+                st = str(a.get("status") or "").lower()
+                o, e = overflow_doc(f"Welsh Water:{a.get('GlobalID') or a['asset_name']}", "Welsh Water", g["y"], g["x"], a.get("Receiving_Water"),
+                                    1 if "operating" in st and "not" not in st else 0 if st else -1, [ms_time(a.get("start_date_time_discharge"))], ms_time(a.get("stop_date_time_discharge")), now)
+                ops.append(o)
+                evs += e
+        except (httpx.HTTPError, ValueError) as exc:
+            logger.info("overflows wales: %s", exc)
+        try:
+            for a in (await client.get(SCOTTISH_FEED)).json().get("results") or []:
+                lat, lon = a.get("DISCHARGE_OVERFLOW_LOCATION_LATITUDE"), a.get("DISCHARGE_OVERFLOW_LOCATION_LONGITUDE")
+                if lat in (None, "") or lon in (None, "") or not a.get("ASSET_ID"):
+                    continue
+                code = str(a.get("OVERFLOW_STATUS_DESCRIPTION") or "")[:2]
+                o, e = overflow_doc(f"Scottish Water:{a['ASSET_ID']}", "Scottish Water", lat, lon, a.get("RECEIVING_WATER"), 1 if code == "OF" else -1 if code == "DA" else 0,
+                                    [ms_time(a.get("OVERFLOW_START_DATETIME")), ms_time(a.get("OVERFLOW_START_DATETIME_PREVIOUS"))], ms_time(a.get("OVERFLOW_END_DATETIME")), now)
+                ops.append(o)
+                evs += e
+        except (httpx.HTTPError, ValueError) as exc:
+            logger.info("overflows scotland: %s", exc)
+    for chunk in range(0, len(ops), 2000):
+        await db.overflows.bulk_write(ops[chunk:chunk + 2000], ordered=False)
+    for chunk in range(0, len(evs), 2000):
+        await db.overflow_events.bulk_write(evs[chunk:chunk + 2000], ordered=False)
+    return len(ops)
+
+
+async def bathing_sync_once() -> int:
+    docs = []
+    async with httpx.AsyncClient(timeout=120, headers=OSM_HEADERS) as client:
+        year = datetime.now(timezone.utc).year
+        for y in (year, year - 1):
+            try:
+                feats = await arcgis_rows(client, EEA_BW.format(year=y))
+            except (httpx.HTTPError, ValueError) as exc:
+                logger.info("bathing eea %s: %s", y, exc)
+                continue
+            if not feats:
+                continue
+            for f in feats:
+                a = f.get("attributes") or {}
+                if a.get("latitude") is None or not a.get("bathingWaterIdentifier"):
+                    continue
+                hist = [[y - i, c] for i, k in enumerate(["qualityStatus"] + [f"qualityStatus_minus{n}" for n in range(1, 4)]) if (c := water_class(a.get(k)))]
+                docs.append({"_id": f"eea:{a['bathingWaterIdentifier']}", "name": a.get("bathingWaterName") or "", "lat": a["latitude"], "lon": a["longitude"], "country": a.get("countryName") or "",
+                             "cls": hist[0][1] if hist and hist[0][0] == y else None, "year": y, "hist": hist, "url": a.get("bwProfileLink"), "source": "European Environment Agency", "kind": a.get("bwWaterCategory")})
+            break
+        try:
+            for f in await arcgis_rows(client, SEPA_BW):
+                a, g = f.get("attributes") or {}, f.get("geometry") or {}
+                if g.get("y") is not None:
+                    docs.append({"_id": f"sepa:{a.get('objectid')}", "name": a.get("description") or "", "lat": g["y"], "lon": g["x"], "country": "Scotland", "cls": water_class(a.get("class_description")),
+                                 "year": a.get("year"), "hist": [], "url": a.get("bw_url"), "source": "SEPA"})
+        except (httpx.HTTPError, ValueError) as exc:
+            logger.info("bathing sepa: %s", exc)
+        try:
+            for f in await arcgis_rows(client, DAERA_BW):
+                a, g = f.get("attributes") or {}, f.get("geometry") or {}
+                if g.get("y") is not None:
+                    docs.append({"_id": f"daera:{a.get('Unique_Site_ID_Code')}", "name": a.get("Site_name") or "", "lat": g["y"], "lon": g["x"], "country": "Northern Ireland",
+                                 "cls": water_class(a.get("water_quality_indicator")), "year": None, "hist": [], "url": a.get("Profile__URL") or a.get("Poster_URL"), "source": "DAERA",
+                                 "latest_sample": True})
+        except (httpx.HTTPError, ValueError) as exc:
+            logger.info("bathing daera: %s", exc)
+        try:
+            for a in (await client.get(IRELAND_BW)).json().get("value") or []:
+                with suppress(TypeError, ValueError):
+                    lat, lon = float(a["EtrsY"]), float(a["EtrsX"])
+                    hist = [[int(a[f"AnnualClassification{k}Year"]), c] for k in ("", "Year1", "Year2", "Year3") if str(a.get(f"AnnualClassification{k}Year") or "").isdigit() and (c := water_class(a.get(f"AnnualClassification{k}Name")))]
+                    advice = a.get("RestrictionTypeName") if a.get("HasRestrictionInPlace") == "True" and a.get("RestrictionTypeName") not in (None, "None") else None
+                    docs.append({"_id": f"ie:{a['Code']}", "name": a.get("Name") or "", "lat": lat, "lon": lon, "country": "Ireland", "cls": hist[0][1] if hist else None,
+                                 "year": hist[0][0] if hist else None, "hist": hist, "url": f"https://www.beaches.ie/?bathing-water={a.get('Hashtag')}", "source": "beaches.ie (EPA Ireland)",
+                                 "advice": advice and f"{advice}{'' if a.get('ClosedReason') in (None, 'None') else ': ' + a['ClosedReason']}"[:200]})
+        except (httpx.HTTPError, ValueError, KeyError, AttributeError, TypeError) as exc:
+            logger.info("bathing ireland: %s", exc)
+    for i in range(0, len(docs), 2000):
+        await db.bathing_waters.bulk_write([UpdateOne({"_id": d["_id"]}, {"$set": d}, upsert=True) for d in docs[i:i + 2000]], ordered=False)
+    return len(docs)
+
+
+async def water_sync() -> None:
+    await db.overflows.create_index([("lat", 1), ("lon", 1)])
+    await db.overflow_events.create_index([("lat", 1), ("lon", 1)])
+    await db.overflow_events.create_index("start")
+    await db.bathing_waters.create_index([("lat", 1), ("lon", 1)])
+    await db.bathing_waters.create_index("cls")
+    while True:
+        try:
+            meta = await db.cache.find_one({"_id": "bathing-sync"}) or {}
+            if meta.get("at", 0) < time.time() - 86400 or await db.bathing_waters.estimated_document_count() < 1000:
+                n = await bathing_sync_once()
+                if n > 1000:
+                    await db.cache.update_one({"_id": "bathing-sync"}, {"$set": {"at": time.time(), "n": n}}, upsert=True)
+                logger.info("bathing waters synced: %s", n)
+            n = await overflow_sync_once()
+            logger.info("overflows synced: %s", n)
+            if n:
+                await build_spill_league()
+        except Exception as exc:
+            logger.info("water sync error: %s", exc)
+        await asyncio.sleep(1800)
+
+
+def near_box(lat: float, lon: float, km: float) -> dict:
+    dl = km / 111
+    return {"lat": {"$gte": lat - dl, "$lte": lat + dl}, "lon": {"$gte": lon - dl / max(0.2, math.cos(math.radians(lat))), "$lte": lon + dl / max(0.2, math.cos(math.radians(lat)))}}
+
+
+def iso(t) -> Optional[str]:
+    return t.replace(tzinfo=timezone.utc).isoformat() if isinstance(t, datetime) else None
+
+
+async def water_near(lat: float, lon: float) -> dict:
+    now = datetime.now(timezone.utc)
+    here = (lat, lon)
+    bws = [d for d in await db.bathing_waters.find(near_box(lat, lon, 2), {"_id": 0}).to_list(60) if km_between(here, (d["lat"], d["lon"])) <= 2]
+    bw = min(bws, key=lambda d: km_between(here, (d["lat"], d["lon"])), default=None)
+    ofs = [o for o in await db.overflows.find(near_box(lat, lon, SPILL_KM), {"_id": 0}).to_list(500) if km_between(here, (o["lat"], o["lon"])) <= SPILL_KM]
+    year0 = datetime(now.year, 1, 1)
+    spills = [e for e in await db.overflow_events.find({**near_box(lat, lon, SPILL_KM), "start": {"$gte": year0}}, {"_id": 0, "lat": 1, "lon": 1}).to_list(5000)
+              if km_between(here, (e["lat"], e["lon"])) <= SPILL_KM]
+    def row(o):
+        return {"company": o["company"], "water": o.get("water") or None, "km": round(km_between(here, (o["lat"], o["lon"])), 1), "start": iso(o.get("start")), "end": iso(o.get("end"))}
+    spilling = sorted((row(o) for o in ofs if o.get("status") == 1), key=lambda r: r["km"])
+    recent = sorted((row(o) for o in ofs if o.get("status") != 1 and isinstance(o.get("end"), datetime) and o["end"].replace(tzinfo=timezone.utc) > now - timedelta(hours=48)), key=lambda r: r["km"])
+    monitored = bool(ofs) or await db.overflows.count_documents(near_box(lat, lon, 25), limit=1) > 0
+    level = "danger" if spilling or (bw and (bw.get("advice") or bw.get("cls") == "Poor")) else "caution" if recent or (bw and bw.get("cls") == "Sufficient") else "ok" if bw or monitored else "unknown"
+    return {"level": level, "bathing": bw and {k: bw.get(k) for k in ("name", "country", "cls", "year", "hist", "url", "source", "advice", "latest_sample")},
+            "spilling": spilling[:6], "recent": recent[:6], "spills_year": len(spills), "overflows": len(ofs), "monitored": monitored, "year": now.year, "km": SPILL_KM}
+
+
+@api.get("/beach-pages/{slug}/water-quality")
+async def beach_water_quality(slug: str):
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "lat": 1, "lon": 1})
+    if not b:
+        raise HTTPException(404, "We couldn't find that beach")
+    return await water_near(b["lat"], b["lon"])
+
+
+POLLUTION_WORDS = re.compile(r"sewage|pollut|water quality|e\.? ?coli|bacteria|spill|contaminat|swim(ming)? (ban|warning|advice)|do not swim|bathing (ban|water)|algae|algal|toxic|oil", re.I)
+POLLUTION_NEWS: dict = {}
+
+
+@api.get("/beach-pages/{slug}/pollution-news")
+async def beach_pollution_news(slug: str):
+    hit = POLLUTION_NEWS.get(slug)
+    if hit and hit[0] > time.time() - 6 * 3600:
+        return hit[1]
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "name": 1, "area": 1, "unnamed": 1})
+    if not b:
+        raise HTTPException(404, "We couldn't find that beach")
+    if b.get("unnamed"):
+        return {"items": []}
+    name = re.sub(r"\(.*?\)", " ", b["name"]).strip()
+    words = [w for w in re.findall(r"[\w'’-]{3,}", fold(name)) if w not in STORY_GENERIC]
+    if not words:
+        return {"items": []}
+    q = f'"{name}" (sewage OR pollution OR "water quality" OR "E. coli" OR "swimming warning" OR "bathing water")'
+    items = []
+    try:
+        async with httpx.AsyncClient(timeout=12, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0 (compatible; tide.cool/1.0)"}) as client:
+            r = await client.get("https://news.google.com/rss/search", params={"q": q, "hl": "en", "gl": "GB", "ceid": "GB:en"})
+        for it in ET.fromstring(r.text).iter("item"):
+            title, link, source = it.findtext("title") or "", it.findtext("link") or "", it.findtext("source") or ""
+            head = fold(title)
+            if not link.startswith("http") or not all(w in head for w in words) or not POLLUTION_WORDS.search(title):
+                continue
+            try:
+                day = parsedate_to_datetime(it.findtext("pubDate")).date().isoformat()
+            except (TypeError, ValueError):
+                day = None
+            items.append({"title": re.sub(rf"\s+-\s+{re.escape(source)}$", "", title) if source else title, "url": link, "source": source, "date": day})
+    except (httpx.HTTPError, ET.ParseError) as exc:
+        logger.info("pollution news %s: %s", slug, exc)
+        return {"items": [], "error": "pollution news is out of reach right now"}
+    items.sort(key=lambda x: x["date"] or "", reverse=True)
+    data = {"items": items[:5]}
+    POLLUTION_NEWS[slug] = (time.time(), data)
+    return data
+
+
+async def tide_beach_near(lat: float, lon: float, km: float = 1.5) -> Optional[dict]:
+    near = [d for d in await db.beaches.find({**near_box(lat, lon, km), "naturist": {"$ne": True}}, {"_id": 0, "slug": 1, "name": 1, "lat": 1, "lon": 1, "unnamed": 1}).to_list(40)
+            if km_between((lat, lon), (d["lat"], d["lon"])) <= km]
+    return min(near, key=lambda d: (bool(d.get("unnamed")), km_between((lat, lon), (d["lat"], d["lon"]))), default=None)
+
+
+async def build_spill_league() -> None:
+    year0 = datetime(datetime.now(timezone.utc).year, 1, 1)
+    cells: dict = {}
+    async for e in db.overflow_events.find({"start": {"$gte": year0}}, {"_id": 0, "lat": 1, "lon": 1, "oid": 1}):
+        cells.setdefault((int(e["lat"] * 20), int(e["lon"] * 20)), []).append(e)
+    if not cells:
+        return
+    rows = []
+    async for b in db.beaches.find({"country_slug": "united-kingdom", "unnamed": {"$ne": True}, "naturist": {"$ne": True}, "inland": {"$ne": True}},
+                                   {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1}):
+        ci, cj = int(b["lat"] * 20), int(b["lon"] * 20)
+        hits = [e for di in (-1, 0, 1) for dj in (-2, -1, 0, 1, 2) for e in cells.get((ci + di, cj + dj), []) if km_between((b["lat"], b["lon"]), (e["lat"], e["lon"])) <= SPILL_KM]
+        if hits:
+            rows.append({"slug": b["slug"], "name": b["name"], "area": b.get("area") or "", "spills": len(hits), "overflows": len({e["oid"] for e in hits}), "lat": b["lat"], "lon": b["lon"]})
+    rows.sort(key=lambda r: (-r["spills"], -r["overflows"], r["name"]))
+    kept: list = []
+    for r in rows:
+        if not any(km_between((r["lat"], r["lon"]), (k["lat"], k["lon"])) < 4 for k in kept):
+            kept.append(r)
+        if len(kept) == 20:
+            break
+    rows = [{k: v for k, v in r.items() if k not in ("lat", "lon")} for r in kept]
+    since = (await db.cache.find_one({"_id": "spill-tracking"}) or {}).get("since")
+    if not since:
+        since = datetime.now(timezone.utc).date().isoformat()
+        await db.cache.update_one({"_id": "spill-tracking"}, {"$setOnInsert": {"since": since}}, upsert=True)
+    await db.cache.update_one({"_id": "spill-league"}, {"$set": {"data": {"items": rows[:20], "year": year0.year, "since": since, "km": SPILL_KM}, "at": time.time()}}, upsert=True)
+    WATER_LEAGUE.pop("spills", None)
+
+
+WATER_LEAGUE: dict = {}
+
+
+@api.get("/water-league")
+async def water_league(kind: str = Query(default="ratings", pattern="^(ratings|spills)$")):
+    hit = WATER_LEAGUE.get(kind)
+    if hit and hit[0] > time.time() - 1800:
+        return hit[1]
+    if kind == "spills":
+        data = (await db.cache.find_one({"_id": "spill-league"}) or {}).get("data") or {"items": [], "pending": True}
+    else:
+        poor = await db.bathing_waters.find({"cls": "Poor"}).to_list(2000)
+        for d in poor:
+            d["poor_years"] = sum(1 for _, c in d.get("hist") or [] if c == "Poor")
+            d["spilling"] = await db.overflows.count_documents({**near_box(d["lat"], d["lon"], SPILL_KM), "status": 1}) if d.get("country") in ("Scotland", "Northern Ireland") else 0
+        poor.sort(key=lambda d: (not (d.get("advice") or d["spilling"]), -d["poor_years"], random.Random(d["_id"]).random()))
+        items, per = [], {}
+        for d in poor:
+            if len(items) == 20:
+                break
+            if per.get(d.get("country"), 0) >= 3:
+                continue
+            b = await tide_beach_near(d["lat"], d["lon"])
+            if not b:
+                continue
+            per[d.get("country")] = per.get(d.get("country"), 0) + 1
+            nm = d["name"] if not d["name"].isupper() else d["name"].title()
+            items.append({"name": nm, "beach": None if b.get("unnamed") else b["name"], "country": d.get("country"), "year": d.get("year"), "poor_years": d["poor_years"],
+                          "advice": d.get("advice"), "spilling": d["spilling"], "source": d.get("source"), "url": d.get("url"), "slug": b["slug"]})
+        data = {"items": items[:20], "total_poor": len(poor)}
+    WATER_LEAGUE[kind] = (time.time(), data)
+    return data
+
+
 @app.on_event("startup")
 async def startup():
     spawn(fix_areas())
@@ -6067,6 +6500,7 @@ async def startup():
     spawn(restore_inland())
     await db.beaches_hidden.create_index([("lat", 1), ("lon", 1)])
     spawn(tide_check_sweep())
+    spawn(water_sync())
     spawn(tag_naturist_names())
     spawn(secret_story_sweep())
     spawn(recheck_stories())

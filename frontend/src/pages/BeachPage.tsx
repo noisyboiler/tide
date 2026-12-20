@@ -8,6 +8,7 @@ import { SafetyBadge } from "../components/SafetyBadge";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Droplets, MapPin, Waves } from "lucide-react";
 import { api, mediaUrl, Scene } from "../lib/api";
+import { BeachWater } from "../components/BeachWater";
 import { useAuth } from "../lib/auth";
 import { usePageMeta } from "../lib/seo";
 import { tidesFor } from "../lib/tides";
@@ -137,6 +138,18 @@ function DayTides({ b }: { b: BeachData }) {
   );
 }
 
+function LakeTemp({ b }: { b: BeachData }) {
+  const [t, setT] = useState<{ temp: number | null; icy?: boolean } | null>(null);
+  useEffect(() => {
+    const get = () => api<{ temp: number | null; icy?: boolean }>(`/lake-temp?lat=${b.lat}&lon=${b.lon}`).catch(() => ({ temp: null }));
+    get().then((r) => r.temp != null ? r : new Promise<{ temp: number | null }>((ok) => setTimeout(() => get().then(ok), 4000))).then(setT);
+  }, [b.lat, b.lon]);
+  return <>
+    <p data-testid="beach-page-lake-temp" className="rounded-2xl bg-[#070F18]/70 p-3"><Droplets size={14} className="mb-1 text-[#38BDF8]" />{t?.temp != null ? `≈ ${Math.round(t.temp)}°C` : "–"}<span className="block text-[11px] text-[#8BA2B9]">lake temperature, estimated</span></p>
+    <p className="rounded-2xl bg-[#070F18]/70 p-3 text-[12px] text-[#C9DCEC]"><Waves size={14} className="mb-1 text-[#38BDF8]" />{t?.icy ? "may be frozen or near freezing" : "no sea swell"}<span className="block text-[11px] text-[#8BA2B9]">from the last 30 days of air temperatures</span></p>
+  </>;
+}
+
 function Conditions({ b }: { b: BeachData }) {
   const c = b.conditions;
   return (
@@ -145,8 +158,10 @@ function Conditions({ b }: { b: BeachData }) {
       <BestSwimTime lat={b.lat} lon={b.lon} testId="beach-page-best-swim" className="mt-3 !text-xs text-[#C9DCEC]" />
       <BeachSwimScore slug={b.slug} />
       <div className="mt-4 grid grid-cols-2 gap-2 text-sm">
+        {b.inland ? <LakeTemp b={b} /> : <>
         <p className="rounded-2xl bg-[#070F18]/70 p-3"><Droplets size={14} className="mb-1 text-[#38BDF8]" />{c?.water_temp != null ? `${c.water_temp.toFixed(1)}°C` : "–"}<span className="block text-[11px] text-[#8BA2B9]">sea temperature</span></p>
         <p className="rounded-2xl bg-[#070F18]/70 p-3"><Waves size={14} className="mb-1 text-[#38BDF8]" />{c?.wave_height != null ? `${c.wave_height.toFixed(1)} m` : "–"}<span className="block text-[11px] text-[#8BA2B9]">wave height{c?.wave_period != null ? ` · ${Math.round(c.wave_period)}s` : ""}</span></p>
+        </>}
       </div>
       <p className="mt-3 text-[11px] text-[#577390]">a forecast, not a safety check. always follow local signs and lifeguards</p>
     </section>
@@ -264,6 +279,7 @@ export default function BeachPage() {
           <DayTides b={b} />
           <Conditions b={b} />
         </div>
+        <BeachWater slug={b.slug} name={b.name} />
         {nudeMode() && <section data-testid="beach-page-naturist" className="mt-10 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[#FDBA74]/30 bg-[#0B1724]/80 px-5 py-4">
           <p className="font-mono text-[10px] uppercase tracking-[0.25em] text-[#FDBA74]">naturist mode</p>
           <NaturistCam lat={b.lat} lon={b.lon} testId="beach-page-naturist-cam" />
