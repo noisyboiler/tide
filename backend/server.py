@@ -3224,13 +3224,15 @@ async def naturist_extras(rows: list) -> list:
             jobs += 1
             NUDE_PHOTO_JOBS.add(k)
             spawn(naturist_commons(r))
-    safe = await safe_photo_pages([p.get("page") or "" for ps in cands.values() for p in ps])
+    pages = [p.get("page") or "" for ps in cands.values() for p in ps]
+    safe = await safe_photo_pages(pages)
+    nat = await naturist_people_pages([p for p in pages if not safe.get(p)])
     rated = {d["_id"]: d async for d in db.naturist_ratings.aggregate([{"$match": {"key": {"$in": list(cands)}}},
                                                                        {"$group": {"_id": "$key", "quiet": {"$avg": "$quiet"}, "respect": {"$avg": "$respect"}, "n": {"$sum": 1}}}])}
     for r in rows:
         k = nude_key(r["lat"], r["lon"])
         r["key"] = k
-        photo = next((p for p in cands[k] if safe.get(p.get("page") or "")), None)
+        photo = next((p for p in cands[k] if safe.get(p.get("page") or "")), None) or next((p for p in cands[k] if nat.get(p.get("page") or "")), None)
         if photo:
             r.update(photo=re.sub(r"/\d+px-", "/500px-", photo["url"]), artist=photo.get("artist"), license=photo.get("license"))
         if k in rated:
@@ -3271,7 +3273,7 @@ async def naturist_people_pages(pages: list) -> dict:
 async def naturist_people(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180), name: str = Query(default="", max_length=200), town: str = Query(default="", max_length=200)):
     k = nude_key(lat, lon)
     saved = await db.naturist_people.find_one({"key": k}, {"_id": 0})
-    if saved and saved.get("at", 0) > time.time() - 14 * 86400:
+    if saved and saved.get("v") == 2 and saved.get("at", 0) > time.time() - 14 * 86400:
         return saved
     if WIKIMEDIA_PAUSE["until"] > time.time():
         return saved or {"photos": [], "error": True}
@@ -3279,11 +3281,11 @@ async def naturist_people(lat: float = Query(ge=-90, le=90), lon: float = Query(
     photos, seen = [], set()
     try:
         async with httpx.AsyncClient(timeout=20, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool)"}) as client:
-            for place in places[:2]:
+            for place in [None] + places[:2]:
+                q = {"generator": "geosearch", "ggscoord": f"{lat}|{lon}", "ggsradius": 1000, "ggslimit": 100, "ggsnamespace": 6} if place is None else \
+                    {"generator": "search", "gsrnamespace": 6, "gsrlimit": 40, "gsrsearch": f'"{place}" (naturism OR naturist OR nudism OR nudist OR FKK OR nude OR naked)'}
                 r = await client.get("https://commons.wikimedia.org/w/api.php", params={
-                    "action": "query", "format": "json", "generator": "search", "gsrnamespace": 6, "gsrlimit": 40,
-                    "gsrsearch": f'"{place}" (naturism OR naturist OR nudism OR nudist OR FKK OR nude OR naked)',
-                    "prop": "imageinfo|categories", "cllimit": "max", "iiprop": "url|extmetadata|mime", "iiurlwidth": 800})
+                    "action": "query", "format": "json", **q, "prop": "imageinfo|categories", "cllimit": "max", "iiprop": "url|extmetadata|mime", "iiurlwidth": 800})
                 if r.status_code == 429:
                     WIKIMEDIA_PAUSE["until"] = time.time() + 300
                     break
@@ -3291,20 +3293,20 @@ async def naturist_people(lat: float = Query(ge=-90, le=90), lon: float = Query(
                     info = (pg.get("imageinfo") or [{}])[0]
                     meta = info.get("extmetadata") or {}
                     text = " ".join([pg.get("title", "")] + [c["title"] for c in pg.get("categories") or []])
-                    words = [w for w in re.findall(r"[a-z]{3,}", fold(place)) if w not in ("the", "des", "del", "les", "and")]
+                    words = [w for w in re.findall(r"[a-z]{3,}", fold(place)) if w not in ("the", "des", "del", "les", "and")] if place else []
                     if info.get("mime") not in ("image/jpeg", "image/png", "image/webp") or not NUDE_CATS.search(text) or NOT_ADULT_SAFE.search(text) or pg["title"] in seen \
-                            or not words or not all(w in fold(text) for w in words) or not SHORE_TITLE.search(text):
+                            or (place and (not words or not all(w in fold(text) for w in words) or not SHORE_TITLE.search(text))):
                         continue
                     seen.add(pg["title"])
                     photos.append({"url": info.get("thumburl") or info.get("url"), "title": pg["title"].removeprefix("File:").rsplit(".", 1)[0],
                                    "artist": strip_html((meta.get("Artist") or {}).get("value", ""))[:120] or None, "license": (meta.get("LicenseShortName") or {}).get("value"),
                                    "page": info.get("descriptionurl")})
-                if len(photos) >= 8:
+                if len(photos) >= 12:
                     break
     except (httpx.HTTPError, ValueError) as exc:
         logger.info("naturist people %s: %s", k, exc)
         return saved or {"photos": [], "error": True}
-    data = {"key": k, "photos": photos[:8], "at": time.time()}
+    data = {"key": k, "photos": photos[:12], "at": time.time(), "v": 2}
     await db.naturist_people.update_one({"key": k}, {"$set": data}, upsert=True)
     return data
 
