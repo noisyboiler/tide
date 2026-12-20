@@ -2397,49 +2397,106 @@ def sitemap_license(x: dict) -> str:
     return f"<image:license>https://creativecommons.org/licenses/{m.group(1).lower()}/{m.group(2) or '4.0'}/</image:license>" if m else ""
 
 
-@api.get("/sitemap-index.xml")
-async def sitemap_index():
-    pages = max(1, math.ceil(await db.beaches.count_documents({"naturist": {"$ne": True}}) / SITEMAP_PAGE))
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    items = ["<sitemap><loc>https://tide.cool/sitemap-pages.xml</loc></sitemap>"] + [
-        f"<sitemap><loc>https://tide.cool/api/sitemap-beaches.xml?page={i}</loc><lastmod>{today}</lastmod></sitemap>" for i in range(1, pages + 1)] + [
-        f"<sitemap><loc>https://tide.cool/api/sitemap-html.xml?page={i}</loc><lastmod>{today}</lastmod></sitemap>" for i in range(1, pages + 1)]
-    return Response(content='<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + "".join(items) + "</sitemapindex>",
-                    media_type="application/xml")
+SITEMAP_NS = ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
+              'xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">')
 
 
-@api.get("/sitemap-beaches.xml")
-async def beach_sitemap(page: int = Query(default=1, ge=1, le=200)):
-    site = "https://tide.cool"
-    docs = await db.beaches.find({"naturist": {"$ne": True}}, {"_id": 0, "slug": 1, "name": 1, "lat": 1, "lon": 1}).sort("slug", 1).skip((page - 1) * SITEMAP_PAGE).limit(SITEMAP_PAGE).to_list(SITEMAP_PAGE)
+def xml_comment(t: str) -> str:
+    return "<!-- " + re.sub(r"-{2,}", "-", t).strip("-") + " -->"
+
+
+def xml_resp(body: str) -> Response:
+    return Response(content=body, media_type="application/xml", headers={"Cache-Control": "public, max-age=21600"})
+
+
+async def beach_entries(docs: list, html: bool = False) -> list:
     pics: dict = {}
-    if docs:
-        async for p in db.beach_photos.find({"slug": {"$gte": docs[0]["slug"], "$lte": docs[-1]["slug"]}, "photos.0": {"$exists": True}},
+    if docs and not html:
+        async for p in db.beach_photos.find({"slug": {"$in": [d["slug"] for d in docs]}, "photos.0": {"$exists": True}},
                                             {"_id": 0, "slug": 1, "photos.url": 1, "photos.lat": 1, "photos.lon": 1, "photos.title": 1, "photos.artist": 1, "photos.license": 1}):
             pics[p["slug"]] = p["photos"]
     curated: dict = {}
     for x in LOCATED:
         curated.setdefault((int(x["lat"] * 20), int(x["lon"] * 20)), []).append(x)
-    urls = []
-    if page == 1:
-        rows = await db.beaches.aggregate([{"$group": {"_id": {"c": "$country_slug", "r": "$region_slug"}}}]).to_list(20000)
-        countries = sorted({g["_id"]["c"] for g in rows if g["_id"].get("c")})
-        regions = sorted({f'{g["_id"]["c"]}/{g["_id"]["r"]}' for g in rows if g["_id"].get("c") and g["_id"].get("r")})
-        urls = [f"<url><loc>{site}/beaches/{c}</loc><changefreq>daily</changefreq><priority>0.6</priority></url>" for c in countries + regions]
+    out = []
     for d in docs:
+        place = f"{d['name']}, {d.get('area') or ''}".strip(", ")
+        kind = "lake or river beach" if d.get("inland") else "beach"
+        if html:
+            out.append(f"{xml_comment(f'{place} ({kind}): plain HTML guide')}<url><loc>{HTML_BASE}/beach/{xml_escape(d['slug'])}</loc><changefreq>weekly</changefreq></url>")
+            continue
         imgs = [x for x in pics.get(d["slug"], []) if x.get("url", "").startswith("http") and
                 (x.get("lat") is None or km_between((d["lat"], d["lon"]), (x["lat"], x["lon"])) <= 5)]
         have = {x["url"] for x in imgs}
         ci, cj = int(d["lat"] * 20), int(d["lon"] * 20)
         imgs += [x for di in (-1, 0, 1) for dj in (-2, -1, 0, 1, 2) for x in curated.get((ci + di, cj + dj), [])
                  if x["url"] not in have and km_between((d["lat"], d["lon"]), (x["lat"], x["lon"])) <= 5]
-        imgs = imgs[:1000]
-        tags = "".join(f"<image:image><image:loc>{xml_escape(x['url'])}</image:loc><image:title>{xml_escape(sitemap_title(x, d))}</image:title>"
-                       f"<image:caption>{xml_escape(sitemap_credit(x))}</image:caption>{sitemap_license(x)}</image:image>" for x in imgs)
-        urls.append(f"<url><loc>{site}/beach/{d['slug']}</loc><changefreq>daily</changefreq><priority>0.7</priority>{tags}</url>")
-    body = ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
-            'xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">' + "".join(urls) + "</urlset>")
-    return Response(content=body, media_type="application/xml")
+        tags = "".join(f"<image:image><image:loc>{xml_escape(x['url'])}</image:loc><image:title>{xml_escape((sitemap_title(x, d) + ' at ' + place)[:200])}</image:title>"
+                       f"<image:caption>{xml_escape(f'Photo of {place}. {sitemap_credit(x)}'[:300])}</image:caption>{sitemap_license(x)}</image:image>" for x in imgs[:1000])
+        note = f"{place} ({kind}, {d['lat']:.4f}, {d['lon']:.4f}): tide times, sea temperature, water quality, wildlife, stories" + (f", {len(imgs[:1000])} photo{'' if len(imgs) == 1 else 's'}" if imgs else "")
+        out.append(f"{xml_comment(note)}<url><loc>{SITE}/beach/{xml_escape(d['slug'])}</loc><changefreq>daily</changefreq><priority>0.7</priority>{tags}</url>")
+    return out
+
+
+async def sitemap_countries() -> list:
+    return await db.beaches.aggregate([{"$match": {"naturist": {"$ne": True}, "country_slug": {"$nin": [None, ""]}}},
+                                       {"$group": {"_id": "$country_slug", "n": {"$sum": 1}, "area": {"$first": "$area"}}}, {"$sort": {"_id": 1}}]).to_list(500)
+
+
+@api.get("/sitemap-index.xml")
+async def sitemap_index():
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    items = [xml_comment("Tide sitemap index: every beach on tide.cool, grouped by country, with photos"),
+             "<sitemap><loc>https://tide.cool/sitemap-pages.xml</loc></sitemap>",
+             f"{xml_comment('countries and regions')}<sitemap><loc>{SITE}/api/sitemaps/places.xml</loc><lastmod>{today}</lastmod></sitemap>"]
+    for c in await sitemap_countries():
+        name = (c.get("area") or "").split(",")[-1].strip()
+        items.append(f"{xml_comment(f'{name}: {c[chr(110)]:,} beach pages with photos')}<sitemap><loc>{SITE}/api/sitemaps/beaches-{c['_id']}.xml</loc><lastmod>{today}</lastmod></sitemap>")
+        items.append(f"{xml_comment(f'{name}: plain HTML beach guides')}<sitemap><loc>{SITE}/api/sitemaps/html-{c['_id']}.xml</loc><lastmod>{today}</lastmod></sitemap>")
+    return xml_resp('<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + "".join(items) + "</sitemapindex>")
+
+
+@api.get("/sitemaps/places.xml")
+async def places_sitemap():
+    rows = await db.beaches.aggregate([{"$match": {"naturist": {"$ne": True}}}, {"$group": {"_id": {"c": "$country_slug", "r": "$region_slug"}, "n": {"$sum": 1}, "area": {"$first": "$area"}}}]).to_list(20000)
+    urls, done = [], set()
+    for g in sorted(rows, key=lambda g: (g["_id"].get("c") or "", g["_id"].get("r") or "")):
+        c, r = g["_id"].get("c"), g["_id"].get("r")
+        if not c:
+            continue
+        parts = [x.strip() for x in (g.get("area") or "").split(",")]
+        if c not in done:
+            done.add(c)
+            urls.append(f"{xml_comment(f'beaches in {parts[-1]}')}<url><loc>{SITE}/beaches/{c}</loc><changefreq>daily</changefreq><priority>0.6</priority></url>")
+            urls.append(f"{xml_comment(f'beaches in {parts[-1]}, plain HTML list')}<url><loc>{HTML_BASE}/beaches/{c}</loc><changefreq>weekly</changefreq></url>")
+        if r:
+            urls.append(f"{xml_comment(f'beaches in {parts[-2] if len(parts) > 1 else r}, {parts[-1]}: {g[chr(110)]:,} beaches')}<url><loc>{SITE}/beaches/{c}/{r}</loc><changefreq>daily</changefreq><priority>0.5</priority></url>")
+    urls.insert(0, f"{xml_comment('every country with beaches, plain HTML')}<url><loc>{HTML_BASE}</loc><changefreq>weekly</changefreq></url>")
+    return xml_resp(SITEMAP_NS + "".join(urls) + "</urlset>")
+
+
+@api.get("/sitemaps/beaches-{country}.xml")
+async def country_beach_sitemap(country: str):
+    docs = await db.beaches.find({"country_slug": country, "naturist": {"$ne": True}}, {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1, "inland": 1}).sort("slug", 1).to_list(50000)
+    if not docs:
+        raise HTTPException(404, "No beaches for that country")
+    name = docs[0]["area"].split(",")[-1].strip()
+    return xml_resp(SITEMAP_NS + xml_comment(f"{len(docs):,} beaches in {name} on Tide, each with its photos") + "".join(await beach_entries(docs)) + "</urlset>")
+
+
+@api.get("/sitemaps/html-{country}.xml")
+async def country_html_sitemap(country: str):
+    docs = await db.beaches.find({"country_slug": country, "naturist": {"$ne": True}}, {"_id": 0, "slug": 1, "name": 1, "area": 1, "inland": 1}).sort("slug", 1).to_list(50000)
+    if not docs:
+        raise HTTPException(404, "No beaches for that country")
+    name = docs[0]["area"].split(",")[-1].strip()
+    return xml_resp(SITEMAP_NS + xml_comment(f"plain HTML guides to {len(docs):,} beaches in {name}") + "".join(await beach_entries(docs, html=True)) + "</urlset>")
+
+
+@api.get("/sitemap-beaches.xml")
+async def beach_sitemap(page: int = Query(default=1, ge=1, le=200)):
+    docs = await db.beaches.find({"naturist": {"$ne": True}}, {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1, "inland": 1}).sort("slug", 1).skip((page - 1) * SITEMAP_PAGE).limit(SITEMAP_PAGE).to_list(SITEMAP_PAGE)
+    return xml_resp(SITEMAP_NS + "".join(await beach_entries(docs)) + "</urlset>")
 
 
 CONDITIONS_CACHE: dict = {}
