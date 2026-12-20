@@ -2615,12 +2615,140 @@ async def safe_photo_pages(pages: list) -> dict:
     return known
 
 
+def nude_key(lat: float, lon: float) -> str:
+    return f"{lat:.4f},{lon:.4f}"
+
+
+NUDE_PHOTO_JOBS: set = set()
+SHORE_TITLE = re.compile(r"(?i)beach|plage|strand|playa|praia|spiaggia|plaża|paralia|sea\b|coast|shore|dune|bay\b|baie|bahia|cala|calanque|cove|mer\b|mar\b|meer|côte|costa|küste|ocean|sand")
+NOT_SHORE = re.compile(r"(?i)gare|station|railway|church|église|kirche|map|carte|plan\b|logo|sign|panneau|hotel|street|rue\b|interior")
+
+
+async def naturist_commons(r: dict) -> None:
+    k = nude_key(r["lat"], r["lon"])
+    try:
+        while WIKIMEDIA_PAUSE["until"] > time.time():
+            await asyncio.sleep(30)
+        async with httpx.AsyncClient(timeout=20) as client:
+            found = [f for f in await commons_photos_near(client, r["lat"], r["lon"], r["name"])
+                     if SHORE_TITLE.search(f.get("title") or "") and not NOT_SHORE.search(f.get("title") or "")][:12]
+        await db.naturist_photos.update_one({"key": k}, {"$set": {"key": k, "photos": found, "at": now_iso()}}, upsert=True)
+    except Exception as exc:
+        logger.info("naturist photos %s: %s", k, exc)
+    finally:
+        NUDE_PHOTO_JOBS.discard(k)
+
+
+async def naturist_extras(rows: list) -> list:
+    cands, jobs = {}, 0
+    for r in rows:
+        k = nude_key(r["lat"], r["lon"])
+        b = await db.beaches.find_one({"lat": {"$gte": r["lat"] - 0.01, "$lte": r["lat"] + 0.01}, "lon": {"$gte": r["lon"] - 0.015, "$lte": r["lon"] + 0.015}},
+                                      {"_id": 0, "slug": 1, "photo_count": 1}, sort=[("photo_count", -1)])
+        own = []
+        if b:
+            r["slug"] = b["slug"]
+            own = ((await db.beach_photos.find_one({"slug": b["slug"]}, {"_id": 0, "photos": 1}) or {}).get("photos") or [])[:6]
+        extra = await db.naturist_photos.find_one({"key": k}, {"_id": 0, "photos": 1})
+        cands[k] = own + ((extra or {}).get("photos") or [])
+        if extra is None and k not in NUDE_PHOTO_JOBS and jobs < 6:
+            jobs += 1
+            NUDE_PHOTO_JOBS.add(k)
+            spawn(naturist_commons(r))
+    safe = await safe_photo_pages([p.get("page") or "" for ps in cands.values() for p in ps])
+    rated = {d["_id"]: d async for d in db.naturist_ratings.aggregate([{"$match": {"key": {"$in": list(cands)}}},
+                                                                       {"$group": {"_id": "$key", "quiet": {"$avg": "$quiet"}, "respect": {"$avg": "$respect"}, "n": {"$sum": 1}}}])}
+    for r in rows:
+        k = nude_key(r["lat"], r["lon"])
+        r["key"] = k
+        photo = next((p for p in cands[k] if safe.get(p.get("page") or "")), None)
+        if photo:
+            r.update(photo=re.sub(r"/\d+px-", "/500px-", photo["url"]), artist=photo.get("artist"), license=photo.get("license"))
+        if k in rated:
+            g = rated[k]
+            r["rating"] = {"quiet": round(g["quiet"], 1), "respect": round(g["respect"], 1), "n": g["n"]}
+    return rows
+
+
+class NudeRatingIn(BaseModel):
+    key: str = Field(pattern=r"^-?\d{1,2}\.\d{4},-?\d{1,3}\.\d{4}$")
+    device: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9-]+$")
+    quiet: int = Field(ge=1, le=5)
+    respect: int = Field(ge=1, le=5)
+
+
+@api.post("/naturist-ratings")
+async def rate_naturist(body: NudeRatingIn):
+    await db.naturist_ratings.update_one({"key": body.key, "device": body.device},
+                                         {"$set": {"key": body.key, "device": body.device, "quiet": body.quiet, "respect": body.respect, "at": now_iso()}}, upsert=True)
+    rows = await db.naturist_ratings.aggregate([{"$match": {"key": body.key}}, {"$group": {"_id": None, "quiet": {"$avg": "$quiet"}, "respect": {"$avg": "$respect"}, "n": {"$sum": 1}}}]).to_list(1)
+    g = rows[0]
+    return {"quiet": round(g["quiet"], 1), "respect": round(g["respect"], 1), "n": g["n"]}
+
+
+NUDE_WORLD: dict = {}
+
+
+async def naturist_world_rows() -> list:
+    if NUDE_WORLD.get("at", 0) > time.time() - 7 * 86400:
+        return NUDE_WORLD["rows"]
+    saved = await db.naturist_world.find_one({"_id": "world"})
+    if saved and saved.get("at", 0) > time.time() - 7 * 86400:
+        NUDE_WORLD.update(at=saved["at"], rows=saved["rows"])
+        return saved["rows"]
+    els = None
+    async with httpx.AsyncClient(timeout=200, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool)"}) as client:
+        for url in BULK_OVERPASS:
+            try:
+                r = await client.post(url, data={"data": '[out:json][timeout:180];nwr["natural"="beach"]["nudism"~"^(yes|designated|customary|permissive)$"];out tags center;'})
+                r.raise_for_status()
+                els = r.json().get("elements")
+                if els:
+                    break
+            except (httpx.HTTPError, ValueError):
+                continue
+    if not els:
+        if saved:
+            return saved["rows"]
+        raise HTTPException(503, "Naturist beaches are out of reach right now")
+    rows = []
+    for e in els:
+        t = e.get("tags", {})
+        c = (e.get("lat"), e.get("lon")) if e["type"] == "node" else ((e.get("center") or {}).get("lat"), (e.get("center") or {}).get("lon"))
+        if c[0] is not None:
+            rows.append({"name": t.get("name:en") or t.get("name") or "naturist beach", "lat": round(c[0], 5), "lon": round(c[1], 5), "nudism": t.get("nudism")})
+    seen = {(round(r["lat"], 2), round(r["lon"], 2)) for r in rows}
+    async for b in db.beaches.find({"naturist": True}, {"_id": 0, "name": 1, "lat": 1, "lon": 1}):
+        if (round(b["lat"], 2), round(b["lon"], 2)) not in seen:
+            rows.append({"name": b["name"], "lat": b["lat"], "lon": b["lon"], "nudism": "yes"})
+    now = time.time()
+    await db.naturist_world.update_one({"_id": "world"}, {"$set": {"rows": rows, "at": now}}, upsert=True)
+    NUDE_WORLD.update(at=now, rows=rows)
+    return rows
+
+
+async def on_sea(rows: list) -> list:
+    sea = {g["cell"] for g in await sea_grid() if g.get("temp") is not None}
+    cell = lambda a, o: f"{math.floor(a / GRID) * GRID},{math.floor(o / GRID) * GRID}"
+    return [r for r in rows if any(cell(r["lat"] + da, r["lon"] + do) in sea for da in (-GRID, 0, GRID) for do in (-GRID, 0, GRID))]
+
+
+@api.get("/naturist-world")
+async def naturist_world():
+    return {"items": await on_sea(await naturist_world_rows())}
+
+
+@api.get("/naturist-spot")
+async def naturist_spot(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180), name: str = Query(max_length=200), nudism: str = Query(default="yes", max_length=20)):
+    return (await naturist_extras([{"name": name, "lat": lat, "lon": lon, "nudism": nudism, "km": None}]))[0]
+
+
 @api.get("/naturist-beaches")
 async def naturist_beaches(lat: Optional[float] = Query(None, ge=-90, le=90), lon: Optional[float] = Query(None, ge=-180, le=180)):
     key = (round(lat), round(lon)) if lat is not None and lon is not None else None
     hit = NUDIST_CACHE.get(key)
     if hit and hit[0] > time.time() - 86400:
-        return hit[1]
+        return {"items": await naturist_extras([dict(r) for r in hit[1]]), "near": bool(key)}
     els = None
     if key:
         els = await overpass_json(f'[out:json][timeout:40];nwr["natural"="beach"]["nudism"~"^(yes|designated|customary)$"](around:150000,{lat},{lon});out tags center 60;')
@@ -2638,27 +2766,11 @@ async def naturist_beaches(lat: Optional[float] = Query(None, ge=-90, le=90), lo
             continue
         rows.append({"name": t.get("name:en") or t.get("name") or "naturist beach", "lat": c[0], "lon": c[1], "nudism": t.get("nudism"),
                      "km": round(km_between((lat, lon), c), 1) if key else None})
+    rows = await on_sea(rows)
     rows.sort(key=lambda r: (r["km"] if r["km"] is not None else 0, r["name"]))
     rows = rows[:40]
-    fetches, cands = 0, {}
-    for r in rows:
-        b = await db.beaches.find_one({"lat": {"$gte": r["lat"] - 0.01, "$lte": r["lat"] + 0.01}, "lon": {"$gte": r["lon"] - 0.015, "$lte": r["lon"] + 0.015}},
-                                      {"_id": 0, "slug": 1, "photo_count": 1}, sort=[("photo_count", -1)])
-        if not b:
-            continue
-        r["slug"] = b["slug"]
-        cands[id(r)] = ((await db.beach_photos.find_one({"slug": b["slug"]}, {"_id": 0, "photos": 1}) or {}).get("photos") or [])[:6]
-        if not cands[id(r)] and "photo_count" not in b and fetches < 6:
-            fetches += 1
-            spawn(fetch_photos_for(b["slug"]))
-    safe = await safe_photo_pages([p.get("page") or "" for ps in cands.values() for p in ps])
-    for r in rows:
-        photo = next((p for p in cands.get(id(r), []) if safe.get(p.get("page") or "")), None)
-        if photo:
-            r.update(photo=re.sub(r"/\d+px-", "/500px-", photo["url"]), artist=photo.get("artist"), license=photo.get("license"))
-    data = {"items": rows, "near": bool(key)}
-    NUDIST_CACHE[key] = (time.time(), data)
-    return data
+    NUDIST_CACHE[key] = (time.time(), rows)
+    return {"items": await naturist_extras([dict(r) for r in rows]), "near": bool(key)}
 
 
 @api.get("/warmest-beach")
@@ -3148,8 +3260,12 @@ async def naturist_cams(lat: float = Query(ge=-90, le=90), lon: float = Query(ge
     hit = NUDE_CAMS.get(key)
     if hit and hit[0] > time.time() - 21600:
         return hit[1]
-    rows = await windy({"nearby": f"{lat:.4f},{lon:.4f},15", "limit": 20, "include": "images,location,player,urls,categories"})
-    cams = sorted((c for c in (cam_row(x, (lat, lon)) for x in rows) if c), key=lambda c: (not c["beach"], c["km"]))
+    cams = []
+    for radius in (15, 40):
+        rows = await windy({"nearby": f"{lat:.4f},{lon:.4f},{radius}", "limit": 30, "include": "images,location,player,urls,categories"})
+        cams = sorted((c for c in (cam_row(x, (lat, lon)) for x in rows) if c), key=lambda c: (not c["beach"], c["km"]))
+        if cams:
+            break
     data = {"items": cams[:2]}
     if len(NUDE_CAMS) > 3000:
         NUDE_CAMS.clear()

@@ -1,34 +1,99 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import L from "leaflet";
-import { Marker, Tooltip, useMap, useMapEvents } from "react-leaflet";
+import { CircleMarker, Marker, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import { Navigation, Search, X } from "lucide-react";
 import { api } from "../lib/api";
 import { directionsUrl } from "../lib/directions";
 import { NaturistCam } from "./NaturistCam";
+import { tidesFor, Tides } from "../lib/tides";
 
-export interface NudeSpot { name: string; lat: number; lon: number; nudism: string; km: number | null; photo?: string; artist?: string; license?: string; slug?: string }
+const deviceId = () => {
+  let id = localStorage.getItem("tide-device");
+  if (!id) { id = crypto.randomUUID(); localStorage.setItem("tide-device", id); }
+  return id;
+};
+
+function CardTides({ lat, lon }: { lat: number; lon: number }) {
+  const [t, setT] = useState<Tides | null | undefined>(undefined);
+  useEffect(() => { setT(undefined); tidesFor(lat, lon).then(setT); }, [lat, lon]);
+  if (t === undefined) return <p className="mt-2 font-mono text-[10px] text-[#577390]">checking today's tides…</p>;
+  if (!t?.events.length) return null;
+  return (
+    <p data-testid="map-naturist-card-tides" className="mt-2 flex flex-wrap gap-x-3 font-mono text-[11px] text-[#C9DCEC]">
+      {t.events.map((e) => <span key={e.time}><span className={e.type === "high" ? "text-[#7DD3FC]" : "text-[#FDBA74]"}>{e.type === "high" ? "↑ high" : "↓ low"}</span> {e.time}</span>)}
+      <span className="text-[#577390]">{t.timezone}</span>
+    </p>
+  );
+}
+
+function Stars({ label, value, onPick, testId }: { label: string; value: number; onPick: (n: number) => void; testId: string }) {
+  return (
+    <span className="flex items-center gap-1.5">
+      <span className="w-16 font-mono text-[10px] text-[#8BA2B9]">{label}</span>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <button key={n} data-testid={`${testId}-${n}`} onClick={() => onPick(n)} aria-label={`${label} ${n} of 5`}
+          className={`text-base leading-none transition-transform hover:scale-125 ${n <= value ? "text-[#FDBA74]" : "text-[#1E3A57]"}`}>★</button>
+      ))}
+    </span>
+  );
+}
+
+function CardRating({ s }: { s: NudeSpot }) {
+  const [avg, setAvg] = useState<Rating | undefined>(s.rating);
+  const [mine, setMine] = useState(() => JSON.parse(localStorage.getItem(`tide-nude-${s.key}`) || "null") as { quiet: number; respect: number } | null);
+  const [draft, setDraft] = useState({ quiet: mine?.quiet || 0, respect: mine?.respect || 0 });
+  useEffect(() => { setAvg(s.rating); }, [s]);
+  const send = (next: { quiet: number; respect: number }) => {
+    setDraft(next);
+    if (!next.quiet || !next.respect) return;
+    api<Rating>("/naturist-ratings", { method: "POST", json: { key: s.key, device: deviceId(), ...next } })
+      .then((r) => { setAvg(r); setMine(next); localStorage.setItem(`tide-nude-${s.key}`, JSON.stringify(next)); }).catch(() => {});
+  };
+  return (
+    <div data-testid="map-naturist-card-rating" className="mt-3 rounded-2xl border border-[#1E3A57] p-3">
+      <p className="font-mono text-[10px] text-[#C9DCEC]">{avg ? <>quiet <b className="text-[#FDBA74]">{avg.quiet}</b>/5 · respectful <b className="text-[#FDBA74]">{avg.respect}</b>/5 · {avg.n} {avg.n === 1 ? "visitor" : "visitors"}</> : "no ratings yet, be the first"}</p>
+      <div className="mt-2 space-y-1">
+        <Stars label="quiet" value={draft.quiet} onPick={(n) => send({ ...draft, quiet: n })} testId="rate-quiet" />
+        <Stars label="respectful" value={draft.respect} onPick={(n) => send({ ...draft, respect: n })} testId="rate-respect" />
+      </div>
+      {mine && <p data-testid="map-naturist-card-rated" className="mt-1 font-mono text-[9px] text-[#577390]">thanks, your rating is saved · tap to change</p>}
+    </div>
+  );
+}
+
+export interface Rating { quiet: number; respect: number; n: number }
+export interface NudeSpot { name: string; lat: number; lon: number; nudism: string; km: number | null; photo?: string; artist?: string; license?: string; slug?: string; key: string; rating?: Rating }
 
 const LABEL: Record<string, string> = { designated: "official naturist beach", yes: "naturism allowed", customary: "naturism customary" };
 const pin = L.divIcon({ className: "", iconSize: [24, 24], iconAnchor: [12, 12], html: '<span class="tide-acc" style="background:#FDBA74;font:700 11px monospace;color:#070F18">N</span>' });
 
+type WorldSpot = Omit<NudeSpot, "key" | "km">;
+
 export function NaturistLayer({ onCount, onPick }: { onCount: (n: number | null) => void; onPick: (s: NudeSpot) => void }) {
   const map = useMap();
-  const [spots, setSpots] = useState<NudeSpot[]>([]);
-  const [at, setAt] = useState(() => map.getCenter());
-  useMapEvents({ moveend: () => { const c = map.getCenter(); if (Math.abs(c.lat - at.lat) > 1 || Math.abs(c.lng - at.lng) > 1.5) setAt(c); } });
+  const [spots, setSpots] = useState<WorldSpot[]>([]);
+  const [zoom, setZoom] = useState(() => map.getZoom());
+  const [view, setView] = useState(() => map.getBounds().pad(0.3));
+  useMapEvents({ moveend: () => { setZoom(map.getZoom()); setView(map.getBounds().pad(0.3)); } });
   useEffect(() => {
     onCount(null);
-    api<{ items: NudeSpot[] }>(`/naturist-beaches?lat=${at.lat.toFixed(2)}&lon=${(((at.lng + 540) % 360) - 180).toFixed(2)}`)
-      .then((r) => { setSpots(r.items); onCount(r.items.length); }).catch(() => onCount(0));
-  }, [at]); // eslint-disable-line react-hooks/exhaustive-deps
+    api<{ items: WorldSpot[] }>("/naturist-world").then((r) => { setSpots(r.items); onCount(r.items.length); }).catch(() => onCount(0));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const pick = (s: WorldSpot) => {
+    onPick({ ...s, km: null, key: "" });
+    api<NudeSpot>(`/naturist-spot?lat=${s.lat}&lon=${s.lon}&name=${encodeURIComponent(s.name)}&nudism=${s.nudism || "yes"}`).then(onPick).catch(() => {});
+  };
   return (
     <>
-      {spots.map((s, i) => (
-        <Marker key={`${s.lat},${s.lon}`} position={[s.lat, s.lon]} icon={pin} zIndexOffset={700} eventHandlers={{ click: () => onPick(s) }}>
-          <Tooltip direction="top" offset={[0, -12]} className="tide-tip"><span data-testid={`map-naturist-pin-${i}`} className="font-mono text-[11px]"><b>{s.name}</b><br />tap for photo, cam and directions</span></Tooltip>
-        </Marker>
-      ))}
+      {spots.filter((s) => zoom < 8 || view.contains([s.lat, s.lon])).map((s, i) => zoom >= 8
+        ? <Marker key={`${s.lat},${s.lon}`} position={[s.lat, s.lon]} icon={pin} zIndexOffset={700} eventHandlers={{ click: () => pick(s) }}>
+            <Tooltip direction="top" offset={[0, -12]} className="tide-tip"><span data-testid={`map-naturist-pin-${i}`} className="font-mono text-[11px]"><b>{s.name}</b><br />tap for photo, cam and directions</span></Tooltip>
+          </Marker>
+        : <CircleMarker key={`${s.lat},${s.lon}`} center={[s.lat, s.lon]} radius={zoom <= 4 ? 4 : 6} eventHandlers={{ click: () => pick(s) }}
+            pathOptions={{ color: "#070F18", weight: 1, fillColor: "#FDBA74", fillOpacity: 0.95 }}>
+            <Tooltip direction="top" offset={[0, -6]} className="tide-tip"><span className="font-mono text-[11px]"><b>{s.name}</b></span></Tooltip>
+          </CircleMarker>)}
     </>
   );
 }
@@ -42,15 +107,17 @@ export function NaturistCard({ s, onClose }: { s: NudeSpot; onClose: () => void 
           <img src={s.photo} alt={`${s.name}${s.artist ? `, photo by ${s.artist}` : ""}`} data-testid="map-naturist-card-photo" className="aspect-[16/9] w-full object-cover" />
           {s.artist && <figcaption className="px-4 pt-1 font-mono text-[9px] text-[#5C7690]">© {s.artist}{s.license ? `, ${s.license}` : ""} · Wikimedia Commons</figcaption>}
         </figure>
-        : <div className="aspect-[16/9] w-full bg-[#0B1724]" />}
+        : <div className="h-10" />}
       <div className="p-4 pt-2">
         <p className="font-mono text-[10px] uppercase tracking-[0.25em] text-[#FDBA74]">{LABEL[s.nudism] || "naturism allowed"}</p>
         <p data-testid="map-naturist-card-name" className="mt-0.5 font-display text-lg font-semibold leading-snug">{s.name}</p>
+        <CardTides lat={s.lat} lon={s.lon} />
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <NaturistCam lat={s.lat} lon={s.lon} testId="map-naturist-card-cam" />
           <a href={directionsUrl(s.lat, s.lon, s.name)} target="_blank" rel="noreferrer" data-testid="map-naturist-card-directions" className="flex items-center gap-1 rounded-full border border-[#1E3A57] px-3 py-1.5 font-mono text-[11px] text-[#7DD3FC] hover:border-[#38BDF8]"><Navigation size={11} /> directions</a>
           {s.slug && <Link to={`/beach/${s.slug}`} data-testid="map-naturist-card-beach" className="rounded-full border border-[#1E3A57] px-3 py-1.5 font-mono text-[11px] text-[#C9DCEC] hover:border-[#FDBA74]">tides & beach →</Link>}
         </div>
+        {s.key && <CardRating key={s.key} s={s} />}
         <p className="mt-3 text-[11px] text-[#8BA2B9]">rules change, follow local signs and be respectful</p>
       </div>
     </div>

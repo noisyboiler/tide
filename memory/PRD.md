@@ -299,3 +299,14 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 ## 2026-12-20 — "nude" toggles map
 - Typing "nude" in any BeachSearch goes straight to /map?nude=1 (near the visitor if location is known, else a Europe view). NaturistDropdown removed.
 - Naturist map mode shows only naturist pins and a search box at the bottom (NaturistExit); typing "nude" there does a full reload to the home page.
+
+## 2026-12-20 — Naturist ratings, card tides, more photos and cams
+- The NaturistCard shows today's high/low tides (via /api/tides) and quiet/respectful 1–5 star ratings. POST /api/naturist-ratings {key "lat,lon" 4dp, device id from localStorage, quiet, respect} keeps one rating per device per beach in db.naturist_ratings; averages come back on /api/naturist-beaches.
+- Naturist photos: matched beach photos plus a Commons geosearch fallback per spot (db.naturist_photos, background job, 6 per request), all screened by safe_photo_pages. Enrichment runs on every request so new photos appear without waiting for the cache.
+- /api/naturist-cams widens from 15 km to 40 km when no live cam is found.
+
+## 2026-12-20 — "nude" = worldwide naturist map
+- Typing "nude" anywhere navigates straight to /map?nude=1 at a world view (z=2). The layer loads /api/naturist-world, a global Overpass list of nudism-tagged beaches plus db naturist-named beaches, cached 7 days in db.naturist_world. on_sea() keeps only spots within one sea_grid cell of the sea, so inland lake spots are dropped, consistent with the tide rule (~1,612 shown).
+- Dots below zoom 8, N pins in the viewport at zoom 8+. Tapping loads /api/naturist-spot (photo, cam, rating, slug).
+- Naturist mode hides the back button, zoom buttons, toolbar and all other layers; only the "search" box remains, where "nude" reloads home.
+- Commons fallback photos must have shore-like titles (SHORE_TITLE) and avoid stations, churches, maps etc. (NOT_SHORE).

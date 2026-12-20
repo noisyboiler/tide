@@ -20,7 +20,7 @@ export function BeachSearch({ className = "", go = false, small = false }: { cla
   useEffect(() => {
     if (q.trim().toLowerCase() !== "nude") return;
     setQ("");
-    navigate(`/map?nude=1${me.lat !== undefined && me.lon !== undefined ? `&lat=${me.lat.toFixed(4)}&lon=${me.lon.toFixed(4)}&z=8` : "&z=5"}`);
+    navigate("/map?nude=1&lat=30&lon=10&z=2");
   }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {

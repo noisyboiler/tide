@@ -284,7 +284,7 @@ export default function ExploreMap() {
     <div className="fixed inset-0 bg-[#050B13] text-[#F0F9FF]" data-testid="explore-map-page">
       <header className="pointer-events-none absolute left-0 right-0 top-0 z-[1000] flex flex-wrap items-center justify-between gap-x-3 gap-y-2 bg-gradient-to-b from-[#050B13] to-transparent px-4 py-3">
         <div className="pointer-events-auto flex min-w-0 items-center gap-3">
-          <Link to={secret ? "/map" : "/"} data-testid="map-back-btn" aria-label={secret ? "Leave naturist mode" : "Back to Tide"} className="rounded-full border border-[#1E3A57] bg-[#0B1724]/90 p-2 hover:border-[#38BDF8]"><ArrowLeft size={18} /></Link>
+          {!secret && <Link to="/" data-testid="map-back-btn" aria-label="Back to Tide" className="rounded-full border border-[#1E3A57] bg-[#0B1724]/90 p-2 hover:border-[#38BDF8]"><ArrowLeft size={18} /></Link>}
           <div className="min-w-0">
             <h1 className="font-display text-lg font-semibold">{secret ? "Naturist beaches" : "Explore coastlines"}</h1>
             {!secret && <p className="truncate font-mono text-[10px] text-[#8BA2B9]" data-testid="map-count">{inView.toLocaleString()} beaches in view{shown < inView ? " · zoom in for every pin" : ""}<span className="hidden sm:inline"> · drag, scroll or pinch to explore</span></p>}
@@ -376,16 +376,16 @@ export default function ExploreMap() {
         })}
       </MapContainer>
       {!secret && routeId && <RouteChip route={walk} onClose={closeWalk} />}
-      <div className="absolute bottom-48 right-4 z-[1000] flex flex-col gap-2 sm:bottom-6">
+      {!secret && <div className="absolute bottom-48 right-4 z-[1000] flex flex-col gap-2 sm:bottom-6">
         <button data-testid="map-zoom-in-btn" onClick={() => map?.zoomIn()} aria-label="Zoom in" className={btn}>+</button>
         <button data-testid="map-zoom-out-btn" onClick={() => map?.zoomOut()} aria-label="Zoom out" className={btn}>−</button>
-      </div>
+      </div>}
       {!secret && pins.beaches && <TempLegend colourBy={colourBy} setColourBy={setColourBy} />}
       {!secret && wavesOn && <WaveLegend />}
       {!secret && (pins.dogs || pins.accessible) && (accCount.dogs || accCount.accessible) && <p data-testid="map-access-hint" className="absolute bottom-20 left-1/2 z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#0B1724]/90 px-3 py-1.5 font-mono text-[10px] text-[#C9DCEC]">
         {[pins.dogs && accCount.dogs && `${accCount.dogs.shown} dog-friendly`, pins.accessible && accCount.accessible && `${accCount.accessible.shown} accessible`].filter(Boolean).join(" · ")} beaches in view · {Math.max(accCount.dogs?.checked ?? 0, accCount.accessible?.checked ?? 0).toLocaleString()} beaches checked so far, more added every hour</p>}
       {naturist && <p data-testid="map-naturist-hint" className="absolute bottom-36 left-1/2 z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full border border-[#FDBA74]/50 bg-[#0B1724]/95 px-3 py-1.5 font-mono text-[10px] text-[#FDBA74]">
-        {secret ? "secret mode · " : ""}{nudeCount == null ? "finding naturist beaches…" : `${nudeCount} naturist beaches near the map centre`}</p>}
+        {secret ? "secret mode · " : ""}{nudeCount == null ? "finding naturist beaches…" : `${nudeCount.toLocaleString()} naturist beaches around the world`}</p>}
       {!secret && pins.lifeguards && accCount.lifeguards && <p data-testid="map-lifeguard-hint" className="absolute bottom-28 left-1/2 z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#0B1724]/90 px-3 py-1.5 font-mono text-[10px] text-[#FECACA]">
         {accCount.lifeguards.checked < 0 ? "zoom in to see beaches with lifeguards" : `${accCount.lifeguards.shown} beaches with a mapped lifeguard post in view · most are only staffed in summer`}</p>}
       {!secret && rainOn && <RainChip frames={radar.frames} i={radar.i} />}
