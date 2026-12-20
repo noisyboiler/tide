@@ -266,3 +266,10 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Dec 20: Coastal map visible 'naturist' toggle (map-naturist-toggle) showing naturist beach pins; typing 'nude' still works too.
 - Dec 20: Typing 'nude' in the home search shows a dropdown of the nearest naturist beaches (NaturistDropdown.tsx, links open the map there, plus 'see all with directions' -> /naturist). Timelapse cams hidden by default: 'live only' starts on for the coastal map, beach page webcams and /cams (tap to show timelapses).
 - Dec 20: Live cams only, everywhere: cam_row drops any Windy cam without a live player (map, beach pages, /cams, cam of the day, sunset/sunrise/aurora cams, sunset drinks); 'live only' buttons removed; beach page webcams search widened to 40 km/50 results so beaches still find a live cam.
+
+## 2026-12-20 — Tide-only rule
+- Rule (user): keep any beach with even the smallest tide; hide only beaches with no tide.
+- Tide endpoint: if Open-Meteo has no sea-level data at the beach point, a ring of nearby points (out to about 0.5°) is checked and the nearest sea tide is used. Example: Narvik fjord. If no sea data exists nearby, those beaches are soft-hidden (moved to beaches_hidden, hidden_reason "no tide").
+- Background tide_check_sweep: checks up to 50 beach cells every 15 min, marks tide_ok or hides beaches. Rate-limited responses and errors never cause hiding.
+- Importers (remember_beaches) no longer re-add inland or previously hidden coordinates.
+- Preview only; not yet published to tide.cool.

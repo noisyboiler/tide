@@ -1161,7 +1161,98 @@ async def fetch_week_tides(lat: float, lon: float) -> dict:
     for date, item in by_date.items():
         rise, set_ = suns.get(date) or solar_times(lat, lon, date, d.get("utc_offset_seconds") or 0)
         days.append({**item, "sunrise": rise, "sunset": set_})
+    if not any(h is not None for h in levels):
+        sea = await nearest_sea(lat, lon)
+        if sea is None:
+            spawn(hide_beaches_at(lat, lon, 0.006))
+        elif sea != (lat, lon):
+            return await fetch_week_tides(*sea)
     return {"timezone": d.get("timezone_abbreviation") or d.get("timezone") or "", "utc_offset_seconds": d.get("utc_offset_seconds") or 0, "days": days}
+
+
+def sea_ring(lat: float, lon: float) -> list:
+    k = 1 / max(math.cos(math.radians(lat)), 0.2)
+    return [(round(lat + a * d, 3), round(lon + b * d * k, 3)) for d in (0.15, 0.3, 0.5)
+            for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1), (1, -1), (-1, 1))]
+
+
+async def marine_has_levels(pts: list) -> Optional[list]:
+    async with httpx.AsyncClient(timeout=30) as client:
+        r = await client.get("https://marine-api.open-meteo.com/v1/marine", params={
+            "latitude": ",".join(str(p[0]) for p in pts), "longitude": ",".join(str(p[1]) for p in pts),
+            "hourly": "sea_level_height_msl", "forecast_days": 1})
+    if r.status_code != 200:
+        return None
+    res = r.json()
+    res = res if isinstance(res, list) else [res]
+    return [any(h is not None for h in (o.get("hourly") or {}).get("sea_level_height_msl") or []) for o in res]
+
+
+async def nearest_sea(lat: float, lon: float):
+    """(lat, lon) of the nearest point with tide data, None if no sea nearby, False if unknown."""
+    pts = [(lat, lon), *sea_ring(lat, lon)]
+    try:
+        ok = await marine_has_levels(pts)
+    except (httpx.HTTPError, ValueError):
+        return False
+    if ok is None:
+        return False
+    return next((p for p, good in zip(pts, ok) if good), None)
+
+
+async def hide_docs(docs: list, reason: str) -> int:
+    if not docs:
+        return 0
+    for d in docs:
+        d.update(hidden_reason=reason, hidden_at=now_iso())
+    try:
+        await db.beaches_hidden.insert_many(docs, ordered=False)
+    except Exception as exc:
+        logger.info("hidden insert partial: %s", str(exc)[:120])
+    await db.beaches.delete_many({"_id": {"$in": [d["_id"] for d in docs]}})
+    BEACH_COUNT.clear()
+    return len(docs)
+
+
+async def hide_beaches_at(lat: float, lon: float, r: float) -> None:
+    docs = await db.beaches.find({"lat": {"$gte": lat - r, "$lte": lat + r}, "lon": {"$gte": lon - r, "$lte": lon + r}}).to_list(200)
+    if await hide_docs(docs, "no tide"):
+        logger.info("hid %d beaches with no tide near %.3f,%.3f", len(docs), lat, lon)
+
+
+async def tide_check_sweep() -> None:
+    await asyncio.sleep(600)
+    while True:
+        try:
+            docs = await db.beaches.find({"tide_ok": {"$ne": True}}, {"_id": 1, "lat": 1, "lon": 1}).sort([("unnamed", 1), ("views", -1)]).limit(400).to_list(400)
+            cells: dict = {}
+            for d in docs:
+                cells.setdefault((round(d["lat"], 2), round(d["lon"], 2)), []).append(d["_id"])
+            pts = list(cells)[:50]
+            if not pts:
+                await asyncio.sleep(6 * 3600)
+                continue
+            ok = await marine_has_levels(pts)
+            if ok is None:
+                await asyncio.sleep(1800)
+                continue
+            ok_ids, bad_ids = [], []
+            for p, good in zip(pts, ok):
+                if not good:
+                    await asyncio.sleep(20)
+                    sea = await nearest_sea(*p)
+                    if sea is False:
+                        continue
+                    good = sea is not None
+                (ok_ids if good else bad_ids).extend(cells[p])
+            if ok_ids:
+                await db.beaches.update_many({"_id": {"$in": ok_ids}}, {"$set": {"tide_ok": True}})
+            if bad_ids:
+                n = await hide_docs(await db.beaches.find({"_id": {"$in": bad_ids}}).to_list(len(bad_ids)), "no tide")
+                logger.info("tide sweep hid %d beaches", n)
+        except (httpx.HTTPError, ValueError) as exc:
+            logger.info("tide sweep error: %s", exc)
+        await asyncio.sleep(900)
 
 
 SWIM_CACHE: dict = {}
@@ -1237,7 +1328,8 @@ async def nearest_beach(lat: float = Query(ge=-90, le=90), lon: float = Query(ge
         if not best or d < best["km"]:
             best = {**row, "km": round(d, 1)}
     if best:
-        best = (await remember_beaches([best]))[0]
+        best = ((await remember_beaches([best])) or [None])[0]
+    if best:
         async with httpx.AsyncClient(timeout=8) as client:
             best["conditions"] = await sea_conditions(client, round(best["lat"], 3), round(best["lon"], 3))
     result = {"beach": best}
@@ -1327,6 +1419,8 @@ async def remember_beaches(rows: list[dict], auto_photos: bool = True, fetch: bo
     for row in rows:
         lat, lon = round(row["lat"], 4), round(row["lon"], 4)
         doc = await db.beaches.find_one({"lat": lat, "lon": lon}, {"_id": 0, "slug": 1})
+        if not doc and (row.get("inland") or await db.beaches_hidden.find_one({"lat": lat, "lon": lon}, {"_id": 1})):
+            continue
         if not doc:
             town = (row.get("area") or "").split(",")[0]
             base = slugify(f"{row['name']} {town}" if town and town.lower() not in row["name"].lower() else row["name"])
@@ -2567,8 +2661,8 @@ async def calmest_near(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=
     if rated:
         r, c = min(rated, key=lambda x: (x[1]["wave_height"], x[0]["km"]))
         if not r.get("slug"):
-            r = (await remember_beaches([r]))[0]
-        best = {k: r[k] for k in ("slug", "name", "area", "km", "lat", "lon")} | {"wave_height": c["wave_height"], "water_temp": c.get("water_temp"),
+            r = ((await remember_beaches([r])) or [None])[0]
+        best = r and {k: r[k] for k in ("slug", "name", "area", "km", "lat", "lon")} | {"wave_height": c["wave_height"], "water_temp": c.get("water_temp"),
                                                                        "rating": swim_rating(c["wave_height"]), "safety": swim_safety(c)}
     calm = sorted([(r, c) for r, c in rated if swim_safety(c, r["lat"])["level"] in ("ok", "warn") and c["wave_height"] < 0.5 and c.get("water_temp") is not None], key=lambda x: x[0]["km"])
     rest = sorted([x for x in rated if x not in calm], key=lambda x: (x[1]["wave_height"], x[0]["km"]))
@@ -2576,7 +2670,9 @@ async def calmest_near(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=
     for r, c in (calm + rest)[:3]:
         is_calm = (r, c) in calm
         if not r.get("slug"):
-            r = (await remember_beaches([r]))[0]
+            r = ((await remember_beaches([r])) or [None])[0]
+            if not r:
+                continue
         trio.append({k: r[k] for k in ("slug", "name", "area", "km", "lat", "lon")} | {"wave_height": c["wave_height"], "water_temp": c.get("water_temp"),
                     "rating": swim_rating(c["wave_height"]), "safety": swim_safety(c, r["lat"]), "calm": is_calm})
     result = {"beach": best, "beaches": trio, "checked": len(rated), "radius_km": DRIVE_KM}
@@ -5122,6 +5218,8 @@ async def fix_areas() -> None:
 async def startup():
     spawn(fix_areas())
     spawn(hide_non_beaches())
+    await db.beaches_hidden.create_index([("lat", 1), ("lon", 1)])
+    spawn(tide_check_sweep())
     spawn(indexnow_sync())
     app.state.index_task = asyncio.create_task(ensure_indexes())
     try:
