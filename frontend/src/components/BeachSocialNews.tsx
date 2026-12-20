@@ -7,7 +7,16 @@ interface News { items: { title: string; url: string; source: string; date: stri
 
 export function BeachSocial({ slug }: { slug: string }) {
   const [s, setS] = useState<Social | null>(null);
-  useEffect(() => { setS(null); api<Social>(`/beach-pages/${slug}/social`).then(setS).catch(() => {}); }, [slug]);
+  useEffect(() => {
+    let tries = 0, stop = false, t: ReturnType<typeof setTimeout>;
+    const load = () => api<Social & { status?: string }>(`/beach-pages/${slug}/social`).then((r) => {
+      if (stop) return;
+      setS(r);
+      if (r.status === "searching" && ++tries < 5) t = setTimeout(load, 10000);
+    }).catch(() => {});
+    setS(null); load();
+    return () => { stop = true; clearTimeout(t); };
+  }, [slug]);
   if (!s || (!s.facebook && !s.instagram)) return null;
   const pill = "flex items-center gap-2 rounded-full border border-[#1E3A57] bg-[#0B1724]/80 px-4 py-2 text-sm transition-colors hover:border-[#38BDF8]";
   return (

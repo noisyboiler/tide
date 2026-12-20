@@ -4630,7 +4630,7 @@ async def beach_social(slug: str):
     b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "name": 1, "lat": 1, "lon": 1, "social": 1, "wiki": 1})
     if not b:
         raise HTTPException(404, "We couldn't find that beach")
-    if b.get("social") and b["social"].get("at", 0) > time.time() - 30 * 86400:
+    if b.get("social") and (b["social"].get("web") or b["social"].get("facebook") or b["social"].get("instagram")) and b["social"].get("at", 0) > time.time() - 90 * 86400:
         return b["social"]
     links, label = {}, b["name"]
     els = await overpass_json(f'[out:json][timeout:20];nwr(around:500,{b["lat"]},{b["lon"]})["natural"="beach"][~"^(contact:)?(facebook|instagram)$"~"."];out tags 5;')
@@ -4652,7 +4652,55 @@ async def beach_social(slug: str):
     data = {**links, "label": label, "at": time.time()}
     if els is not None:
         await db.beaches.update_one({"slug": slug}, {"$set": {"social": data}})
+    if not links and slug not in SOCIAL_JOBS and len(SOCIAL_JOBS) < 4:
+        SOCIAL_JOBS.add(slug)
+        spawn(social_search(slug))
+        return {**data, "status": "searching"}
     return data
+
+
+SOCIAL_JOBS: set = set()
+SOCIAL_BAD = re.compile(r"(?i)/(search|hashtag|explore|p|reel|reels|stories|watch|events|groups|share|sharer|login|photo|photos|posts|tr)(/|$|\?)|profile\.php")
+
+
+def social_ok(kind: str, url, name: str, town: str) -> Optional[str]:
+    if not isinstance(url, str):
+        return None
+    u = urlparse(url.strip())
+    host = "facebook.com" if kind == "facebook" else "instagram.com"
+    if u.scheme != "https" or not (u.netloc == host or u.netloc.endswith("." + host)) or SOCIAL_BAD.search(u.path) or len(u.path.strip("/")) < 3:
+        return None
+    handle = fold(unquote(u.path)).replace("-", "").replace("_", "").replace(".", "")
+    words = [w for w in re.findall(r"[\w'’-]{4,}", fold(name)) if w not in STORY_GENERIC] or [fold(town).replace(" ", "")]
+    return f"https://www.{host}/{u.path.strip('/').split('/')[0]}" if any(w and w.replace("'", "").replace("-", "") in handle for w in words) else None
+
+
+async def social_search(slug: str) -> None:
+    from emergentintegrations.llm.chat import LlmChat, StreamDone, TextDelta, UserMessage
+    try:
+        b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "name": 1, "area": 1, "social": 1})
+        async with STORY_SEM:
+            chat = LlmChat(api_key=os.environ["EMERGENT_LLM_KEY"], session_id=f"social-{slug}",
+                           system_message="You find official social media pages on the web and answer with strict JSON only.").with_model("anthropic", "claude-sonnet-5-5") \
+                .with_tools([{"type": "web_search_20250305", "name": "web_search", "max_uses": 3}])
+            text = ""
+            prompt = (f"Beach: {b['name']}, {b['area']}. Search the web for an official or long-running Facebook page or Instagram account dedicated to THIS beach "
+                      "(the beach itself, its lifeguard or surf life saving club, or its beach management). Not the town, not a hotel, not a hashtag. "
+                      'Reply {"facebook": "https://www.facebook.com/...", "instagram": "https://www.instagram.com/..."} using null when you are not sure.')
+            async for ev in chat.stream_message(UserMessage(text=prompt)):
+                if isinstance(ev, TextDelta):
+                    text += ev.content
+                elif isinstance(ev, StreamDone):
+                    break
+        m = re.search(r"\{[\s\S]*\}", text)
+        raw = json.loads(m.group(0)) if m else {}
+        town = (b.get("area") or "").split(",")[0]
+        found = {k: v for k in ("facebook", "instagram") if (v := social_ok(k, raw.get(k), b["name"], town))}
+        await db.beaches.update_one({"slug": slug}, {"$set": {"social": {**(b.get("social") or {}), **found, "label": b["name"], "web": True, "at": time.time()}}})
+    except Exception as exc:
+        logger.info("social search %s failed: %s", slug, exc)
+    finally:
+        SOCIAL_JOBS.discard(slug)
 
 
 @api.get("/beach-pages/{slug}/history")
