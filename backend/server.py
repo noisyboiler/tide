@@ -2536,6 +2536,7 @@ async def secret_story(d: dict) -> None:
             why = "why it is called secret or hidden" if re.search(SECRET_NAME, d["name"]) else "where its name comes from"
             prompt = (f"Beach: {d['name']}, {d['area']} (lat {d['lat']:.4f}, lon {d['lon']:.4f}). Search the web. Write ONE plain sentence of at most 30 words "
                       f"saying {why} and how people reach it (path, car park, boat, steps, tunnel, low tide...). Only state what a source says. "
+                      "Prefer Wikipedia, official tourism, council or national park pages that name this beach. "
                       'Reply {"story": "...", "url": "source url"}. If no source mentions this beach, reply {"story": null, "url": null}.')
             async for ev in chat.stream_message(UserMessage(text=prompt)):
                 if isinstance(ev, TextDelta):
@@ -2544,13 +2545,46 @@ async def secret_story(d: dict) -> None:
                     break
         m = re.search(r"\{[\s\S]*\}", text)
         raw = json.loads(m.group(0)) if m else {}
-        ok = isinstance(raw.get("story"), str) and str(raw.get("url", "")).startswith("http")
-        await db.secret_stories.update_one({"slug": d["slug"]}, {"$set": {"slug": d["slug"], "story": raw["story"][:240] if ok else None,
+        ok = isinstance(raw.get("story"), str) and str(raw.get("url", "")).startswith("http") and await source_mentions(raw["url"], d)
+        await db.secret_stories.update_one({"slug": d["slug"]}, {"$set": {"slug": d["slug"], "story": raw["story"][:240] if ok else None, "checked": True,
                                                                         "url": raw["url"][:300] if ok else None, "at": now_iso()}}, upsert=True)
     except Exception as exc:
         logger.info("secret story %s failed: %s", d["slug"], exc)
     finally:
         SECRET_JOBS.discard(d["slug"])
+
+
+STORY_GENERIC = {"beach", "beaches", "plage", "playa", "praia", "spiaggia", "strand", "the", "de", "la", "le", "les", "del", "do", "da", "das", "dos",
+                 "of", "and", "di", "der", "den", "near", "lido", "sands", "sand", "plaża", "παραλία"}
+
+
+def fold(t: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFKD", t.lower()) if not unicodedata.combining(c))
+
+
+async def source_mentions(url: str, d: dict) -> bool:
+    try:
+        async with httpx.AsyncClient(timeout=12, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0 (compatible; tide.cool/1.0; +https://tide.cool)"}) as client:
+            r = await client.get(url)
+        if r.status_code != 200 or "html" not in r.headers.get("content-type", "") and "text" not in r.headers.get("content-type", ""):
+            return False
+        page = fold(re.sub(r"<[^>]+>", " ", re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", r.text[:600000])))
+    except (httpx.HTTPError, ValueError):
+        return False
+    name = fold(re.sub(r"\(.*?\)", " ", d["name"]))
+    words = [w for w in re.findall(r"[\w'’-]{3,}", name) if w not in STORY_GENERIC]
+    if words:
+        return all(w in page for w in words)
+    town = fold((d.get("area") or "").split(",")[0].strip())
+    return name.strip() in page and (not town or town in page)
+
+
+async def recheck_stories() -> None:
+    await asyncio.sleep(90)
+    async for x in db.secret_stories.find({"story": {"$ne": None}, "checked": {"$ne": True}}, {"_id": 0, "slug": 1, "url": 1}):
+        d = await db.beaches.find_one({"slug": x["slug"]}, {"_id": 0, "name": 1, "area": 1})
+        ok = bool(d) and await source_mentions(x["url"], d)
+        await db.secret_stories.update_one({"slug": x["slug"]}, {"$set": {"checked": True, **({} if ok else {"story": None, "rejected": "source does not mention the beach"})}})
 
 
 async def secret_story_sweep() -> None:
@@ -5600,6 +5634,7 @@ async def startup():
     spawn(tide_check_sweep())
     spawn(tag_naturist_names())
     spawn(secret_story_sweep())
+    spawn(recheck_stories())
     spawn(indexnow_sync())
     app.state.index_task = asyncio.create_task(ensure_indexes())
     try:

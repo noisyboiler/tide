@@ -296,7 +296,7 @@ export default function ExploreMap() {
           <div role="group" aria-label="Pins on map" data-testid="map-filter" className="flex shrink-0 rounded-full border border-[#1E3A57] bg-[#0B1724] p-0.5 font-mono text-[11px]">
             {PIN_KINDS.map((v) => (
               <button key={v} aria-pressed={pins[v]} data-testid={`map-filter-${v}`} onClick={() => togglePin(v)}
-                className={`rounded-full px-3 py-1.5 transition-colors ${pins[v] ? "bg-[#38BDF8] text-[#070F18]" : "text-[#8BA2B9] hover:text-[#F0F9FF]"}`}>{v}</button>
+                className={`rounded-full px-3 py-1.5 transition-colors ${pins[v] ? "bg-[#38BDF8] text-[#070F18]" : "text-[#8BA2B9] hover:text-[#F0F9FF]"}`}>{v === "dogs" ? "dog friendly" : v}</button>
             ))}
           </div>
           <button data-testid="map-wave-toggle" onClick={() => setWavesOn((v) => !v)} aria-pressed={wavesOn} aria-label="Shade the sea by wave height"
@@ -385,7 +385,7 @@ export default function ExploreMap() {
       {!secret && pins.beaches && <TempLegend colourBy={colourBy} setColourBy={setColourBy} />}
       {!secret && wavesOn && <WaveLegend />}
       {!secret && (pins.dogs || pins.accessible) && (accCount.dogs || accCount.accessible) && <p data-testid="map-access-hint" className="absolute bottom-20 left-1/2 z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#0B1724]/90 px-3 py-1.5 font-mono text-[10px] text-[#C9DCEC]">
-        {[pins.dogs && accCount.dogs && `${accCount.dogs.shown} dog-friendly`, pins.accessible && accCount.accessible && `${accCount.accessible.shown} accessible`].filter(Boolean).join(" · ")} beaches in view · {Math.max(accCount.dogs?.checked ?? 0, accCount.accessible?.checked ?? 0).toLocaleString()} beaches checked so far, more added every hour</p>}
+        {[pins.dogs && accCount.dogs && `${accCount.dogs.shown} dog friendly`, pins.accessible && accCount.accessible && `${accCount.accessible.shown} accessible`].filter(Boolean).join(" · ")} beaches in view · {Math.max(accCount.dogs?.checked ?? 0, accCount.accessible?.checked ?? 0).toLocaleString()} beaches checked so far, more added every hour</p>}
       {naturist && <p data-testid="map-naturist-hint" className="absolute bottom-36 left-1/2 z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full border border-[#FDBA74]/50 bg-[#0B1724]/95 px-3 py-1.5 font-mono text-[10px] text-[#FDBA74]">
         {secret ? "secret mode · " : ""}{nudeCount == null ? "finding naturist beaches…" : `${nudeCount.toLocaleString()} naturist beaches around the world`}</p>}
       {!secret && pins.lifeguards && accCount.lifeguards && <p data-testid="map-lifeguard-hint" className="absolute bottom-28 left-1/2 z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#0B1724]/90 px-3 py-1.5 font-mono text-[10px] text-[#FECACA]">
