@@ -67,6 +67,7 @@ function WaveLegend() {
 
 function TempLegend({ colourBy, setColourBy }: { colourBy: "temp" | "score"; setColourBy: (v: "temp" | "score") => void }) {
   const scaleItems: [string, string][] = colourBy === "temp" ? TEMP_SCALE.map(([, c, l]) => [c, l]) : SCORE_SCALE;
+  const [open, setOpen] = useState(false);
   return (
     <div data-testid="map-temp-legend" className="fixed bottom-24 left-4 z-[1000] max-w-[calc(100vw-5.5rem)] rounded-xl border border-[#1E3A57] bg-[#0B1724]/90 px-2 py-1.5 text-[10px] backdrop-blur-md sm:bottom-4 sm:px-3 sm:py-2 sm:text-xs">
       <div role="radiogroup" aria-label="Colour pins by" data-testid="map-colour-toggle" className="flex gap-1 font-mono text-[9px] uppercase tracking-[0.2em]">
@@ -74,8 +75,9 @@ function TempLegend({ colourBy, setColourBy }: { colourBy: "temp" | "score"; set
           <button key={v} role="radio" aria-checked={colourBy === v} data-testid={`map-colour-${v}`} onClick={() => setColourBy(v)}
             className={`rounded-full px-2 py-1 transition-colors ${colourBy === v ? "bg-[#38BDF8] text-[#070F18]" : "text-[#8BA2B9] hover:text-[#F0F9FF]"}`}>{label}</button>
         ))}
+        <button data-testid="map-legend-key" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="rounded-full px-2 py-1 text-[#7DD3FC] sm:hidden">{open ? "hide key" : "key"}</button>
       </div>
-      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
+      <div className={`mt-1.5 flex-wrap gap-x-3 gap-y-1 ${open ? "flex" : "hidden sm:flex"}`}>
         {scaleItems.map(([c, label]) => (
           <span key={label} className="flex items-center gap-1 font-mono text-[10px] text-[#C9DCEC]"><span className="h-2.5 w-2.5 rounded-full" style={{ background: c }} />{label}</span>
         ))}
@@ -314,13 +316,16 @@ export default function ExploreMap() {
             {!secret && <p className="truncate font-mono text-[10px] text-[#8BA2B9]" data-testid="map-count">{inView.toLocaleString()} beaches in view{shown < inView ? " · zoom in for every pin" : ""}<span className="hidden sm:inline"> · drag, scroll or pinch to explore</span></p>}
           </div>
         </div>
-        {!secret && <div data-testid="map-toolbar" className="no-scrollbar pointer-events-auto [&>*]:shrink-0 -mx-4 flex max-w-[100vw] items-center gap-2 overflow-x-auto px-4 sm:mx-0 sm:max-w-none sm:flex-wrap sm:overflow-visible sm:px-0">
+        {!secret && <div data-testid="map-toolbar" className="pointer-events-auto -mx-4 flex max-w-[100vw] flex-col gap-2 sm:mx-0 sm:max-w-none sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="no-scrollbar flex items-center gap-2 overflow-x-auto px-4 [&>*]:shrink-0 sm:contents">
           <div role="group" aria-label="Pins on map" data-testid="map-filter" className="flex shrink-0 rounded-full border border-[#1E3A57] bg-[#0B1724] p-0.5 font-mono text-[11px]">
             {PIN_KINDS.map((v) => (
               <button key={v} aria-pressed={pins[v]} data-testid={`map-filter-${v}`} onClick={() => togglePin(v)}
                 className={`rounded-full px-3 py-1.5 transition-colors ${pins[v] ? "bg-[#38BDF8] text-[#070F18]" : "text-[#8BA2B9] hover:text-[#F0F9FF]"}`}>{v === "dogs" ? "dog friendly" : v}</button>
             ))}
           </div>
+          </div>
+          <div data-testid="map-layer-row" className="no-scrollbar flex items-center gap-2 overflow-x-auto px-4 [&>*]:shrink-0 sm:contents">
           <button data-testid="map-warm-toggle" onClick={() => setWarmOn((v) => !v)} aria-pressed={warmOn} aria-label="Colour the sea by temperature"
             className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${warmOn ? "border-[#FB923C] bg-[#FB923C] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#FB923C]"}`}>
             <Thermometer size={15} /> sea temp
@@ -361,6 +366,7 @@ export default function ExploreMap() {
             className={`${btn} ${me ? "!border-[#38BDF8] !bg-[#38BDF8] text-[#070F18]" : ""}`}>{locating ? <Loader2 size={16} className="animate-spin" /> : <Crosshair size={16} />}</button>
           <button data-testid="map-random-btn" onClick={() => { if (!touring) setPins((p) => ({ ...p, photos: true })); setTouring((v) => !v); }} aria-pressed={touring} aria-label={touring ? "Stop the photo tour" : "Tour random photos"} title={touring ? "stop the photo tour" : "tour random photos"}
             className={`${btn} ${touring ? "!border-[#38BDF8] !bg-[#38BDF8] text-[#070F18]" : ""}`}><Shuffle size={16} /></button>
+          </div>
         </div>}
       </header>
       <MapContainer center={start.current.c} zoom={start.current.z} minZoom={2} maxZoom={17} worldCopyJump zoomControl={false} className="tide-map absolute inset-0" data-testid="map-canvas">

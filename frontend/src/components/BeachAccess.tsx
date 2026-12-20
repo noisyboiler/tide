@@ -12,12 +12,13 @@ const walk = (km: number) => Math.max(1, Math.round((km * 1.3) / 4.8 * 60));
 const feeText = (f?: string | null) => (!f ? null : /^(no|free)$/i.test(f) ? "free" : /^yes$/i.test(f) ? "paid" : f.toLowerCase());
 
 function List({ title, Icon, items, kind, colour }: { title: string; Icon: typeof Bus; items: Spot[]; kind: string; colour: string }) {
+  const [all, setAll] = useState(false);
   return (
-    <div>
+    <div className="min-w-0">
       <h3 className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.2em]" style={{ color: colour }}><Icon size={13} /> {title}</h3>
       {items.length ? (
         <ul className="mt-2 space-y-1.5">
-          {items.map((p, i) => (
+          {(all ? items : items.slice(0, 3)).map((p, i) => (
             <li key={`${p.lat},${p.lon}`}>
               <a href={directionsUrl(p.lat, p.lon, p.name || title)} target="_blank" rel="noreferrer" data-testid={`beach-${kind}-${i}`}
                 className="group flex items-center justify-between gap-3 rounded-xl border border-[#1E3A57] bg-[#070F18]/60 px-3 py-2 transition-colors hover:border-[#38BDF8]">
@@ -30,7 +31,11 @@ function List({ title, Icon, items, kind, colour }: { title: string; Icon: typeo
             </li>
           ))}
         </ul>
-      ) : <p className="mt-2 text-xs text-[#8BA2B9]">none mapped close by</p>}
+      ) : null}
+      {items.length > 3 && (
+        <button data-testid={`beach-${kind}-toggle`} onClick={() => setAll(!all)} className="mt-1.5 min-h-9 font-mono text-[11px] hover:underline" style={{ color: colour }}>{all ? "show fewer" : `show all ${items.length}`}</button>
+      )}
+      {!items.length && <p className="mt-2 text-xs text-[#8BA2B9]">none mapped close by</p>}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import SpeciesSearch from "./pages/SpeciesSearch";
 import StoryArchive from "./pages/StoryArchive";
 import { SecretWords } from "./lib/secret";
@@ -72,12 +73,24 @@ function Gate() {
 
 const SEARCH_PAGES = ["/beach", "/tidal-walks", "/collections", "/sunset-cams", "/sunrise-cams", "/sitemap", "/privacy", "/data-deletion"];
 
+function useHideOnScroll() {
+  const [hide, setHide] = useState(false);
+  useEffect(() => {
+    let last = window.scrollY;
+    const on = () => { const y = window.scrollY; if (Math.abs(y - last) > 8) { setHide(y > last && y > 120); last = y; } };
+    window.addEventListener("scroll", on, { passive: true });
+    return () => window.removeEventListener("scroll", on);
+  }, []);
+  return hide;
+}
+
 function FloatingSearch() {
   const { pathname } = useLocation();
+  const hide = useHideOnScroll();
   if (!SEARCH_PAGES.some((p) => pathname.startsWith(p))) return null;
   return (
     <div data-testid="floating-search"
-      className="sticky top-0 z-40 flex justify-center bg-[#070F18]/80 px-3 pb-2 pt-6 backdrop-blur-md md:fixed md:left-1/2 md:top-3 md:-translate-x-1/2 md:bg-transparent md:p-0 md:backdrop-blur-none">
+      className={`sticky top-0 z-40 flex justify-center bg-[#070F18]/80 px-3 pb-2 pt-6 backdrop-blur-md transition-transform duration-300 ${hide ? "max-md:-translate-y-full" : ""} md:fixed md:left-1/2 md:top-3 md:-translate-x-1/2 md:bg-transparent md:p-0 md:backdrop-blur-none`}>
       <BeachSearch go className="w-full max-w-md md:w-[min(30rem,40vw)]" />
     </div>
   );

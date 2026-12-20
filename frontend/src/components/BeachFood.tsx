@@ -25,7 +25,7 @@ export function OpenTag({ hours, offset, testId }: { hours?: string | null; offs
 function Row({ p, i, town, offset }: { p: Place; i: number; town: string; offset?: number }) {
   const Icon = ICONS[p.kind] || UtensilsCrossed;
   return (
-    <li className="flex items-start gap-3 rounded-xl border border-[#1E3A57] bg-[#070F18]/60 px-3 py-2.5">
+    <li className="flex min-w-0 items-start gap-3 rounded-xl border border-[#1E3A57] bg-[#070F18]/60 px-3 py-2.5">
       <Icon size={16} className="mt-0.5 shrink-0 text-[#FDBA74]" />
       <span className="min-w-0 flex-1">
         <a href={lookUp(p, town)} target="_blank" rel="noreferrer" data-testid={`beach-food-link-${i}`} className="block truncate text-sm hover:text-[#7DD3FC]">{p.name}</a>
@@ -47,6 +47,7 @@ export function BeachFood({ slug, name, area, lat, lon }: { slug: string; name: 
   const w = useWeather(lat, lon);
   const town = area.split(",")[0]?.trim() || "";
   const [items, setItems] = useState<Place[] | null | undefined>(undefined);
+  const [all, setAll] = useState(false);
   useEffect(() => {
     let live = true;
     setItems(undefined);
@@ -61,7 +62,8 @@ export function BeachFood({ slug, name, area, lat, lon }: { slug: string; name: 
     <section data-testid="beach-food" className="mt-10 rounded-3xl border border-[#1E3A57] bg-[#0B1724]/80 p-5">
       <h2 className="font-mono text-xs uppercase tracking-[0.25em] text-[#FDBA74]">pubs, cafés and restaurants near {name}</h2>
       {items === undefined ? <div className="mt-4 h-16 animate-pulse rounded-xl bg-[#102235]" />
-        : items.length ? <><SunsetDrinks slug={slug} items={items} offset={w?.utc_offset_seconds} town={town} /><ul className="mt-4 grid gap-2 sm:grid-cols-2">{items.map((p, i) => <Row key={`${p.lat},${p.lon}`} p={p} i={i} town={town} offset={w?.utc_offset_seconds} />)}</ul></>
+        : items.length ? <><SunsetDrinks slug={slug} items={items} offset={w?.utc_offset_seconds} town={town} /><ul className="mt-4 grid gap-2 sm:grid-cols-2">{(all ? items : items.slice(0, 6)).map((p, i) => <Row key={`${p.lat},${p.lon}`} p={p} i={i} town={town} offset={w?.utc_offset_seconds} />)}</ul>
+          {items.length > 6 && <button data-testid="beach-food-toggle" onClick={() => setAll(!all)} className="mt-3 min-h-10 font-mono text-[11px] text-[#FDBA74] hover:underline">{all ? "show fewer" : `show all ${items.length} places`}</button>}</>
         : <p data-testid="beach-food-none" className="mt-3 text-xs text-[#8BA2B9]">no pubs, cafés or restaurants are mapped within a short walk. bring a picnic</p>}
       <p className="mt-3 text-[10px] text-[#577390]">within about 900 m, from OpenStreetMap. opening hours change, so check before you go</p>
     </section>

@@ -123,7 +123,7 @@ export function NextViewButton({ onNext, bg, total }: Controls) {
     return () => window.removeEventListener("scroll", on);
   }, []);
   return (
-    <div className={`fixed bottom-6 right-6 z-20 flex flex-col items-end gap-2 transition-opacity duration-300 sm:bottom-8 sm:right-10 sm:opacity-100 ${scrolled ? "pointer-events-none opacity-0 sm:pointer-events-auto" : ""}`}>
+    <div className={`fixed bottom-4 right-4 z-20 flex flex-col items-end gap-2 transition-opacity duration-300 sm:bottom-8 sm:right-10 sm:opacity-100 ${scrolled ? "pointer-events-none opacity-0 sm:pointer-events-auto" : ""}`}>
       <div className="flex items-end gap-3">
         <FocusMap className="hidden sm:block" tideClassName="w-36">
         {bg.page && (
@@ -135,7 +135,7 @@ export function NextViewButton({ onNext, bg, total }: Controls) {
         )}
         </FocusMap>
       <button data-testid="next-background-btn" onClick={onNext} disabled={!total} aria-label="Show the next coastal view" title="next view"
-        className="tide-btn cursor-tide-logo flex h-12 w-12 items-center justify-center rounded-full bg-[#38BDF8] text-[#070F18] shadow-[0_0_24px_rgba(56,189,248,0.35)] hover:bg-[#7DD3FC] disabled:opacity-40">
+        className="tide-btn cursor-tide-logo flex h-11 w-11 items-center sm:h-12 sm:w-12 justify-center rounded-full bg-[#38BDF8] text-[#070F18] shadow-[0_0_24px_rgba(56,189,248,0.35)] hover:bg-[#7DD3FC] disabled:opacity-40">
         <span className="nudge-right flex"><ArrowRight size={22} strokeWidth={2.5} /></span>
       </button>
       </div>

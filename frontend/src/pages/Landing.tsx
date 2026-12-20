@@ -178,7 +178,7 @@ export default function Landing() {
               <Shuffle size={13} className="transition-transform group-hover:rotate-180" /> go to a random beach
             </button>
             <Link to="/species" data-testid="landing-species-link" className="flex items-center gap-1.5 font-mono text-[11px] text-[#86EFAC] hover:text-white">
-              <Search size={13} /> which beaches has an animal or plant been seen at?
+              <Search size={13} /> find beaches by animal or plant
             </Link>
           </div>
           <div data-testid="home-column" className="flex w-full max-w-2xl flex-col [&>*]:w-full [&>*]:max-w-none">
