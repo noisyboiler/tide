@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import L from "leaflet";
 import { CircleMarker, Marker, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import { Navigation, X } from "lucide-react";
@@ -81,15 +81,16 @@ export function NaturistLayer({ onCount, onPick }: { onCount: (n: number | null)
     onCount(null);
     api<{ items: WorldSpot[] }>("/naturist-world").then((r) => { setSpots(r.items); onCount(r.items.length); }).catch(() => onCount(0));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const navigate = useNavigate();
   const pick = (s: WorldSpot) => {
-    onPick({ ...s, km: null, key: "" });
-    api<NudeSpot>(`/naturist-spot?lat=${s.lat}&lon=${s.lon}&name=${encodeURIComponent(s.name)}&nudism=${s.nudism || "yes"}`).then(onPick).catch(() => {});
+    api<NudeSpot>(`/naturist-spot?lat=${s.lat}&lon=${s.lon}&name=${encodeURIComponent(s.name)}&nudism=${s.nudism || "yes"}`)
+      .then((d) => (d.slug ? navigate(`/beach/${d.slug}`) : onPick(d))).catch(() => onPick({ ...s, km: null, key: "" }));
   };
   return (
     <>
       {spots.filter((s) => zoom < 8 || view.contains([s.lat, s.lon])).map((s, i) => zoom >= 8
         ? <Marker key={`${s.lat},${s.lon}`} position={[s.lat, s.lon]} icon={pin} zIndexOffset={700} eventHandlers={{ click: () => pick(s) }}>
-            <Tooltip direction="top" offset={[0, -12]} className="tide-tip"><span data-testid={`map-naturist-pin-${i}`} className="font-mono text-[11px]"><b>{s.name}</b><br />tap for photo, cam and directions</span></Tooltip>
+            <Tooltip direction="top" offset={[0, -12]} className="tide-tip"><span data-testid={`map-naturist-pin-${i}`} className="font-mono text-[11px]"><b>{s.name}</b><br />tap to open the beach page</span></Tooltip>
           </Marker>
         : <CircleMarker key={`${s.lat},${s.lon}`} center={[s.lat, s.lon]} radius={zoom <= 4 ? 4 : 6} eventHandlers={{ click: () => pick(s) }}
             pathOptions={{ color: "#070F18", weight: 1, fillColor: "#FDBA74", fillOpacity: 0.95 }}>
