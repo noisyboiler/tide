@@ -12,8 +12,8 @@ export function NaturistArt({ big = false }: { big?: boolean }) {
       <div className={`grid grid-cols-4 overflow-hidden ${big ? "gap-2 rounded-3xl" : "gap-1 rounded-xl"}`}>
         {ART.map((src, i) => (
           <div key={src} className={`overflow-hidden ${big ? "aspect-[4/3] rounded-2xl" : "aspect-square rounded-lg"}`}>
-            <img src={src} alt="painted naturist beach scene, blurred" loading="lazy" data-testid={`naturist-art-${i}`}
-              className="h-full w-full scale-110 object-cover blur-[5px] saturate-[1.1]" />
+            <img src={src} alt="painted naturist beach scene" loading="lazy" data-testid={`naturist-art-${i}`}
+              className="h-full w-full object-cover transition-transform duration-500 hover:scale-105" />
           </div>
         ))}
       </div>

@@ -1,3 +1,4 @@
+import { NaturistCam } from "../components/NaturistCam";
 import { nudeMode } from "../lib/secret";
 import { NaturistArt } from "../components/NaturistArt";
 import { useEffect, useRef, useState } from "react";
@@ -259,7 +260,10 @@ export default function BeachPage() {
           <Conditions b={b} />
         </div>
         {nudeMode() && <section data-testid="beach-page-naturist-art" className="mt-10">
-          <p className="font-mono text-[10px] uppercase tracking-[0.25em] text-[#FDBA74]">naturist mode</p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="font-mono text-[10px] uppercase tracking-[0.25em] text-[#FDBA74]">naturist mode</p>
+            <NaturistCam lat={b.lat} lon={b.lon} testId="beach-page-naturist-cam" />
+          </div>
           <NaturistArt big />
         </section>}
         <BeachWeather lat={b.lat} lon={b.lon} name={b.name} />
