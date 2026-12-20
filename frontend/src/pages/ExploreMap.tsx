@@ -175,6 +175,8 @@ export default function ExploreMap() {
   const [camsOn, setCamsOn] = useState(false);
   const [liveOnly, setLiveOnly] = useState(false);
   const [secret, setSecret] = useState(false);
+  const [nudeOn, setNudeOn] = useState(false);
+  const naturist = secret || nudeOn;
   const [nudeCount, setNudeCount] = useState<number | null>(null);
   const [cams, setCams] = useState<Cam[]>([]);
   const [cam, setCam] = useState<Cam | null>(null);
@@ -322,6 +324,10 @@ export default function ExploreMap() {
             className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${eventsOn ? "border-[#F472B6] bg-[#F472B6] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#F472B6]"}`}>
             <CalendarDays size={15} /> events
           </button>
+          <button data-testid="map-naturist-toggle" onClick={() => setNudeOn((v) => !v)} aria-pressed={nudeOn} aria-label="Show naturist beaches"
+            className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${nudeOn ? "border-[#FDBA74] bg-[#FDBA74] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#FDBA74]"}`}>
+            <span className="font-bold">N</span> naturist
+          </button>
           <button data-testid="map-food-toggle" onClick={() => setFoodOn((v) => !v)} aria-pressed={foodOn} aria-label="Show cafés, pubs and restaurants near beaches"
             className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${foodOn ? "border-[#FDBA74] bg-[#FDBA74] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#FDBA74]"}`}>
             <Coffee size={15} /> food
@@ -337,7 +343,7 @@ export default function ExploreMap() {
         <Viewport onView={onView} />
         {pins.dogs && <AccessLayer kind="dogs" onCount={(n) => setAccCount((c) => ({ ...c, dogs: n }))} />}
         {pins.accessible && <AccessLayer kind="accessible" onCount={(n) => setAccCount((c) => ({ ...c, accessible: n }))} />}
-        {secret && <NaturistLayer onCount={setNudeCount} />}
+        {naturist && <NaturistLayer onCount={setNudeCount} />}
         {pins.lifeguards && <AccessLayer kind="lifeguards" onCount={(n) => setAccCount((c) => ({ ...c, lifeguards: n }))} />}
         {walk && <RouteLines route={walk} />}
         {me && <CircleMarker center={me} radius={7} pathOptions={{ color: "#FFFFFF", weight: 2, fillColor: "#38BDF8", fillOpacity: 1 }}><Tooltip direction="top" offset={[0, -8]} className="tide-tip">you are here</Tooltip></CircleMarker>}
@@ -389,8 +395,8 @@ export default function ExploreMap() {
       {wavesOn && <WaveLegend />}
       {(pins.dogs || pins.accessible) && (accCount.dogs || accCount.accessible) && <p data-testid="map-access-hint" className="absolute bottom-20 left-1/2 z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#0B1724]/90 px-3 py-1.5 font-mono text-[10px] text-[#C9DCEC]">
         {[pins.dogs && accCount.dogs && `${accCount.dogs.shown} dog-friendly`, pins.accessible && accCount.accessible && `${accCount.accessible.shown} accessible`].filter(Boolean).join(" · ")} beaches in view · {Math.max(accCount.dogs?.checked ?? 0, accCount.accessible?.checked ?? 0).toLocaleString()} beaches checked so far, more added every hour</p>}
-      {secret && <p data-testid="map-naturist-hint" className="absolute bottom-36 left-1/2 z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full border border-[#FDBA74]/50 bg-[#0B1724]/95 px-3 py-1.5 font-mono text-[10px] text-[#FDBA74]">
-        secret mode · {nudeCount == null ? "finding naturist beaches…" : `${nudeCount} naturist beaches within 150 km of the map centre`}</p>}
+      {naturist && <p data-testid="map-naturist-hint" className="absolute bottom-36 left-1/2 z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full border border-[#FDBA74]/50 bg-[#0B1724]/95 px-3 py-1.5 font-mono text-[10px] text-[#FDBA74]">
+        {secret ? "secret mode · " : ""}{nudeCount == null ? "finding naturist beaches…" : `${nudeCount} naturist beaches within 150 km of the map centre`}</p>}
       {pins.lifeguards && accCount.lifeguards && <p data-testid="map-lifeguard-hint" className="absolute bottom-28 left-1/2 z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#0B1724]/90 px-3 py-1.5 font-mono text-[10px] text-[#FECACA]">
         {accCount.lifeguards.checked < 0 ? "zoom in to see beaches with lifeguards" : `${accCount.lifeguards.shown} beaches with a mapped lifeguard post in view · most are only staffed in summer`}</p>}
       {rainOn && <RainChip frames={radar.frames} i={radar.i} />}
