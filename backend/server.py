@@ -4736,6 +4736,55 @@ async def beach_history(slug: str):
     return data
 
 
+STORY_JOBS: set = set()
+
+
+async def find_beach_stories(slug: str) -> None:
+    from emergentintegrations.llm.chat import LlmChat, StreamDone, TextDelta, UserMessage
+    try:
+        b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "name": 1, "area": 1, "lat": 1, "lon": 1})
+        async with STORY_SEM:
+            chat = LlmChat(api_key=os.environ["EMERGENT_LLM_KEY"], session_id=f"stories-{slug}",
+                           system_message="You research beach history on the web and answer with strict JSON only.").with_model("anthropic", "claude-sonnet-5-5") \
+                .with_tools([{"type": "web_search_20250305", "name": "web_search", "max_uses": 4}])
+            text = ""
+            prompt = (f"Beach: {b['name']}, {b['area']} (lat {b['lat']:.4f}, lon {b['lon']:.4f}). Search the web for true stories and history about THIS beach: "
+                      "shipwrecks, smugglers, wartime events, famous visitors, legends, discoveries, rescues, how it changed over time. Not the wider region. "
+                      "Each item must come from a page that names this beach. Up to 3 items, each at most 45 words, plain English. "
+                      'Reply [{"title": "short headline", "text": "...", "year": "1651 or null", "url": "source url"}]. If nothing is found, reply [].')
+            async for ev in chat.stream_message(UserMessage(text=prompt)):
+                if isinstance(ev, TextDelta):
+                    text += ev.content
+                elif isinstance(ev, StreamDone):
+                    break
+        m = re.search(r"\[[\s\S]*\]", text)
+        raw = json.loads(m.group(0)) if m else []
+        items = []
+        for x in raw if isinstance(raw, list) else []:
+            if isinstance(x, dict) and isinstance(x.get("text"), str) and str(x.get("url", "")).startswith("http") and await source_mentions(x["url"], b):
+                items.append({"title": str(x.get("title") or "")[:90], "text": x["text"][:320], "year": str(x["year"])[:12] if x.get("year") else None, "url": x["url"][:300]})
+        await db.beaches.update_one({"slug": slug}, {"$set": {"stories": {"items": items[:3], "at": time.time()}}})
+    except Exception as exc:
+        logger.info("beach stories %s failed: %s", slug, exc)
+        await db.beaches.update_one({"slug": slug}, {"$set": {"stories": {"items": [], "error": True, "at": time.time() - 29 * 86400}}})
+    finally:
+        STORY_JOBS.discard(slug)
+
+
+@api.get("/beach-pages/{slug}/stories")
+async def beach_stories(slug: str):
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "stories": 1, "name": 1})
+    if not b:
+        raise HTTPException(404, "We couldn't find that beach")
+    st = b.get("stories")
+    if st and st.get("at", 0) > time.time() - 30 * 86400:
+        return {"status": "ready", "items": st["items"]}
+    if slug not in STORY_JOBS and len(STORY_JOBS) < 4:
+        STORY_JOBS.add(slug)
+        spawn(find_beach_stories(slug))
+    return {"status": "searching", "items": (st or {}).get("items", [])}
+
+
 BEACH_NEWS: dict = {}
 
 
