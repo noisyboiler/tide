@@ -4266,6 +4266,109 @@ async def beach_visit(slug: str):
     return doc
 
 
+ICE_SWIMS = [
+    ("english-bay-beach-vancouver", "Polar Bear Swim every New Year's Day since 1920"),
+    ("coney-island-beach", "Coney Island Polar Bear Club swims on winter Sundays"),
+    ("scheveningen-beach-the-hague", "New Year's Day dive draws thousands into the North Sea"),
+    ("sandycove-beach-dalkey", "beside the Forty Foot, swum all year round for centuries"),
+    ("portobello-beach-city-of-edinburgh", "year-round sea swimmers, with Victorian Turkish baths nearby"),
+    ("longsands-tynemouth", "busy with year-round sea swimming groups"),
+    ("ribersborg-beach-malmoe", "open-air cold bath house with saunas, open all year"),
+    ("amager-strandpark-copenhagen-municipality", "winter bathing clubs with seaside saunas"),
+    ("hietaniemi-beach-helsinki-3", "winter swimming with saunas in the heart of Helsinki"),
+    ("pirita-beach-tallinn", "Estonia's 'walrus' winter swimmers dip here all year"),
+    ("ylstrondin-i-nautholsvik-kopavogur", "geothermal hot tubs beside the cold Atlantic"),
+]
+ICE_CACHE: dict = {}
+
+
+@api.get("/ice-swims")
+async def ice_swims():
+    if ICE_CACHE.get("at", 0) > time.time() - 1800:
+        return ICE_CACHE["data"]
+    notes = dict(ICE_SWIMS)
+    docs = {d["slug"]: d async for d in db.beaches.find({"slug": {"$in": list(notes)}}, {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1})}
+    sem, grid = asyncio.Semaphore(3), {g["cell"]: g for g in await sea_grid()}
+    async with httpx.AsyncClient(timeout=10) as client:
+        async def one(d):
+            async with sem:
+                return await cached_conditions(client, d["lat"], d["lon"])
+        conds = await asyncio.gather(*(one(d) for d in docs.values()), return_exceptions=True)
+    rows = []
+    for (slug, d), c in zip(docs.items(), conds):
+        t = c.get("water_temp") if isinstance(c, dict) else None
+        if t is None:
+            g = grid.get(f"{float(math.floor(d['lat'] / GRID) * GRID)},{float(math.floor(d['lon'] / GRID) * GRID)}")
+            t = g.get("temp") if g else None
+        photo = ((await db.beach_photos.find_one({"slug": slug}, {"_id": 0, "photos": 1}) or {}).get("photos") or [None])[0]
+        rows.append({**d, "water_temp": round(t, 1) if t is not None else None, "note": notes[slug],
+                     "photo": re.sub(r"/\d+px-", "/960px-", photo["url"]) if photo else None})
+    rows.sort(key=lambda r: (r["water_temp"] is None, r["water_temp"] if r["water_temp"] is not None else 0))
+    data = {"items": rows}
+    if sum(r["water_temp"] is not None for r in rows) >= len(rows) // 2:
+        ICE_CACHE.update(at=time.time(), data=data)
+    return data
+
+
+GUARD_JOBS: set = set()
+
+
+async def search_lifeguards(slug: str) -> None:
+    from emergentintegrations.llm.chat import LlmChat, StreamDone, TextDelta, UserMessage
+    try:
+        b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "name": 1, "area": 1, "lat": 1, "lon": 1})
+        year = datetime.now(timezone.utc).year
+        prompt = (f"Is {b['name']}, {b['area']} (at {b['lat']:.4f},{b['lon']:.4f}) patrolled by lifeguards? Search official sources: RNLI, surf life saving clubs, the council, "
+                  f"tourist board or beach operator. Find the lifeguard season dates and daily hours for {year} or {year + 1}, or the most recent published. "
+                  'Reply with ONLY JSON: {"patrolled": "yes" | "no" | "unknown", "season": "e.g. 24 May to 28 September" or null, "hours": "e.g. 10:00-18:00" or null, '
+                  '"notes": "one short line, e.g. weekends only in May" or null, "provider": "who runs it" or null, "url": "the exact page with these details" or null}. '
+                  "Only state dates and hours you read on that page. Notes describe the beach's cover only, never your search.")
+        async with EVENT_LOCK:
+            chat = LlmChat(api_key=os.environ["EMERGENT_LLM_KEY"], session_id=f"guards-{slug}-{year}",
+                           system_message="You look up lifeguard patrol details on the web and answer with strict JSON only.").with_model("anthropic", "claude-sonnet-5-5") \
+                .with_tools([{"type": "web_search_20250305", "name": "web_search", "max_uses": 4}])
+            text = ""
+            async for ev in chat.stream_message(UserMessage(text=prompt)):
+                if isinstance(ev, TextDelta):
+                    text += ev.content
+                elif isinstance(ev, StreamDone):
+                    break
+        m = re.search(r"\{[\s\S]*\}", text)
+        raw = json.loads(m.group(0)) if m else {}
+        info = {k: (str(raw[k])[:160] if raw.get(k) else None) for k in ("patrolled", "season", "hours", "notes", "provider", "url")}
+        if info["url"]:
+            async with httpx.AsyncClient(timeout=10, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0 (compatible; tide.cool/1.0)"}) as client:
+                if not str(info["url"]).startswith("http") or not await link_alive(client, info["url"]):
+                    info.update(url=None, season=None, hours=None)
+        if not info["url"]:
+            info.update(season=None, hours=None)
+            if info["patrolled"] == "yes":
+                info["patrolled"] = "unknown"
+        await db.beach_guards.update_one({"slug": slug}, {"$set": {"slug": slug, **info, "at": time.time(), "error": None}}, upsert=True)
+    except Exception as exc:
+        logger.info("lifeguard search %s failed: %s", slug, exc)
+        await db.beach_guards.update_one({"slug": slug}, {"$set": {"slug": slug, "error": "search failed", "failed_at": time.time()}}, upsert=True)
+    finally:
+        GUARD_JOBS.discard(slug)
+
+
+@api.get("/beach-pages/{slug}/lifeguards")
+async def beach_lifeguards(slug: str):
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "lat": 1, "lon": 1})
+    if not b:
+        raise HTTPException(404, "Beach not found")
+    posts = await guard_tile(math.floor(b["lat"]), math.floor(b["lon"])) or []
+    near = sorted((km_between((b["lat"], b["lon"]), (p[0], p[1])), p[2]) for p in posts if abs(p[0] - b["lat"]) < 0.01 and abs(p[1] - b["lon"]) < 0.015)
+    post = {"m": round(near[0][0] * 1000 / 10) * 10, "hours": near[0][1] or None} if near and near[0][0] <= 0.8 else None
+    saved = await db.beach_guards.find_one({"slug": slug}, {"_id": 0}) or {}
+    fresh = saved.get("at", 0) > time.time() - 60 * 86400
+    if not fresh and slug not in GUARD_JOBS and saved.get("failed_at", 0) < time.time() - 3600:
+        GUARD_JOBS.add(slug)
+        spawn(search_lifeguards(slug))
+    info = {k: saved.get(k) for k in ("patrolled", "season", "hours", "notes", "provider", "url")} if fresh else None
+    return {"status": "searching" if slug in GUARD_JOBS else "ready" if fresh else "failed", "post": post, "info": info}
+
+
 MARKET_JOBS: set = set()
 
 

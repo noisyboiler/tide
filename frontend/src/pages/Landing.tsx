@@ -23,6 +23,7 @@ import { FunFactsGrid } from "../components/FunFactsGrid";
 import { WalkOfTheDay } from "../components/WalkOfTheDay";
 import { WarmestBeach } from "../components/WarmestBeach";
 import { LongestBeach } from "../components/LongestBeach";
+import { IceSwimClub } from "../components/IceSwimClub";
 import { SnorkelPicks } from "../components/SnorkelPicks";
 import { SurfClassics } from "../components/SurfClassics";
 import { BeachLeague, SwimLeague } from "../components/BeachLeague";
@@ -158,6 +159,7 @@ export default function Landing() {
           {!focus && <WalkOfTheDay className="mt-3" />}
           {!focus && <WarmestBeach className="mt-3" />}
           {!focus && <WarmestBeach cold className="mt-3" />}
+          {!focus && <IceSwimClub className="mt-3" />}
           {!focus && <SnorkelPicks className="mt-3" />}
           {!focus && <SurfClassics className="mt-3" />}
           {!focus && <EventsNearMe className="mt-3" />}

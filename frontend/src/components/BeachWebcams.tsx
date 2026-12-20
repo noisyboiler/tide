@@ -12,6 +12,7 @@ const ago = (iso?: string | null) => {
 };
 
 export function BeachWebcams({ slug, name }: { slug: string; name: string }) {
+  const [liveOnly, setLiveOnly] = useState(false);
   const [cams, setCams] = useState<Cam[] | null | undefined>(undefined);
   const [open, setOpen] = useState<Cam | null>(null);
   const [retried, setRetried] = useState(false);
@@ -26,11 +27,19 @@ export function BeachWebcams({ slug, name }: { slug: string; name: string }) {
   if (cams === null) return <p data-testid="beach-webcams-error" className="mt-10 font-mono text-[11px] text-[#8BA2B9]">webcams are out of reach right now · try again later</p>;
   if (!cams?.length) return null;
   const expired = () => { if (!retried) { setRetried(true); load(true); } };
+  const mixed = cams.some((c) => c.live) && cams.some((c) => !c.live);
+  const shown = liveOnly && mixed ? cams.filter((c) => c.live) : cams;
   return (
     <section data-testid="beach-webcams" className="mt-10">
-      <h2 className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.25em] text-[#7DD3FC]"><Video size={13} /> webcams near {name}</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.25em] text-[#7DD3FC]"><Video size={13} /> webcams near {name}</h2>
+        {mixed && (
+          <button data-testid="beach-webcams-live-only" aria-pressed={liveOnly} onClick={() => setLiveOnly((v) => !v)}
+            className={`rounded-full border px-3 py-1 font-mono text-[11px] transition-colors ${liveOnly ? "border-[#FF6B6B] bg-[#FF6B6B] text-[#2A0606]" : "border-[#1E3A57] text-[#C9DCEC] hover:border-[#FF6B6B]"}`}>live only</button>
+        )}
+      </div>
       <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {cams.map((c, i) => (
+        {shown.map((c, i) => (
           <button key={c.id} data-testid={`beach-webcam-${i}`} onClick={() => { setOpen(c); track("webcam_open", { beach_slug: slug }); }}
             className="group overflow-hidden rounded-2xl border border-[#1E3A57] bg-[#0B1724] text-left transition-colors hover:border-[#38BDF8]">
             <div className="relative aspect-video overflow-hidden bg-[#102235]">

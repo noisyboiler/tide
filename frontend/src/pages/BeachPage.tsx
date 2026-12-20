@@ -24,6 +24,7 @@ import { BeachFood } from "../components/BeachFood";
 import { BeachWalks } from "../components/BeachWalks";
 import { NearbyTowns } from "../components/NearbyTowns";
 import { VisitorTips } from "../components/VisitorTips";
+import { LifeguardSeason } from "../components/LifeguardSeason";
 import { WikiLink } from "../components/WikiLink";
 import { BeachFunFacts, BeachSummary } from "../components/BeachStory";
 import { BeachEvents } from "../components/BeachEvents";
@@ -255,6 +256,7 @@ export default function BeachPage() {
         <BeachWeather lat={b.lat} lon={b.lon} name={b.name} />
         <BeachPlanner slug={b.slug} name={b.name} />
         <BeachAccess slug={b.slug} />
+        <LifeguardSeason slug={b.slug} />
         <BeachFood slug={b.slug} name={b.name} area={b.area} lat={b.lat} lon={b.lon} />
         <BeachWalks slug={b.slug} name={b.name} lat={b.lat} lon={b.lon} />
         <div className="mt-10"><Photos b={b} /></div>
