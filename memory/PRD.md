@@ -310,3 +310,4 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Dots below zoom 8, N pins in the viewport at zoom 8+. Tapping loads /api/naturist-spot (photo, cam, rating, slug).
 - Naturist mode hides the back button, zoom buttons, toolbar and all other layers; only the "search" box remains, where "nude" reloads home.
 - Commons fallback photos must have shore-like titles (SHORE_TITLE) and avoid stations, churches, maps etc. (NOT_SHORE).
+- Secret words: "nude" or "naughty" (lib/secret.ts isSecretWord, case-insensitive) open naturist map mode; typing either in the map box reloads home.

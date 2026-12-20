@@ -1,3 +1,4 @@
+import { isSecretWord } from "../lib/secret";
 import { useEffect, useRef, useState } from "react";
 import { Loader2, Search, TreePalm, X } from "lucide-react";
 import { SafetyBadge } from "./SafetyBadge";
@@ -18,7 +19,7 @@ export function BeachSearch({ className = "", go = false, small = false }: { cla
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => {
-    if (q.trim().toLowerCase() !== "nude") return;
+    if (!isSecretWord(q)) return;
     setQ("");
     navigate("/map?nude=1&lat=30&lon=10&z=2");
   }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -26,7 +27,7 @@ export function BeachSearch({ className = "", go = false, small = false }: { cla
   useEffect(() => {
     clearTimeout(timer.current);
     setResults(null);
-    if (q.trim().length < 2 || q.trim().toLowerCase() === "nude") return;
+    if (q.trim().length < 2 || isSecretWord(q)) return;
     const bias = me.lat !== undefined && me.lon !== undefined ? `&lat=${me.lat}&lon=${me.lon}` : "";
     timer.current = setTimeout(() => {
       setBusy(true);
@@ -53,7 +54,7 @@ export function BeachSearch({ className = "", go = false, small = false }: { cla
         {busy ? <Loader2 size={15} className="animate-spin text-[#577390]" />
           : q && <button data-testid="beach-search-clear-btn" onClick={() => setQ("")} aria-label="Clear search"><X size={15} className="text-[#8BA2B9]" /></button>}
       </label>
-      {results && q.trim().toLowerCase() !== "nude" && (
+      {results && !isSecretWord(q) && (
         <ul data-testid="beach-search-results" className={`tide-rise max-h-[28rem] ${go || small ? "absolute z-40 w-[min(420px,88vw)] left-0 right-0 top-full mt-2 max-h-[70vh]" : "mt-2"} overflow-y-auto rounded-2xl border border-[#1E3A57] bg-[#0B1724]/95 p-1.5 shadow-2xl backdrop-blur-xl`}>
           {results.length === 0 && <li className="px-3 py-2.5 text-xs text-[#8BA2B9]">no beaches found, try another name</li>}
           {results.map((b, i) => (

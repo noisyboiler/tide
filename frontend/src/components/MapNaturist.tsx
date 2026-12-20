@@ -1,3 +1,4 @@
+import { isSecretWord } from "../lib/secret";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import L from "leaflet";
@@ -127,7 +128,7 @@ export function NaturistCard({ s, onClose }: { s: NudeSpot; onClose: () => void 
 
 export function NaturistExit() {
   const [q, setQ] = useState("");
-  useEffect(() => { if (q.trim().toLowerCase() === "nude") window.location.assign("/"); }, [q]);
+  useEffect(() => { if (isSecretWord(q)) window.location.assign("/"); }, [q]);
   return (
     <label className="flex w-[min(320px,80vw)] items-center gap-2.5 rounded-full border border-[#FDBA74]/40 bg-[#070F18]/85 px-4 py-2.5 backdrop-blur-xl focus-within:border-[#FDBA74]">
       <Search size={15} className="shrink-0 text-[#FDBA74]" />
