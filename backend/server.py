@@ -4630,7 +4630,7 @@ async def beach_social(slug: str):
     b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "name": 1, "lat": 1, "lon": 1, "social": 1, "wiki": 1})
     if not b:
         raise HTTPException(404, "We couldn't find that beach")
-    if b.get("social") and (b["social"].get("web") or b["social"].get("facebook") or b["social"].get("instagram")) and b["social"].get("at", 0) > time.time() - 90 * 86400:
+    if b.get("social") and b["social"].get("v") == 2 and b["social"].get("at", 0) > time.time() - 90 * 86400:
         return b["social"]
     links, label = {}, b["name"]
     els = await overpass_json(f'[out:json][timeout:20];nwr(around:500,{b["lat"]},{b["lon"]})["natural"="beach"][~"^(contact:)?(facebook|instagram)$"~"."];out tags 5;')
@@ -4649,10 +4649,10 @@ async def beach_social(slug: str):
                 links = {**more, **links}
         except (httpx.HTTPError, ValueError) as exc:
             logger.info("wikidata social %s: %s", slug, exc)
-    data = {**links, "label": label, "at": time.time()}
+    data = {**{k: v for k, v in (b.get("social") or {}).items() if k in ("club", "club_name")}, **links, "label": label, "at": time.time()}
     if els is not None:
         await db.beaches.update_one({"slug": slug}, {"$set": {"social": data}})
-    if not links and slug not in SOCIAL_JOBS and len(SOCIAL_JOBS) < 4:
+    if (b.get("social") or {}).get("v") != 2 and slug not in SOCIAL_JOBS and len(SOCIAL_JOBS) < 4:
         SOCIAL_JOBS.add(slug)
         spawn(social_search(slug))
         return {**data, "status": "searching"}
@@ -4686,7 +4686,8 @@ async def social_search(slug: str) -> None:
             text = ""
             prompt = (f"Beach: {b['name']}, {b['area']}. Search the web for an official or long-running Facebook page or Instagram account dedicated to THIS beach "
                       "(the beach itself, its lifeguard or surf life saving club, or its beach management). Not the town, not a hotel, not a hashtag. "
-                      'Reply {"facebook": "https://www.facebook.com/...", "instagram": "https://www.instagram.com/..."} using null when you are not sure.')
+                      "Also find the website of the surf life saving club or volunteer lifeguard club that patrols this beach, if one exists. "
+                      'Reply {"facebook": "https://www.facebook.com/...", "instagram": "https://www.instagram.com/...", "club": "https://...", "club_name": "..."} using null when you are not sure.')
             async for ev in chat.stream_message(UserMessage(text=prompt)):
                 if isinstance(ev, TextDelta):
                     text += ev.content
@@ -4696,7 +4697,11 @@ async def social_search(slug: str) -> None:
         raw = json.loads(m.group(0)) if m else {}
         town = (b.get("area") or "").split(",")[0]
         found = {k: v for k in ("facebook", "instagram") if (v := social_ok(k, raw.get(k), b["name"], town))}
-        await db.beaches.update_one({"slug": slug}, {"$set": {"social": {**(b.get("social") or {}), **found, "label": b["name"], "web": True, "at": time.time()}}})
+        club = raw.get("club")
+        if isinstance(club, str) and club.startswith("https://") and not re.search(r"facebook\.com|instagram\.com", club) and await source_mentions(club, b):
+            found.update(club=club[:300], club_name=str(raw.get("club_name") or "lifeguard club")[:80])
+        keep = {k: v for k, v in (b.get("social") or {}).items() if k in ("facebook", "instagram")}
+        await db.beaches.update_one({"slug": slug}, {"$set": {"social": {**found, **keep, "label": b["name"], "web": True, "v": 2, "at": time.time()}}})
     except Exception as exc:
         logger.info("social search %s failed: %s", slug, exc)
     finally:

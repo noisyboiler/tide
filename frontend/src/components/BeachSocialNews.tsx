@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { ExternalLink, Facebook, Instagram, Newspaper } from "lucide-react";
+import { ExternalLink, Facebook, Instagram, LifeBuoy, Newspaper } from "lucide-react";
 import { api } from "../lib/api";
 
-interface Social { facebook?: string; instagram?: string; label: string }
+interface Social { facebook?: string; instagram?: string; club?: string; club_name?: string; label: string }
 interface News { items: { title: string; url: string; source: string; date: string | null }[]; error?: string }
 
 export function BeachSocial({ slug }: { slug: string }) {
@@ -17,13 +17,14 @@ export function BeachSocial({ slug }: { slug: string }) {
     setS(null); load();
     return () => { stop = true; clearTimeout(t); };
   }, [slug]);
-  if (!s || (!s.facebook && !s.instagram)) return null;
+  if (!s || (!s.facebook && !s.instagram && !s.club)) return null;
   const pill = "flex items-center gap-2 rounded-full border border-[#1E3A57] bg-[#0B1724]/80 px-4 py-2 text-sm transition-colors hover:border-[#38BDF8]";
   return (
     <section data-testid="beach-social" className="mt-10">
-      <h2 className="font-display text-lg font-semibold">follow {s.label}</h2>
+      <h2 className="font-display text-lg font-semibold">{s.facebook || s.instagram ? `follow ${s.label}` : `lifeguards at ${s.label}`}</h2>
       <div className="mt-3 flex flex-wrap gap-2">
         {s.facebook && <a href={s.facebook} target="_blank" rel="noreferrer" data-testid="beach-social-facebook" className={pill}><Facebook size={15} className="text-[#60A5FA]" /> Facebook</a>}
+        {s.club && <a href={s.club} target="_blank" rel="noreferrer" data-testid="beach-social-club" className={pill}><LifeBuoy size={15} className="text-[#FF6B6B]" /> {s.club_name || "lifeguard club"}</a>}
         {s.instagram && <a href={s.instagram} target="_blank" rel="noreferrer" data-testid="beach-social-instagram" className={pill}><Instagram size={15} className="text-[#F472B6]" /> Instagram</a>}
       </div>
     </section>
