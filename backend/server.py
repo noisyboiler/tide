@@ -5211,12 +5211,31 @@ async def story_archive():
     return {"items": await db.story_of_day.find({"story": {"$ne": None}}, {"_id": 0}).sort("date", -1).limit(400).to_list(400)}
 
 
+async def dive_centres(lat: float, lon: float, km: int = 50) -> Optional[list]:
+    els = await overpass_json(f'[out:json][timeout:25];(nwr["shop"="scuba_diving"](around:{km * 1000},{lat},{lon});nwr["amenity"="dive_centre"](around:{km * 1000},{lat},{lon}););out tags center 60;')
+    if els is None:
+        return None
+    out = []
+    for el in els:
+        t = el.get("tags", {})
+        c = (el.get("lat"), el.get("lon")) if el["type"] == "node" else ((el.get("center") or {}).get("lat"), (el.get("center") or {}).get("lon"))
+        if c[0] is None:
+            continue
+        out.append({"name": t.get("name") or "dive centre", "lat": c[0], "lon": c[1], "website": t.get("website") or t.get("contact:website"), "phone": t.get("phone") or t.get("contact:phone")})
+    return out
+
+
+def nearest_centre(centres: Optional[list], lat: float, lon: float) -> Optional[dict]:
+    best = min(centres or [], key=lambda c: km_between((lat, lon), (c["lat"], c["lon"])), default=None)
+    return best and {**best, "km": round(km_between((lat, lon), (best["lat"], best["lon"])), 1)}
+
+
 @api.get("/beach-pages/{slug}/wrecks")
 async def beach_wrecks(slug: str):
     b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "lat": 1, "lon": 1, "wrecks": 1})
     if not b:
         raise HTTPException(404, "We couldn't find that beach")
-    if b.get("wrecks") and b["wrecks"].get("at", 0) > time.time() - 30 * 86400:
+    if b.get("wrecks") and b["wrecks"].get("v") == 2 and b["wrecks"].get("at", 0) > time.time() - 30 * 86400:
         return b["wrecks"]
     els = await overpass_json(f'[out:json][timeout:25];nwr["historic"="wreck"]["name"](around:20000,{b["lat"]},{b["lon"]});out tags center 60;')
     if els is None:
@@ -5245,7 +5264,11 @@ async def beach_wrecks(slug: str):
             except (httpx.HTTPError, ValueError):
                 continue
     rows.sort(key=lambda r: r["km"])
-    data = {"items": rows, "at": time.time()}
+    centres = await dive_centres(b["lat"], b["lon"]) if rows else []
+    for r in rows:
+        if centres is not None:
+            r["dive_centre"] = nearest_centre(centres, r["lat"], r["lon"])
+    data = {"items": rows, "at": time.time(), "v": 2 if centres is not None else 1}
     await db.beaches.update_one({"slug": slug}, {"$set": {"wrecks": data}})
     return data
 
@@ -5353,6 +5376,7 @@ async def wreck_of_the_day():
                                           "naturist": {"$ne": True}, "unnamed": {"$ne": True}}, {"_id": 0, "slug": 1, "name": 1, "lat": 1, "lon": 1}).to_list(300)
             beach = min(near, key=lambda d: km_between((w["lat"], w["lon"]), (d["lat"], d["lon"])), default=None)
             doc = {"date": today, "name": w["name"], "lat": w["lat"], "lon": w["lon"], "sunk": w.get("date"), "depth": w.get("depth"), "story": story,
+                   **({"dive_centre": nearest_centre(dc, w["lat"], w["lon"])} if (dc := await dive_centres(w["lat"], w["lon"])) is not None else {}),
                    "beach": {"slug": beach["slug"], "name": beach["name"], "km": round(km_between((w["lat"], w["lon"]), (beach["lat"], beach["lon"])), 1)} if beach else None}
             await db.wreck_of_day.update_one({"date": today}, {"$setOnInsert": doc}, upsert=True)
             return doc
@@ -7139,6 +7163,34 @@ async def species_beaches(taxon_id: int):
                       "url": f"https://www.inaturalist.org/taxa/{taxon_id}", "photo": {"url": ph.get("medium_url"), "credit": ph.get("attribution")} if ph.get("medium_url") and ph.get("license_code") else None},
             "items": items, "checked": len(obs)}
     SPECIES_CACHE[taxon_id] = (time.time(), data)
+    return data
+
+
+SEASON_TAXA = (("seals", "41687,41736"), ("dolphins", "41479"), ("puffins", "4503"))
+
+
+@api.get("/beach-pages/{slug}/wildlife-season")
+async def wildlife_season(slug: str):
+    saved = await db.beach_season.find_one({"slug": slug}, {"_id": 0})
+    if saved and saved.get("at", 0) > time.time() - 30 * 86400:
+        return saved
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "lat": 1, "lon": 1})
+    if not b:
+        raise HTTPException(404, "We couldn't find that beach")
+    kinds = {}
+    try:
+        for kind, taxa in SEASON_TAXA:
+            d = await inat_get("observations/histogram", {"taxon_id": taxa, "lat": round(b["lat"], 3), "lng": round(b["lon"], 3), "radius": 25, "quality_grade": "research",
+                                                          "date_field": "observed", "interval": "month_of_year"})
+            months = [int((d.get("results") or {}).get("month_of_year", {}).get(str(m), 0)) for m in range(1, 13)]
+            if sum(months):
+                top = max(months)
+                kinds[kind] = {"months": months, "total": sum(months), "best": [i + 1 for i, v in enumerate(months) if v >= top * 0.6]}
+    except (httpx.HTTPError, ValueError) as exc:
+        logger.info("wildlife season %s: %s", slug, exc)
+        return saved or {"kinds": {}, "error": "wildlife seasons are out of reach right now"}
+    data = {"slug": slug, "kinds": kinds, "km": 25, "at": time.time()}
+    await db.beach_season.update_one({"slug": slug}, {"$set": data}, upsert=True)
     return data
 
 

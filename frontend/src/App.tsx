@@ -11,6 +11,7 @@ import Landing from "./pages/Landing";
 import Onboarding from "./pages/Onboarding";
 import Layout from "./components/Layout";
 import { ImageCredits } from "./components/ImageCredits";
+import { RandomBeachButton } from "./components/RandomBeachButton";
 import Feed from "./pages/Feed";
 import Thread from "./pages/Thread";
 import ProfilePage from "./pages/Profile";
@@ -106,6 +107,7 @@ export default function App() {
         <FloatingSearch />
         <SecretWords />
         <ImageCredits />
+        <RandomBeachButton />
         <Gate />
         <SeaSoundsPlayer />
         <Toaster

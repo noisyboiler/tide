@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import { googleMapsUrl } from "../lib/maps";
+import { diveLevel } from "../lib/dive";
 import { Marker, Popup, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import { api } from "../lib/api";
 
@@ -36,6 +37,7 @@ export function WreckLayer({ onHint }: { onHint: (s: "zoom" | "none" | "error" |
             <span className="flex flex-col gap-1 p-1 text-[#070F18]">
               <b className="text-sm">{w.name}</b>
               <span className="font-mono text-[11px]">{[w.date && `sank ${w.date}`, w.kind, w.depth && `depth ${w.depth}`].filter(Boolean).join(" · ") || "shipwreck"}</span>
+              <span className="font-mono text-[11px]" style={{ color: "#334155" }}>dive: {diveLevel(w.depth).label}</span>
               {w.about && <span className="text-[11px]">{w.about}</span>}
               {w.wiki && <a href={wikiUrl(w.wiki)} target="_blank" rel="noreferrer" className="font-mono text-[11px] text-[#0369A1] underline">read its story on Wikipedia</a>}
               <a href={googleMapsUrl(w.lat, w.lon)} target="_blank" rel="noreferrer" data-testid="map-wreck-google-maps" className="block font-mono text-[11px] text-[#0369A1] underline">open in Google Maps</a>

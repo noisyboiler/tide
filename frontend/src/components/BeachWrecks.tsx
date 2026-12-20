@@ -2,10 +2,12 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Anchor, Heart } from "lucide-react";
 import { googleMapsUrl } from "../lib/maps";
+import { DiveCentre } from "../lib/dive";
+import { DiveInfo } from "./DiveInfo";
 import { api } from "../lib/api";
 import { deviceId } from "../lib/device";
 
-interface Wreck { name: string; lat: number; lon: number; km: number; date?: string; kind?: string; depth?: string; story?: string; url?: string; about?: string }
+interface Wreck { name: string; lat: number; lon: number; km: number; date?: string; kind?: string; depth?: string; story?: string; url?: string; about?: string; dive_centre?: DiveCentre | null }
 
 export function BeachWrecks({ slug, lat, lon }: { slug: string; lat: number; lon: number }) {
   const [items, setItems] = useState<Wreck[] | null>(null);
@@ -24,6 +26,7 @@ export function BeachWrecks({ slug, lat, lon }: { slug: string; lat: number; lon
             <span className="min-w-0">
               <span className="block text-sm font-semibold">{w.name.replace(/\s*\(wreck\)$/i, "")}</span>
               <span className="block font-mono text-[10px] text-[#8BA2B9]">{[`${w.km} km away`, w.kind, w.depth && `${w.depth} deep`].filter(Boolean).join(" · ")}</span>
+              <DiveInfo depth={w.depth} centre={w.dive_centre} testId={`beach-wreck-dive-${i}`} />
               {(w.story || w.about) && <span className="mt-1 block text-xs leading-relaxed text-[#C9DCEC]">{w.story || w.about}</span>}
               <span className="flex gap-3">
                 {w.url && <a href={w.url} target="_blank" rel="noreferrer" className="font-mono text-[10px] text-[#7DD3FC] hover:underline">Wikipedia</a>}
