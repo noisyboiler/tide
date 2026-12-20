@@ -2447,13 +2447,39 @@ async def sitemap_countries() -> list:
 async def sitemap_index():
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     items = [xml_comment("Tide sitemap index: every beach on tide.cool, grouped by country, with photos"),
-             "<sitemap><loc>https://tide.cool/sitemap-pages.xml</loc></sitemap>",
+             f"{xml_comment('every public page: home, map, lists, webcams, collections, stories')}<sitemap><loc>{SITE}/api/sitemaps/site.xml</loc><lastmod>{today}</lastmod></sitemap>",
              f"{xml_comment('countries and regions')}<sitemap><loc>{SITE}/api/sitemaps/places.xml</loc><lastmod>{today}</lastmod></sitemap>"]
     for c in await sitemap_countries():
         name = (c.get("area") or "").split(",")[-1].strip()
-        items.append(f"{xml_comment(f'{name}: {c[chr(110)]:,} beach pages with photos')}<sitemap><loc>{SITE}/api/sitemaps/beaches-{c['_id']}.xml</loc><lastmod>{today}</lastmod></sitemap>")
+        note = xml_comment(f"{name}: {c['n']:,} beach pages with photos")
+        items.append(f"{note}<sitemap><loc>{SITE}/api/sitemaps/beaches-{c['_id']}.xml</loc><lastmod>{today}</lastmod></sitemap>")
         items.append(f"{xml_comment(f'{name}: plain HTML beach guides')}<sitemap><loc>{SITE}/api/sitemaps/html-{c['_id']}.xml</loc><lastmod>{today}</lastmod></sitemap>")
     return xml_resp('<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + "".join(items) + "</sitemapindex>")
+
+
+SITE_PAGES = (
+    ("/", "daily", "1.0", "Tide home: beach of the day, live tide times, sea temperatures, leagues of the warmest, cleanest, most polluted and most beautiful beaches"),
+    ("/map", "daily", "0.9", "coastal map of every beach worldwide with photos, webcams, dog-friendly, accessible, lifeguard, shipwreck, shark, sewage and sea-temperature layers"),
+    ("/beaches", "daily", "0.8", "beach list: every country and region with beaches on Tide"),
+    ("/sitemap", "weekly", "0.5", "site map: a readable list of every country, region and beach on Tide"),
+    ("/stories", "daily", "0.6", "story of the day archive: true beach stories and history from around the world"),
+    ("/tidal-walks", "weekly", "0.6", "tidal walks: walks to islands and causeways you can only reach at low tide"),
+    ("/cams", "hourly", "0.6", "live beach webcams from around the world"),
+    ("/sunset-cams", "hourly", "0.5", "live webcams on beaches where the sun is setting right now"),
+    ("/sunrise-cams", "hourly", "0.5", "live webcams on beaches where the sun is rising right now"),
+    ("/privacy", "yearly", "0.2", "privacy policy for Tide"),
+    ("/data-deletion", "yearly", "0.2", "how to delete your Tide account and data"),
+)
+
+
+@api.get("/sitemaps/site.xml")
+async def site_sitemap():
+    urls = [f"{xml_comment(f'{path}: {what}')}<url><loc>{SITE}{path}</loc><changefreq>{freq}</changefreq><priority>{pri}</priority></url>" for path, freq, pri, what in SITE_PAGES]
+    for k, c in COLLECTIONS.items():
+        note = xml_comment(f"collection {k}: {c['title']}, {c.get('blurb') or ''}")
+        urls.append(f"{note}<url><loc>{SITE}/collections/{k}</loc><changefreq>daily</changefreq><priority>0.6</priority></url>")
+    urls.append(f"{xml_comment('plain HTML index of every country with beaches')}<url><loc>{HTML_BASE}</loc><changefreq>weekly</changefreq></url>")
+    return xml_resp(SITEMAP_NS + xml_comment("every public page on tide.cool; beach, country and region pages are in the per-country sitemaps") + "".join(urls) + "</urlset>")
 
 
 @api.get("/sitemaps/places.xml")
@@ -2470,7 +2496,8 @@ async def places_sitemap():
             urls.append(f"{xml_comment(f'beaches in {parts[-1]}')}<url><loc>{SITE}/beaches/{c}</loc><changefreq>daily</changefreq><priority>0.6</priority></url>")
             urls.append(f"{xml_comment(f'beaches in {parts[-1]}, plain HTML list')}<url><loc>{HTML_BASE}/beaches/{c}</loc><changefreq>weekly</changefreq></url>")
         if r:
-            urls.append(f"{xml_comment(f'beaches in {parts[-2] if len(parts) > 1 else r}, {parts[-1]}: {g[chr(110)]:,} beaches')}<url><loc>{SITE}/beaches/{c}/{r}</loc><changefreq>daily</changefreq><priority>0.5</priority></url>")
+            note = xml_comment(f"beaches in {parts[-2] if len(parts) > 1 else r}, {parts[-1]}: {g['n']:,} beaches")
+            urls.append(f"{note}<url><loc>{SITE}/beaches/{c}/{r}</loc><changefreq>daily</changefreq><priority>0.5</priority></url>")
     urls.insert(0, f"{xml_comment('every country with beaches, plain HTML')}<url><loc>{HTML_BASE}</loc><changefreq>weekly</changefreq></url>")
     return xml_resp(SITEMAP_NS + "".join(urls) + "</urlset>")
 
