@@ -146,7 +146,7 @@ function LakeTemp({ b }: { b: BeachData }) {
   }, [b.lat, b.lon]);
   return <>
     <p data-testid="beach-page-lake-temp" className="rounded-2xl bg-[#070F18]/70 p-3"><Droplets size={14} className="mb-1 text-[#38BDF8]" />{t?.temp != null ? `≈ ${Math.round(t.temp)}°C` : "–"}<span className="block text-[11px] text-[#8BA2B9]">lake temperature, estimated</span></p>
-    <p className="rounded-2xl bg-[#070F18]/70 p-3 text-[12px] text-[#C9DCEC]"><Waves size={14} className="mb-1 text-[#38BDF8]" />{t?.icy ? "may be frozen or near freezing" : "no sea swell"}<span className="block text-[11px] text-[#8BA2B9]">from the last 30 days of air temperatures</span></p>
+    <p className="rounded-2xl bg-[#070F18]/70 p-3 text-[12px] text-[#C9DCEC]"><Waves size={14} className="mb-1 text-[#38BDF8]" />{t?.icy ? "may be frozen or near freezing" : "no sea swell"}<span className="block text-[11px] text-[#8BA2B9]">from the last 30 days of air temperatures · Open-Meteo, CC BY 4.0</span></p>
   </>;
 }
 

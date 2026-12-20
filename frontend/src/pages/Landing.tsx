@@ -31,6 +31,7 @@ import { StoryOfTheDay } from "../components/StoryOfTheDay";
 import { WreckOfTheDay } from "../components/WreckOfTheDay";
 import { LovedLakeBeaches } from "../components/LovedLakeBeaches";
 import { WaterLeague } from "../components/WaterLeague";
+import { CoastlineLeague } from "../components/CoastlineLeague";
 import { IceSwimClub } from "../components/IceSwimClub";
 import { SnorkelPicks } from "../components/SnorkelPicks";
 import { SurfClassics } from "../components/SurfClassics";
@@ -73,17 +74,24 @@ function useBeachSlides(focus: FocusPlace | null) {
 }
 
 const SOURCES: [string, string, string][] = [
-  ["tides, weather, sea temperature and waves", "Open-Meteo", "https://open-meteo.com/"],
-  ["beaches, map, facilities, walks, pubs and cafés", "© OpenStreetMap contributors", "https://www.openstreetmap.org/copyright"],
+  ["tides, weather, sea and lake temperatures (CC BY 4.0)", "Open-Meteo", "https://open-meteo.com/"],
+  ["beaches, map, facilities, walks, wrecks, pubs and cafés (ODbL)", "© OpenStreetMap contributors", "https://www.openstreetmap.org/copyright"],
   ["beach list and places", "Wikidata", "https://www.wikidata.org/"],
-  ["photos", "Wikimedia Commons", "https://commons.wikimedia.org/"],
-  ["stories and fun facts", "Wikipedia", "https://www.wikipedia.org/"],
+  ["photos, each credited to its author and licence", "Wikimedia Commons", "https://commons.wikimedia.org/"],
+  ["stories, wrecks and fun facts (CC BY-SA 4.0)", "Wikipedia", "https://www.wikipedia.org/"],
   ["live webcams", "Windy.com", "https://www.windy.com/webcams"],
   ["rain radar", "RainViewer", "https://www.rainviewer.com/"],
   ["aurora forecast", "NOAA Space Weather Prediction Center", "https://www.swpc.noaa.gov/"],
   ["walking routes", "Waymarked Trails", "https://hiking.waymarkedtrails.org/"],
   ["travel times", "FOSSGIS OSRM routing", "https://routing.openstreetmap.de/"],
   ["place names", "Nominatim, GeoNames and BigDataCloud", "https://nominatim.org/"],
+  ["bathing water ratings, Europe (CC BY 4.0)", "European Environment Agency", "https://www.eea.europa.eu/en/topics/in-depth/bathing-water"],
+  ["bathing water ratings, Scotland and Northern Ireland (OGL)", "SEPA and DAERA", "https://www.sepa.org.uk/environment/water/bathing-waters/"],
+  ["bathing water ratings, Ireland (CC BY 4.0)", "EPA Ireland, beaches.ie", "https://www.beaches.ie/"],
+  ["live sewage overflows, England (CC BY 4.0)", "water companies via Stream", "https://www.streamwaterdata.co.uk/"],
+  ["live sewage overflows, Wales and Scotland (OGL)", "Welsh Water and Scottish Water", "https://www.scottishwater.co.uk/"],
+  ["pollution and beach headlines, © each publisher", "Google News", "https://news.google.com/"],
+  ["coastline lengths (public domain)", "CIA World Factbook", "https://www.cia.gov/the-world-factbook/"],
 ];
 
 function BeachCount() {
@@ -185,6 +193,7 @@ export default function Landing() {
           {!focus && <SwimLeague className="mt-3" />}
           {!focus && <VisitLeague className="mt-3" />}
           {!focus && <WaterLeague className="mt-3" />}
+          {!focus && <CoastlineLeague className="mt-3" />}
           {!focus && <FunFactsGrid className="mt-3" />}
           {!focus && <LongestBeach className="mt-3" />}
           {!focus && <StoryOfTheDay className="mt-3" />}

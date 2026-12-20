@@ -17,7 +17,7 @@ import uuid
 from collections import Counter
 from contextlib import suppress
 from datetime import datetime, timedelta, timezone
-from html import escape
+from html import escape, unescape
 from pathlib import Path
 from typing import Optional
 from urllib.parse import unquote, quote, urlparse
@@ -2196,6 +2196,10 @@ async def beach_page(slug: str):
             return
         if sea is False:
             return
+        if sea is None:
+            c = await conds()
+            if not c or c.get("water_temp") is not None or c.get("wave_height") is not None:
+                return
         b.update(tide_ok=sea is not None, **({} if sea else {"inland": True}))
         await db.beaches.update_one({"slug": slug}, {"$set": {"tide_ok": sea is not None, **({} if sea else {"inland": True})}})
     conditions, _, _ = await asyncio.gather(conds(), photos_for_visit(b) if b.get("photos_version") != PHOTOS_VERSION else asyncio.sleep(0), tide_check())
@@ -2267,9 +2271,26 @@ async def another_beach(exclude: str = Query(default="", max_length=120)):
 SITEMAP_PAGE = 10000
 
 
+
+def sitemap_title(x: dict, d: dict) -> str:
+    t = re.sub(r"^File:|\.(jpe?g|png|webp|tiff?)$", "", x.get("title") or "", flags=re.I).replace("_", " ").strip()
+    return (t or d.get("name") or "beach photo")[:150]
+
+
+def sitemap_credit(x: dict) -> str:
+    lic = x.get("license") or ""
+    who = x.get("artist") or "Wikimedia Commons contributor"
+    return (f"Public domain, by {who}" if re.search(r"public domain|^pd|cc0", lic, re.I) else f"© {who}{', ' + lic if lic else ''}, via Wikimedia Commons")[:200]
+
+
+def sitemap_license(x: dict) -> str:
+    m = re.match(r"CC[ -](BY(?:-SA|-ND|-NC|-NC-SA|-NC-ND)?)[ -]?(\d\.\d)?", x.get("license") or "", re.I)
+    return f"<image:license>https://creativecommons.org/licenses/{m.group(1).lower()}/{m.group(2) or '4.0'}/</image:license>" if m else ""
+
+
 @api.get("/sitemap-index.xml")
 async def sitemap_index():
-    pages = max(1, math.ceil(await db.beaches.count_documents({"unnamed": {"$ne": True}, "naturist": {"$ne": True}}) / SITEMAP_PAGE))
+    pages = max(1, math.ceil(await db.beaches.count_documents({"naturist": {"$ne": True}}) / SITEMAP_PAGE))
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     items = ["<sitemap><loc>https://tide.cool/sitemap-pages.xml</loc></sitemap>"] + [
         f"<sitemap><loc>https://tide.cool/api/sitemap-beaches.xml?page={i}</loc><lastmod>{today}</lastmod></sitemap>" for i in range(1, pages + 1)]
@@ -2278,13 +2299,13 @@ async def sitemap_index():
 
 
 @api.get("/sitemap-beaches.xml")
-async def beach_sitemap(page: int = Query(default=1, ge=1, le=60)):
+async def beach_sitemap(page: int = Query(default=1, ge=1, le=200)):
     site = "https://tide.cool"
-    docs = await db.beaches.find({"unnamed": {"$ne": True}, "naturist": {"$ne": True}}, {"_id": 0, "slug": 1, "lat": 1, "lon": 1}).sort("slug", 1).skip((page - 1) * SITEMAP_PAGE).limit(SITEMAP_PAGE).to_list(SITEMAP_PAGE)
+    docs = await db.beaches.find({"naturist": {"$ne": True}}, {"_id": 0, "slug": 1, "name": 1, "lat": 1, "lon": 1}).sort("slug", 1).skip((page - 1) * SITEMAP_PAGE).limit(SITEMAP_PAGE).to_list(SITEMAP_PAGE)
     pics: dict = {}
     if docs:
         async for p in db.beach_photos.find({"slug": {"$gte": docs[0]["slug"], "$lte": docs[-1]["slug"]}, "photos.0": {"$exists": True}},
-                                            {"_id": 0, "slug": 1, "photos.url": 1, "photos.lat": 1, "photos.lon": 1}):
+                                            {"_id": 0, "slug": 1, "photos.url": 1, "photos.lat": 1, "photos.lon": 1, "photos.title": 1, "photos.artist": 1, "photos.license": 1}):
             pics[p["slug"]] = p["photos"]
     urls = []
     if page == 1:
@@ -2293,9 +2314,10 @@ async def beach_sitemap(page: int = Query(default=1, ge=1, le=60)):
         regions = sorted({f'{g["_id"]["c"]}/{g["_id"]["r"]}' for g in rows if g["_id"].get("c") and g["_id"].get("r")})
         urls = [f"<url><loc>{site}/beaches/{c}</loc><changefreq>daily</changefreq><priority>0.6</priority></url>" for c in countries + regions]
     for d in docs:
-        imgs = [x["url"] for x in pics.get(d["slug"], []) if x.get("url", "").startswith("http") and
-                (x.get("lat") is None or km_between((d["lat"], d["lon"]), (x["lat"], x["lon"])) <= 5)][:20]
-        tags = "".join(f"<image:image><image:loc>{xml_escape(u)}</image:loc></image:image>" for u in imgs)
+        imgs = [x for x in pics.get(d["slug"], []) if x.get("url", "").startswith("http") and
+                (x.get("lat") is None or km_between((d["lat"], d["lon"]), (x["lat"], x["lon"])) <= 5)][:1000]
+        tags = "".join(f"<image:image><image:loc>{xml_escape(x['url'])}</image:loc><image:title>{xml_escape(sitemap_title(x, d))}</image:title>"
+                       f"<image:caption>{xml_escape(sitemap_credit(x))}</image:caption>{sitemap_license(x)}</image:image>" for x in imgs)
         urls.append(f"<url><loc>{site}/beach/{d['slug']}</loc><changefreq>daily</changefreq><priority>0.7</priority>{tags}</url>")
     body = ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
             'xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">' + "".join(urls) + "</urlset>")
@@ -2740,6 +2762,98 @@ async def beach_count():
         BEACH_COUNT.update(at=time.time(), n=await db.beaches.estimated_document_count(),
                            countries=len(await db.beaches.distinct("country_slug")))
     return {"beaches": BEACH_COUNT["n"], "countries": BEACH_COUNT["countries"]}
+
+
+COASTLINES = (("Canada", 202080), ("Indonesia", 54716), ("Greenland", 44087), ("Russia", 37653), ("Philippines", 36289), ("Japan", 29751), ("Australia", 25760),
+              ("Norway", 25148), ("United States", 19924), ("New Zealand", 15134), ("China", 14500), ("Greece", 13676), ("United Kingdom", 12429), ("Mexico", 9330),
+              ("Italy", 7600), ("Brazil", 7491), ("Denmark", 7314), ("Turkey", 7200), ("Chile", 6435), ("Croatia", 5835))
+COAST_CACHE: dict = {}
+
+
+@api.get("/coastline-league")
+async def coastline_league():
+    if COAST_CACHE.get("at", 0) > time.time() - 6 * 3600:
+        return COAST_CACHE["data"]
+    counts = {g["_id"]: g["n"] async for g in db.beaches.aggregate([{"$match": {"naturist": {"$ne": True}}}, {"$group": {"_id": "$country_slug", "n": {"$sum": 1}}}])}
+    alias = {"turkey": ("turkey", "turkiye", "türkiye"), "united-states": ("united-states", "united-states-of-america")}
+    items = []
+    for name, km in COASTLINES:
+        slug = slugify(name)
+        found = next((a for a in alias.get(slug, (slug,)) if counts.get(a)), None)
+        items.append({"country": name, "km": km, "slug": found, "beaches": counts.get(found, 0) if found else 0})
+    data = {"items": items, "source": "CIA World Factbook", "source_url": "https://www.cia.gov/the-world-factbook/field/coastline/country-comparison/", "license": "Public domain"}
+    COAST_CACHE.update(at=time.time(), data=data)
+    return data
+
+
+class CreditsIn(BaseModel):
+    urls: list[str] = Field(max_length=80)
+
+
+COMMONS_FILE = re.compile(r"(?:upload|thumb)\.wikimedia\.org/wikipedia/commons/(?:thumb/)?[0-9a-f]/[0-9a-f]{2}/([^/?#]+)")
+
+
+def strip_html(t: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", unescape(t or ""))).strip()
+
+
+def fixed_credit(u: str) -> Optional[dict]:
+    if re.search(r"windy\.com|webcams\.travel", u):
+        return {"credit": "Windy.com webcam", "copyright": "© webcam owner, via Windy.com", "page": "https://www.windy.com/webcams"}
+    if "images.unsplash.com" in u:
+        return {"credit": "Unsplash", "copyright": "Photo via Unsplash, Unsplash License", "license": "Unsplash License", "license_url": "https://unsplash.com/license", "page": "https://unsplash.com/"}
+    if "images.pexels.com" in u:
+        return {"credit": "Pexels", "copyright": "Photo via Pexels, Pexels License", "license": "Pexels License", "license_url": "https://www.pexels.com/license/", "page": "https://www.pexels.com/"}
+    if "/api/" in u and ("tide" in u or "/files/" in u or "/media/" in u):
+        return {"credit": "Tide member", "copyright": "© the Tide member who shared it", "page": "https://tide.cool/"}
+    return None
+
+
+@api.post("/image-credits")
+async def image_credits(body: CreditsIn):
+    out, files = {}, {}
+    for u in body.urls[:80]:
+        if (f := fixed_credit(u)):
+            out[u] = f
+        elif (m := COMMONS_FILE.search(u)):
+            files.setdefault(unquote(m.group(1)).replace("_", " "), []).append(u)
+    if files:
+        saved = {d["_id"]: d async for d in db.image_credits.find({"_id": {"$in": list(files)}})}
+        missing = [f for f in files if f not in saved]
+        if missing and WIKIMEDIA_PAUSE["until"] < time.time():
+            try:
+                async with httpx.AsyncClient(timeout=15, headers=OSM_HEADERS) as client:
+                    for i in range(0, len(missing), 40):
+                        r = await client.get("https://commons.wikimedia.org/w/api.php", params={"action": "query", "format": "json", "prop": "imageinfo", "iiprop": "extmetadata",
+                                                                                              "titles": "|".join(f"File:{f}" for f in missing[i:i + 40])})
+                        if r.status_code == 429:
+                            WIKIMEDIA_PAUSE["until"] = time.time() + 300
+                            break
+                        q = r.json().get("query") or {}
+                        norm = {n["to"]: n["from"] for n in q.get("normalized") or []}
+                        for pg in (q.get("pages") or {}).values():
+                            meta = ((pg.get("imageinfo") or [{}])[0]).get("extmetadata") or {}
+                            title = pg.get("title", "")
+                            name = norm.get(title, title).removeprefix("File:").replace("_", " ")
+                            v = lambda k: strip_html((meta.get(k) or {}).get("value", ""))[:200]
+                            doc = {"_id": name, "artist": v("Artist") or None, "credit": v("Credit") or None, "license": v("LicenseShortName") or None,
+                                   "license_url": v("LicenseUrl") or None, "title": v("ObjectName") or name.rsplit(".", 1)[0], "at": time.time(),
+                                   "page": f"https://commons.wikimedia.org/wiki/{quote(('File:' + name).replace(' ', '_'))}"}
+                            saved[name] = doc
+                            await db.image_credits.update_one({"_id": name}, {"$set": doc}, upsert=True)
+            except (httpx.HTTPError, ValueError) as exc:
+                logger.info("image credits: %s", exc)
+        for f, urls in files.items():
+            d = saved.get(f)
+            if not d:
+                continue
+            pd = re.search(r"public domain|^pd|cc0", d.get("license") or "", re.I)
+            info = {"title": d.get("title"), "artist": d.get("artist"), "license": d.get("license"), "license_url": d.get("license_url"), "page": d["page"],
+                    "credit": d.get("artist") or "Wikimedia Commons contributor",
+                    "copyright": f"Public domain{', by ' + d['artist'] if d.get('artist') else ''}" if pd else f"© {d.get('artist') or 'Wikimedia Commons contributor'}{', ' + d['license'] if d.get('license') else ''}"}
+            for u in urls:
+                out[u] = info
+    return {"credits": out}
 
 
 @api.get("/coldest-beach")
@@ -6359,7 +6473,9 @@ async def water_near(lat: float, lon: float) -> dict:
     here = (lat, lon)
     bws = [d for d in await db.bathing_waters.find(near_box(lat, lon, 2), {"_id": 0}).to_list(60) if km_between(here, (d["lat"], d["lon"])) <= 2]
     bw = min(bws, key=lambda d: km_between(here, (d["lat"], d["lon"])), default=None)
-    ofs = [o for o in await db.overflows.find(near_box(lat, lon, SPILL_KM), {"_id": 0}).to_list(500) if km_between(here, (o["lat"], o["lon"])) <= SPILL_KM]
+    fresh = datetime.now(timezone.utc) - timedelta(hours=6)
+    ofs = [o for o in await db.overflows.find({**near_box(lat, lon, SPILL_KM), "at": {"$gte": fresh}}, {"_id": 0}).to_list(500) if km_between(here, (o["lat"], o["lon"])) <= SPILL_KM]
+    live = [o for o in ofs if o.get("status") in (0, 1)]
     year0 = datetime(now.year, 1, 1)
     spills = [e for e in await db.overflow_events.find({**near_box(lat, lon, SPILL_KM), "start": {"$gte": year0}}, {"_id": 0, "lat": 1, "lon": 1}).to_list(5000)
               if km_between(here, (e["lat"], e["lon"])) <= SPILL_KM]
@@ -6367,10 +6483,12 @@ async def water_near(lat: float, lon: float) -> dict:
         return {"company": o["company"], "water": o.get("water") or None, "km": round(km_between(here, (o["lat"], o["lon"])), 1), "start": iso(o.get("start")), "end": iso(o.get("end"))}
     spilling = sorted((row(o) for o in ofs if o.get("status") == 1), key=lambda r: r["km"])
     recent = sorted((row(o) for o in ofs if o.get("status") != 1 and isinstance(o.get("end"), datetime) and o["end"].replace(tzinfo=timezone.utc) > now - timedelta(hours=48)), key=lambda r: r["km"])
-    monitored = bool(ofs) or await db.overflows.count_documents(near_box(lat, lon, 25), limit=1) > 0
-    level = "danger" if spilling or (bw and (bw.get("advice") or bw.get("cls") == "Poor")) else "caution" if recent or (bw and bw.get("cls") == "Sufficient") else "ok" if bw or monitored else "unknown"
+    monitored = bool(live) or await db.overflows.count_documents({**near_box(lat, lon, 25), "at": {"$gte": fresh}, "status": {"$in": [0, 1]}}, limit=1) > 0
+    rated_ok = bool(bw and bw.get("cls") in ("Excellent", "Good"))
+    level = "danger" if spilling or (bw and (bw.get("advice") or bw.get("cls") == "Poor")) else "caution" if recent or (bw and bw.get("cls") == "Sufficient") \
+        else "ok" if rated_ok else "clear" if live else "unknown"
     return {"level": level, "bathing": bw and {k: bw.get(k) for k in ("name", "country", "cls", "year", "hist", "url", "source", "advice", "latest_sample")},
-            "spilling": spilling[:6], "recent": recent[:6], "spills_year": len(spills), "overflows": len(ofs), "monitored": monitored, "year": now.year, "km": SPILL_KM}
+            "spilling": spilling[:6], "recent": recent[:6], "spills_year": len(spills), "overflows": len(ofs), "offline": len(ofs) - len(live), "monitored": monitored, "year": now.year, "km": SPILL_KM}
 
 
 @api.get("/beach-pages/{slug}/water-quality")

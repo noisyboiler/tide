@@ -21,7 +21,7 @@ export function WreckOfTheDay({ className = "" }: { className?: string }) {
           <p className="mt-2 flex flex-wrap gap-x-4 font-mono text-[11px]">
             {w.beach && <Link to={`/beach/${w.beach.slug}`} data-testid="wreck-of-the-day-beach" className="text-[#7DD3FC] hover:underline">{w.beach.km} km from {w.beach.name} →</Link>}
             {w.depth && <span className="text-[#8BA2B9]">depth {w.depth}</span>}
-            {w.story.url && <a href={w.story.url} target="_blank" rel="noreferrer" data-testid="wreck-of-the-day-source" className="text-[#8BA2B9] hover:text-white">source</a>}
+            {w.story.url && <a href={w.story.url} target="_blank" rel="noreferrer" data-testid="wreck-of-the-day-source" className="text-[#8BA2B9] hover:text-white">Wikipedia, CC BY-SA 4.0</a>}
             <Link to="/map" data-testid="wreck-of-the-day-map" className="text-[#CBD5E1] hover:underline">wreck map</Link>
           </p>
         </div>
