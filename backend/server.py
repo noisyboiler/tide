@@ -1209,9 +1209,11 @@ async def hide_docs(docs: list, reason: str) -> int:
         await db.beaches_hidden.insert_many(docs, ordered=False)
     except Exception as exc:
         logger.info("hidden insert partial: %s", str(exc)[:120])
-    await db.beaches.delete_many({"_id": {"$in": [d["_id"] for d in docs]}})
+    ids = [d["_id"] for d in docs]
+    kept = [x["_id"] for x in await db.beaches_hidden.find({"_id": {"$in": ids}}, {"_id": 1}).to_list(len(ids))]
+    await db.beaches.delete_many({"_id": {"$in": kept}})
     BEACH_COUNT.clear()
-    return len(docs)
+    return len(kept)
 
 
 async def hide_beaches_at(lat: float, lon: float, r: float) -> None:
@@ -2176,7 +2178,8 @@ async def beach_page(slug: str):
         raise HTTPException(404, "We couldn't find that beach")
     here = (b["lat"], b["lon"])
     photos = sorted(((km_between(here, (x["lat"], x["lon"])), x) for x in LOCATED), key=lambda t: t[0])
-    picked = [{**{k: x[k] for k in SCENE_KEYS if x.get(k) is not None}, "km": round(d, 1)} for d, x in photos if d <= 40][:8]
+    reach = 1.5 if b.get("naturist") else 40
+    picked = [{**{k: x[k] for k in SCENE_KEYS if x.get(k) is not None}, "km": round(d, 1)} for d, x in photos if d <= reach][:8]
     ups = await db.coastal_photos.find({"is_deleted": False, "lat": {"$gte": b["lat"] - 0.36, "$lte": b["lat"] + 0.36}}, {"_id": 0}).limit(200).to_list(200)
     ups = [p for p in ups if p.get("lon") is not None and km_between(here, (p["lat"], p["lon"])) <= 40][:8]
     owners = {u["user_id"]: u async for u in db.users.find({"user_id": {"$in": [p["owner_id"] for p in ups]}}, {"_id": 0, "user_id": 1, "name": 1, "handle": 1})}
@@ -2196,9 +2199,10 @@ async def beach_page(slug: str):
 async def beach_gallery(b: dict) -> list[dict]:
     stored = (await db.beach_photos.find_one({"slug": b["slug"]}, {"_id": 0, "photos": 1}) or {}).get("photos", [])
     here = (b["lat"], b["lon"])
-    near = sorted((x for x in LOCATED if km_between(here, (x["lat"], x["lon"])) <= 5), key=lambda x: km_between(here, (x["lat"], x["lon"])))
+    reach = 1.5 if b.get("naturist") else 5
+    near = sorted((x for x in LOCATED if km_between(here, (x["lat"], x["lon"])) <= reach), key=lambda x: km_between(here, (x["lat"], x["lon"])))
     ups = await db.coastal_photos.find({"is_deleted": False, "lat": {"$gte": b["lat"] - 0.05, "$lte": b["lat"] + 0.05}}, {"_id": 0}).limit(50).to_list(50)
-    shared = [{"url": file_url(p["storage_path"]), "title": p.get("place", "")} for p in ups if p.get("lon") is not None and km_between(here, (p["lat"], p["lon"])) <= 5]
+    shared = [{"url": file_url(p["storage_path"]), "title": p.get("place", "")} for p in ups if p.get("lon") is not None and km_between(here, (p["lat"], p["lon"])) <= reach]
     return shared + await no_people([p for p in stored if p.get("quality")] + near + [p for p in stored if not p.get("quality")])
 
 
@@ -2582,6 +2586,20 @@ async def beach_story_line(slug: str):
     return {"status": "searching"}
 
 
+VISIT_CACHE: dict = {}
+
+
+@api.get("/most-visited")
+async def most_visited():
+    if VISIT_CACHE.get("at", 0) > time.time() - 600:
+        return VISIT_CACHE["data"]
+    rows = await db.beaches.find({"views": {"$gt": 0}, "naturist": {"$ne": True}}, {"_id": 0, "slug": 1, "name": 1, "area": 1, "views": 1}).sort("views", -1).limit(20).to_list(20)
+    data = {"items": [{"slug": r["slug"], "name": r["name"], "area": r.get("area") or "", "count": r["views"]} for r in rows],
+            "total": sum([r["views"] for r in rows])}
+    VISIT_CACHE.update(at=time.time(), data=data)
+    return data
+
+
 @api.get("/secret-beaches")
 async def secret_beaches(all: bool = False):
     today = datetime.now(timezone.utc).date().isoformat()
@@ -2717,6 +2735,7 @@ def nude_key(lat: float, lon: float) -> str:
 
 
 NUDE_PHOTO_JOBS: set = set()
+NUDE_KNOWN: set = set()
 SHORE_TITLE = re.compile(r"(?i)beach|plage|strand|playa|praia|spiaggia|plaża|paralia|sea\b|coast|shore|dune|bay\b|baie|bahia|cala|calanque|cove|mer\b|mar\b|meer|côte|costa|küste|ocean|sand")
 NOT_SHORE = re.compile(r"(?i)gare|station|railway|church|église|kirche|map|carte|plan\b|logo|sign|panneau|hotel|street|rue\b|interior")
 
@@ -2740,10 +2759,9 @@ async def naturist_extras(rows: list) -> list:
     cands, jobs = {}, 0
     for r in rows:
         k = nude_key(r["lat"], r["lon"])
-        b = await db.beaches.find_one({"lat": {"$gte": r["lat"] - 0.01, "$lte": r["lat"] + 0.01}, "lon": {"$gte": r["lon"] - 0.015, "$lte": r["lon"] + 0.015}},
-                                      {"_id": 0, "slug": 1, "photo_count": 1}, sort=[("photo_count", -1)])
+        b = await beach_at(r["lat"], r["lon"])
         own = []
-        if not b:
+        if not b and nude_key(r["lat"], r["lon"]) in {nude_key(w["lat"], w["lon"]) for w in NUDE_WORLD.get("rows") or []} | NUDE_KNOWN:
             made = await remember_beaches([{"name": r["name"] if r["name"] != "naturist beach" else "Naturist beach", "lat": r["lat"], "lon": r["lon"], "naturist": True}], fetch=False)
             b = {"slug": made[0]["slug"]} if made else None
         if b:
@@ -2837,12 +2855,20 @@ async def on_sea(rows: list) -> list:
     return [r for r in rows if any(cell(r["lat"] + da, r["lon"] + do) in sea for da in (-GRID, 0, GRID) for do in (-GRID, 0, GRID))]
 
 
+async def beach_at(lat: float, lon: float, km: float = 0.6) -> Optional[dict]:
+    d = km / 111
+    near = await db.beaches.find({"lat": {"$gte": lat - d, "$lte": lat + d}, "lon": {"$gte": lon - d * 2, "$lte": lon + d * 2}},
+                                 {"_id": 0, "slug": 1, "lat": 1, "lon": 1, "photo_count": 1}).to_list(50)
+    near = [(km_between((lat, lon), (b["lat"], b["lon"])), b) for b in near]
+    near = [t for t in near if t[0] <= km]
+    return min(near, key=lambda t: t[0])[1] if near else None
+
+
 async def naturist_slugs(rows: list) -> None:
     for r in rows:
         if r.get("slug"):
             continue
-        b = await db.beaches.find_one({"lat": {"$gte": r["lat"] - 0.01, "$lte": r["lat"] + 0.01}, "lon": {"$gte": r["lon"] - 0.015, "$lte": r["lon"] + 0.015}},
-                                      {"_id": 0, "slug": 1}, sort=[("photo_count", -1)])
+        b = await beach_at(r["lat"], r["lon"])
         if not b:
             made = await remember_beaches([{"name": r["name"] if r["name"] != "naturist beach" else "Naturist beach", "lat": r["lat"], "lon": r["lon"], "naturist": True}], fetch=False)
             b = made[0] if made else None
@@ -2904,6 +2930,7 @@ async def naturist_beaches(lat: Optional[float] = Query(None, ge=-90, le=90), lo
     rows = await on_sea(rows)
     rows.sort(key=lambda r: (r["km"] if r["km"] is not None else 0, r["name"]))
     rows = rows[:40]
+    NUDE_KNOWN.update(nude_key(r["lat"], r["lon"]) for r in rows)
     NUDIST_CACHE[key] = (time.time(), rows)
     return {"items": await naturist_extras([dict(r) for r in rows]), "near": bool(key)}
 

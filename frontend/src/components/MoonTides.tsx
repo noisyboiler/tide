@@ -19,8 +19,32 @@ function MoonDisc({ lit, waxing, south }: { lit: number; waxing: boolean; south:
 
 const day = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric" });
 
+const PHASES: [string, string][] = [
+  ["new moon", "the moon sits between the Earth and the Sun, so its lit side faces away and it is almost invisible"],
+  ["waxing crescent", "a thin sliver of light that grows each night. waxing means growing"],
+  ["first quarter", "half the disc is lit. it is a quarter of the way round its orbit, not a quarter lit"],
+  ["waxing gibbous", "more than half lit and still growing. gibbous comes from the Latin for humped"],
+  ["full moon", "the Earth sits between the Sun and the moon, so the whole face is lit"],
+  ["waning gibbous", "more than half lit but shrinking. waning means shrinking"],
+  ["last quarter", "the other half of the disc is lit, three quarters of the way round its orbit"],
+  ["waning crescent", "a thin sliver that shrinks each morning before the next new moon"],
+];
+
+function MoonNames() {
+  return (
+    <div data-testid="moon-names" className="mt-3 rounded-xl border border-[#C4B5FD]/20 bg-[#070F18]/60 p-3">
+      <ul className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
+        {PHASES.map(([n, t]) => <li key={n} className="text-xs text-[#C9DCEC]"><b className="text-[#DDD6FE]">{n}</b>: {t}</li>)}
+      </ul>
+      <p className="mt-2 text-[11px] text-[#8BA2B9]">new and full moons bring spring tides with the biggest range, and quarter moons bring smaller neap tides.{" "}
+        <a href="https://en.wikipedia.org/wiki/Lunar_phase" target="_blank" rel="noreferrer" data-testid="moon-names-link" className="text-[#C4B5FD] hover:underline">more on lunar phases</a></p>
+    </div>
+  );
+}
+
 export function MoonTides({ slug, lat }: { slug: string; lat: number }) {
   const [d, setD] = useState<MoonData | null>(null);
+  const [names, setNames] = useState(false);
   useEffect(() => {
     let live = true;
     setD(null);
@@ -35,13 +59,14 @@ export function MoonTides({ slug, lat }: { slug: string; lat: number }) {
           <MoonDisc lit={d.illumination} waxing={d.waxing} south={lat < 0} />
           <div>
             <p data-testid="moon-phase" className="font-display font-semibold">{d.phase}</p>
-            <p className="font-mono text-[11px] text-[#8BA2B9]">{d.illumination}% lit</p>
+            <p className="font-mono text-[11px] text-[#8BA2B9]">{d.illumination}% lit · <button data-testid="moon-names-toggle" onClick={() => setNames((v) => !v)} className="text-[#C4B5FD] underline-offset-2 hover:underline">what do the names mean?</button></p>
           </div>
         </div>
         {d.moonrise && <p data-testid="moonrise" className="flex items-center gap-2 text-sm"><MoonStar size={15} className="text-[#C4B5FD]" /> moonrise <b className="font-mono">{d.moonrise}</b></p>}
         {d.moonset && <p data-testid="moonset" className="flex items-center gap-2 text-sm"><Moon size={15} className="text-[#8BA2B9]" /> moonset <b className="font-mono">{d.moonset}</b></p>}
         {d.spring_tides && <span data-testid="spring-tides" className="rounded-full bg-[#C4B5FD]/15 px-2.5 py-0.5 font-mono text-[10px] text-[#DDD6FE]">spring tides: bigger range than usual</span>}
       </div>
+      {names && <MoonNames />}
       {d.night_lows.length > 0 && (
         <div className="mt-4">
           <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-[#C4B5FD]">night-time low tides this week</p>

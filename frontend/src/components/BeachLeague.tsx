@@ -62,3 +62,13 @@ export function SwimLeague({ className = "" }: { className?: string }) {
   return <League rows={rows} max={100} title="best swimming league" summary="average swim score out of 100, right now" unit="regions" testid="swim-league" className={className}
     note="each region's beaches averaged on today's sea temperature, waves and daylight. regions need at least 5 scored beaches. an estimate, not a safety check" />;
 }
+
+export function VisitLeague({ className = "" }: { className?: string }) {
+  const [rows, setRows] = useState<LeagueRow[] | null>(null);
+  useEffect(() => {
+    api<{ items: { slug: string; name: string; area: string; count: number }[] }>("/most-visited")
+      .then((r) => setRows(r.items.map((b) => ({ name: `${b.name}${b.area ? ` · ${b.area.split(",").slice(-1)[0].trim()}` : ""}`, slug: b.slug, count: b.count, to: `/beach/${b.slug}` })))).catch(() => setRows([]));
+  }, []);
+  if (!rows?.length) return null;
+  return <League rows={rows} title="most visited beaches" summary="page visits on Tide" unit="beaches" testid="visit-league" className={className} note="how often each beach page has been opened on Tide. updates every few minutes" />;
+}
