@@ -1429,7 +1429,7 @@ async def remember_beaches(rows: list[dict], auto_photos: bool = True, fetch: bo
                 n += 1
                 slug = f"{base}-{n}"
             doc = {"slug": slug, "name": row["name"], "area": row.get("area", ""), "lat": lat, "lon": lon, "created_at": now_iso(),
-                   **place_slugs(row.get("area", "")), "auto_photos": auto_photos, **{k: True for k in ("inland", "unnamed") if row.get(k)}, **({"naturist": True} if re.search(NUDE_NAME, row["name"]) else {})}
+                   **place_slugs(row.get("area", "")), "auto_photos": auto_photos, **{k: True for k in ("inland", "unnamed") if row.get(k)}, **({"naturist": True} if row.get("naturist") or re.search(NUDE_NAME, row["name"]) else {})}
             try:
                 await db.beaches.insert_one(doc.copy())
                 if fetch:
@@ -2646,6 +2646,9 @@ async def naturist_extras(rows: list) -> list:
         b = await db.beaches.find_one({"lat": {"$gte": r["lat"] - 0.01, "$lte": r["lat"] + 0.01}, "lon": {"$gte": r["lon"] - 0.015, "$lte": r["lon"] + 0.015}},
                                       {"_id": 0, "slug": 1, "photo_count": 1}, sort=[("photo_count", -1)])
         own = []
+        if not b:
+            made = await remember_beaches([{"name": r["name"] if r["name"] != "naturist beach" else "Naturist beach", "lat": r["lat"], "lon": r["lon"], "naturist": True}], fetch=False)
+            b = {"slug": made[0]["slug"]} if made else None
         if b:
             r["slug"] = b["slug"]
             own = ((await db.beach_photos.find_one({"slug": b["slug"]}, {"_id": 0, "photos": 1}) or {}).get("photos") or [])[:6]

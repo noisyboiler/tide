@@ -1,3 +1,4 @@
+import { setNudeMode } from "../lib/secret";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, CalendarDays, CloudRain, Coffee, Crosshair, Info, Loader2, MapPin, Shuffle, TreePalm, Video, Waves, X } from "lucide-react";
@@ -175,6 +176,7 @@ export default function ExploreMap() {
   const [camsOn, setCamsOn] = useState(false);
   const [params, setParams] = useSearchParams();
   const secret = params.get("nude") === "1";
+  useEffect(() => { if (secret) setNudeMode(true); }, [secret]);
   const naturist = secret;
   const [nude, setNude] = useState<NudeSpot | null>(null);
   useEffect(() => { if (!secret) setNude(null); }, [secret]);
@@ -366,7 +368,7 @@ export default function ExploreMap() {
               <Tooltip direction="top" offset={[0, -20]} className="tide-tip"><PinTip b={b} t={t} sc={sc} /><span className="block font-mono text-[9px] text-[#8BA2B9]">right-click or long-press for directions</span></Tooltip>
               <Popup className="tide-pop" closeButton={false} offset={[0, -16]}>
                 <span className="flex flex-col gap-1.5 p-1">
-                  <b className="text-sm">{b.name}</b>
+                  <a href={`/beach/${b.slug}`} onClick={(e) => { e.preventDefault(); navigate(`/beach/${b.slug}`); }} className="text-sm font-bold text-[#070F18] hover:underline">{b.name}</a>
                   <a href={directionsUrl(b.lat, b.lon, b.name)} target="_blank" rel="noreferrer" data-testid={`map-pin-directions-${b.slug}`} className="font-mono text-[11px] text-[#0369A1] underline">directions</a>
                   <a href={`/beach/${b.slug}`} onClick={(e) => { e.preventDefault(); navigate(`/beach/${b.slug}`); }} className="font-mono text-[11px] text-[#0369A1] underline">open beach page</a>
                 </span>

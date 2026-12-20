@@ -1,3 +1,5 @@
+import { nudeMode } from "../lib/secret";
+import { NaturistArt } from "../components/NaturistArt";
 import { useEffect, useRef, useState } from "react";
 import { SafetyBadge } from "../components/SafetyBadge";
 import { Link, useParams } from "react-router-dom";
@@ -256,6 +258,10 @@ export default function BeachPage() {
           <DayTides b={b} />
           <Conditions b={b} />
         </div>
+        {nudeMode() && <section data-testid="beach-page-naturist-art" className="mt-10">
+          <p className="font-mono text-[10px] uppercase tracking-[0.25em] text-[#FDBA74]">naturist mode</p>
+          <NaturistArt big />
+        </section>}
         <BeachWeather lat={b.lat} lon={b.lon} name={b.name} />
         <BeachPlanner slug={b.slug} name={b.name} />
         <BeachAccess slug={b.slug} />

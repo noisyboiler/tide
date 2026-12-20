@@ -111,7 +111,8 @@ export function NaturistCard({ s, onClose }: { s: NudeSpot; onClose: () => void 
         : <div className="h-10" />}
       <div className="p-4 pt-2">
         <p className="font-mono text-[10px] uppercase tracking-[0.25em] text-[#FDBA74]">{LABEL[s.nudism] || "naturism allowed"}</p>
-        <p data-testid="map-naturist-card-name" className="mt-0.5 font-display text-lg font-semibold leading-snug">{s.name}</p>
+        {s.slug ? <Link to={`/beach/${s.slug}`} data-testid="map-naturist-card-name" className="mt-0.5 block font-display text-lg font-semibold leading-snug hover:text-[#FDBA74]">{s.name} →</Link>
+          : <p data-testid="map-naturist-card-name" className="mt-0.5 font-display text-lg font-semibold leading-snug">{s.name}</p>}
         <CardTides lat={s.lat} lon={s.lon} />
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <NaturistCam lat={s.lat} lon={s.lon} testId="map-naturist-card-cam" />

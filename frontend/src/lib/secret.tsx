@@ -1,11 +1,12 @@
 import { useEffect } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 
 const WORDS = ["nude", "naughty"];
+export const nudeMode = () => sessionStorage.getItem("tide-nude") === "1";
+export const setNudeMode = (on: boolean) => (on ? sessionStorage.setItem("tide-nude", "1") : sessionStorage.removeItem("tide-nude"));
 
 export function useSecretWords() {
   const navigate = useNavigate();
-  const { pathname, search } = useLocation();
   useEffect(() => {
     let typed = "";
     const onKey = (e: KeyboardEvent) => {
@@ -15,12 +16,13 @@ export function useSecretWords() {
       typed = (typed + e.key.toLowerCase()).slice(-12);
       if (!WORDS.some((w) => typed.endsWith(w))) return;
       typed = "";
-      if (pathname === "/map" && new URLSearchParams(search).get("nude") === "1") window.location.assign("/");
-      else navigate("/map?nude=1&lat=30&lon=10&z=2");
+      if (nudeMode()) { setNudeMode(false); window.location.assign("/"); return; }
+      setNudeMode(true);
+      navigate("/map?nude=1&lat=30&lon=10&z=2");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [navigate, pathname, search]);
+  }, [navigate]);
 }
 
 export function SecretWords() {
