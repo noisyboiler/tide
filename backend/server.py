@@ -2507,6 +2507,31 @@ def surf_call(c: Optional[dict]) -> tuple[int, str]:
     return 2, "small"
 
 
+SECRET_NAME = r"(?i)\b(secret|hidden|escondid[ao]|secret[ao]|cach[ée]e?|nascost[ao]|segreta|geheim|verborgen|oculta|tajna|skjult|dolda)\b"
+NOT_SECRET = re.compile(r"(?i)puerto escondido|secret harbour|frisbee|parking")
+SECRET_CACHE: dict = {}
+
+
+@api.get("/secret-beaches")
+async def secret_beaches():
+    today = datetime.now(timezone.utc).date().isoformat()
+    if SECRET_CACHE.get("day") == today:
+        return SECRET_CACHE["data"]
+    docs = await db.beaches.find({"name": {"$regex": SECRET_NAME}, "naturist": {"$ne": True}, "unnamed": {"$ne": True}, "inland": {"$ne": True}},
+                                 {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1, "photo_count": 1}).to_list(500)
+    docs = [d for d in await on_sea(docs) if not NOT_SECRET.search(d["name"])]
+    rng = random.Random(today)
+    rng.shuffle(docs)
+    docs.sort(key=lambda d: -min(d.get("photo_count") or 0, 1))
+    rows = []
+    for d in docs[:12]:
+        cover = await beach_cover(d)
+        rows.append({"slug": d["slug"], "name": d["name"], "area": d["area"], "photo": cover["url"] if cover else None})
+    data = {"items": rows, "total": len(docs)}
+    SECRET_CACHE.update(day=today, data=data)
+    return data
+
+
 @api.get("/surf-classics")
 async def surf_classics():
     if SURF_CACHE.get("at", 0) > time.time() - 1800:

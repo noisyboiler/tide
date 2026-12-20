@@ -27,6 +27,7 @@ import { LongestBeach } from "../components/LongestBeach";
 import { IceSwimClub } from "../components/IceSwimClub";
 import { SnorkelPicks } from "../components/SnorkelPicks";
 import { SurfClassics } from "../components/SurfClassics";
+import { SecretBeaches } from "../components/SecretBeaches";
 import { BeachLeague, SwimLeague } from "../components/BeachLeague";
 import { WeatherAmbience } from "../components/WeatherAmbience";
 import { useHomeSpot } from "../components/WeatherNow";
@@ -164,6 +165,7 @@ export default function Landing() {
           {!focus && <IceSwimClub className="mt-3" />}
           {!focus && <SnorkelPicks className="mt-3" />}
           {!focus && <SurfClassics className="mt-3" />}
+          {!focus && <SecretBeaches className="mt-3" />}
           {!focus && <EventsNearMe className="mt-3" />}
           {!focus && <NewsBox topic="surf" className="mt-10" />}
           {!focus && <NewsBox topic="shark" className="mt-3" />}
