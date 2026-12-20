@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import L from "leaflet";
 import { Marker, Tooltip, useMap, useMapEvents } from "react-leaflet";
-import { Navigation, X } from "lucide-react";
+import { Navigation, Search, X } from "lucide-react";
 import { api } from "../lib/api";
 import { directionsUrl } from "../lib/directions";
 import { NaturistCam } from "./NaturistCam";
@@ -55,5 +55,17 @@ export function NaturistCard({ s, onClose }: { s: NudeSpot; onClose: () => void 
       </div>
     </div>
     </div>
+  );
+}
+
+export function NaturistExit() {
+  const [q, setQ] = useState("");
+  useEffect(() => { if (q.trim().toLowerCase() === "nude") window.location.assign("/"); }, [q]);
+  return (
+    <label className="flex w-[min(320px,80vw)] items-center gap-2.5 rounded-full border border-[#FDBA74]/40 bg-[#070F18]/85 px-4 py-2.5 backdrop-blur-xl focus-within:border-[#FDBA74]">
+      <Search size={15} className="shrink-0 text-[#FDBA74]" />
+      <input data-testid="map-naturist-exit-input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="search"
+        aria-label="Search" className="w-full bg-transparent text-sm text-[#F0F9FF] outline-none placeholder:text-[#8BA2B9]" />
+    </label>
   );
 }

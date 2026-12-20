@@ -295,3 +295,7 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - In naturist mode only the naturist pins and hint show: no toolbar, beach and photo pins, legends or other layers.
 - Tapping a naturist pin opens NaturistCard: Commons photo + credit, label, nearest live cam, directions, and a "tides & beach" link.
 - Naturist photos are screened via Commons categories (safe_photo_pages, cached in db.photo_safety) to skip images showing people or nudity.
+
+## 2026-12-20 — "nude" toggles map
+- Typing "nude" in any BeachSearch goes straight to /map?nude=1 (near the visitor if location is known, else a Europe view). NaturistDropdown removed.
+- Naturist map mode shows only naturist pins and a search box at the bottom (NaturistExit); typing "nude" there does a full reload to the home page.

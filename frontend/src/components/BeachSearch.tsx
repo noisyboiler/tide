@@ -3,7 +3,6 @@ import { Loader2, Search, TreePalm, X } from "lucide-react";
 import { SafetyBadge } from "./SafetyBadge";
 import { Link, useNavigate } from "react-router-dom";
 import { thumbOf } from "./RotatingBackground";
-import { NaturistDropdown } from "./NaturistDropdown";
 import { api, mediaUrl } from "../lib/api";
 import { FocusPlace, setFocusPlace, useFocusPlace } from "../lib/focusPlace";
 import { useMyLocation } from "../lib/location";
@@ -19,9 +18,15 @@ export function BeachSearch({ className = "", go = false, small = false }: { cla
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => {
+    if (q.trim().toLowerCase() !== "nude") return;
+    setQ("");
+    navigate(`/map?nude=1${me.lat !== undefined && me.lon !== undefined ? `&lat=${me.lat.toFixed(4)}&lon=${me.lon.toFixed(4)}&z=8` : "&z=5"}`);
+  }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
     clearTimeout(timer.current);
     setResults(null);
-    if (q.trim().length < 2) return;
+    if (q.trim().length < 2 || q.trim().toLowerCase() === "nude") return;
     const bias = me.lat !== undefined && me.lon !== undefined ? `&lat=${me.lat}&lon=${me.lon}` : "";
     timer.current = setTimeout(() => {
       setBusy(true);
@@ -48,7 +53,6 @@ export function BeachSearch({ className = "", go = false, small = false }: { cla
         {busy ? <Loader2 size={15} className="animate-spin text-[#577390]" />
           : q && <button data-testid="beach-search-clear-btn" onClick={() => setQ("")} aria-label="Clear search"><X size={15} className="text-[#8BA2B9]" /></button>}
       </label>
-      {q.trim().toLowerCase() === "nude" && <NaturistDropdown />}
       {results && q.trim().toLowerCase() !== "nude" && (
         <ul data-testid="beach-search-results" className={`tide-rise max-h-[28rem] ${go || small ? "absolute z-40 w-[min(420px,88vw)] left-0 right-0 top-full mt-2 max-h-[70vh]" : "mt-2"} overflow-y-auto rounded-2xl border border-[#1E3A57] bg-[#0B1724]/95 p-1.5 shadow-2xl backdrop-blur-xl`}>
           {results.length === 0 && <li className="px-3 py-2.5 text-xs text-[#8BA2B9]">no beaches found, try another name</li>}
