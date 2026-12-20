@@ -6,7 +6,6 @@ import { Navigation, X } from "lucide-react";
 import { api } from "../lib/api";
 import { directionsUrl } from "../lib/directions";
 import { NaturistCam } from "./NaturistCam";
-import { NaturistArt } from "./NaturistArt";
 import { tidesFor, Tides } from "../lib/tides";
 
 const deviceId = () => {
@@ -83,6 +82,7 @@ export function NaturistLayer({ onCount, onPick }: { onCount: (n: number | null)
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const navigate = useNavigate();
   const pick = (s: WorldSpot) => {
+    if (s.slug) { navigate(`/beach/${s.slug}`); return; }
     api<NudeSpot>(`/naturist-spot?lat=${s.lat}&lon=${s.lon}&name=${encodeURIComponent(s.name)}&nudism=${s.nudism || "yes"}`)
       .then((d) => (d.slug ? navigate(`/beach/${d.slug}`) : onPick(d))).catch(() => onPick({ ...s, km: null, key: "" }));
   };
@@ -92,9 +92,9 @@ export function NaturistLayer({ onCount, onPick }: { onCount: (n: number | null)
         ? <Marker key={`${s.lat},${s.lon}`} position={[s.lat, s.lon]} icon={pin} zIndexOffset={700} eventHandlers={{ click: () => pick(s) }}>
             <Tooltip direction="top" offset={[0, -12]} className="tide-tip"><span data-testid={`map-naturist-pin-${i}`} className="font-mono text-[11px]"><b>{s.name}</b><br />tap to open the beach page</span></Tooltip>
           </Marker>
-        : <CircleMarker key={`${s.lat},${s.lon}`} center={[s.lat, s.lon]} radius={zoom <= 4 ? 4 : 6} eventHandlers={{ click: () => pick(s) }}
-            pathOptions={{ color: "#070F18", weight: 1, fillColor: "#FDBA74", fillOpacity: 0.95 }}>
-            <Tooltip direction="top" offset={[0, -6]} className="tide-tip"><span className="font-mono text-[11px]"><b>{s.name}</b></span></Tooltip>
+        : <CircleMarker key={`${s.lat},${s.lon}`} center={[s.lat, s.lon]} radius={zoom <= 4 ? 6 : 8} eventHandlers={{ click: () => pick(s) }}
+            pathOptions={{ color: "#070F18", weight: 2, fillColor: "#FDBA74", fillOpacity: 0.95 }}>
+            <Tooltip direction="top" offset={[0, -6]} className="tide-tip"><span className="font-mono text-[11px]"><b>{s.name}</b><br />tap to open the beach page</span></Tooltip>
           </CircleMarker>)}
     </>
   );
@@ -120,7 +120,6 @@ export function NaturistCard({ s, onClose }: { s: NudeSpot; onClose: () => void 
           <a href={directionsUrl(s.lat, s.lon, s.name)} target="_blank" rel="noreferrer" data-testid="map-naturist-card-directions" className="flex items-center gap-1 rounded-full border border-[#1E3A57] px-3 py-1.5 font-mono text-[11px] text-[#7DD3FC] hover:border-[#38BDF8]"><Navigation size={11} /> directions</a>
           {s.slug && <Link to={`/beach/${s.slug}`} data-testid="map-naturist-card-beach" className="rounded-full border border-[#1E3A57] px-3 py-1.5 font-mono text-[11px] text-[#C9DCEC] hover:border-[#FDBA74]">tides & beach →</Link>}
         </div>
-        <NaturistArt />
         {s.key && <CardRating key={s.key} s={s} />}
         <p className="mt-3 text-[11px] text-[#8BA2B9]">rules change, follow local signs and be respectful</p>
       </div>

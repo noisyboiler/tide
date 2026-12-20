@@ -1604,6 +1604,11 @@ NORTH_LANE = {
     "russia-north-osm-2026-12": (grid(68.3, 70.5, 28.0, 41.5, 0.5, 1.0) + grid(63.8, 67.0, 32.0, 44.5, 0.5, 1.0) + grid(67.5, 69.8, 44.0, 61.0, 0.5, 1.0)
                                  + grid(66.0, 77.0, 61.0, 113.0, 1.0, 2.0) + grid(69.0, 73.0, 113.0, 180.0, 1.0, 3.0)
                                  + grid(64.0, 67.0, 172.0, 180.0, 1.0, 2.0) + grid(64.0, 67.0, -180.0, -169.0, 1.0, 2.0), ("russia",)),
+    "siberia-osm-2026-12": (grid(73.0, 77.5, 113.0, 160.0, 1.0, 3.0) + grid(77.0, 81.5, 88.0, 108.0, 1.0, 3.0) + grid(61.0, 67.0, -180.0, -172.0, 1.0, 2.0)
+                            + grid(61.0, 66.0, 168.0, 180.0, 1.0, 2.0) + grid(58.0, 62.5, 150.0, 170.0, 1.0, 2.0) + grid(50.8, 60.0, 155.0, 164.5, 1.0, 1.5)
+                            + grid(53.0, 60.0, 135.0, 155.0, 1.0, 2.0) + grid(44.5, 54.5, 136.0, 142.0, 1.0, 1.5) + grid(43.3, 50.9, 145.3, 156.7, 0.8, 1.5), ("russia",)),
+    "kara-sea-osm-2026-12": (grid(69.5, 77.2, 51.0, 69.5, 1.0, 2.0) + grid(66.0, 81.0, 60.0, 100.0, 1.0, 2.0), ("russia",)),
+    "north-korea-osm-2026-12": (grid(38.6, 42.4, 127.4, 130.8, 0.5, 0.6) + grid(37.6, 40.1, 124.1, 126.0, 0.5, 0.6), ("korea", "조선", "dprk")),
     "greenland-all-osm-2026-12": (grid(59.6, 78.0, -74.0, -44.0, 1.0, 2.0) + grid(59.6, 72.0, -44.0, -18.0, 1.0, 2.0) + grid(72.0, 84.0, -74.0, -11.0, 1.0, 3.0), ("greenland",)),
 }
 SLOW_RUNS = {**{k: 6 for k in NORTH_LANE}, "greenland-osm-2026-12": 6, "baltic-osm-2026-12": 8, "alaska-osm-2026-12": 6, "antarctica-osm-2026-12": 6, "russia-osm-2026-12": 6, **{k: 20 for k in ASIA_LANE}, "africa-osm-2026-12": 20, **{k: 20 for k in PACIFIC_LANE}, "italy-osm-2026-12": 20, "brazil-osm-2026-12": 20, "france-osm-2026-12": 20, "croatia-osm-2026-12": 20}
@@ -2512,24 +2517,91 @@ NOT_SECRET = re.compile(r"(?i)puerto escondido|secret harbour|frisbee|parking")
 SECRET_CACHE: dict = {}
 
 
-@api.get("/secret-beaches")
-async def secret_beaches():
-    today = datetime.now(timezone.utc).date().isoformat()
-    if SECRET_CACHE.get("day") == today:
-        return SECRET_CACHE["data"]
+SECRET_JOBS: set = set()
+STORY_SEM = asyncio.Semaphore(2)
+
+
+async def secret_story(d: dict) -> None:
+    from emergentintegrations.llm.chat import LlmChat, StreamDone, TextDelta, UserMessage
+    try:
+        async with STORY_SEM:
+            chat = LlmChat(api_key=os.environ["EMERGENT_LLM_KEY"], session_id=f"secret-{d['slug']}",
+                           system_message="You research beaches on the web and answer with strict JSON only.").with_model("anthropic", "claude-sonnet-5-5") \
+                .with_tools([{"type": "web_search_20250305", "name": "web_search", "max_uses": 3}])
+            text = ""
+            why = "why it is called secret or hidden" if re.search(SECRET_NAME, d["name"]) else "where its name comes from"
+            prompt = (f"Beach: {d['name']}, {d['area']} (lat {d['lat']:.4f}, lon {d['lon']:.4f}). Search the web. Write ONE plain sentence of at most 30 words "
+                      f"saying {why} and how people reach it (path, car park, boat, steps, tunnel, low tide...). Only state what a source says. "
+                      'Reply {"story": "...", "url": "source url"}. If no source mentions this beach, reply {"story": null, "url": null}.')
+            async for ev in chat.stream_message(UserMessage(text=prompt)):
+                if isinstance(ev, TextDelta):
+                    text += ev.content
+                elif isinstance(ev, StreamDone):
+                    break
+        m = re.search(r"\{[\s\S]*\}", text)
+        raw = json.loads(m.group(0)) if m else {}
+        ok = isinstance(raw.get("story"), str) and str(raw.get("url", "")).startswith("http")
+        await db.secret_stories.update_one({"slug": d["slug"]}, {"$set": {"slug": d["slug"], "story": raw["story"][:240] if ok else None,
+                                                                        "url": raw["url"][:300] if ok else None, "at": now_iso()}}, upsert=True)
+    except Exception as exc:
+        logger.info("secret story %s failed: %s", d["slug"], exc)
+    finally:
+        SECRET_JOBS.discard(d["slug"])
+
+
+async def secret_story_sweep() -> None:
+    await asyncio.sleep(60)
+    for d in await secret_docs():
+        if "photo_count" not in d:
+            try:
+                await fetch_photos_for(d["slug"])
+            except Exception as exc:
+                logger.info("secret photos %s: %s", d["slug"], exc)
+        if not await db.secret_stories.find_one({"slug": d["slug"]}, {"_id": 1}) and d["slug"] not in SECRET_JOBS:
+            SECRET_JOBS.add(d["slug"])
+            await secret_story(d)
+
+
+async def secret_docs() -> list:
     docs = await db.beaches.find({"name": {"$regex": SECRET_NAME}, "naturist": {"$ne": True}, "unnamed": {"$ne": True}, "inland": {"$ne": True}},
                                  {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1, "photo_count": 1}).to_list(500)
-    docs = [d for d in await on_sea(docs) if not NOT_SECRET.search(d["name"])]
-    rng = random.Random(today)
-    rng.shuffle(docs)
-    docs.sort(key=lambda d: -min(d.get("photo_count") or 0, 1))
-    rows = []
-    for d in docs[:12]:
-        cover = await beach_cover(d)
-        rows.append({"slug": d["slug"], "name": d["name"], "area": d["area"], "photo": cover["url"] if cover else None})
-    data = {"items": rows, "total": len(docs)}
-    SECRET_CACHE.update(day=today, data=data)
-    return data
+    return [d for d in await on_sea(docs) if not NOT_SECRET.search(d["name"])]
+
+
+@api.get("/beach-pages/{slug}/story-line")
+async def beach_story_line(slug: str):
+    hit = await db.secret_stories.find_one({"slug": slug}, {"_id": 0})
+    if hit:
+        return {"status": "ready", "story": hit.get("story"), "url": hit.get("url")}
+    d = await db.beaches.find_one({"slug": slug}, {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1})
+    if not d:
+        raise HTTPException(404, "We couldn't find that beach")
+    if slug not in SECRET_JOBS and len(SECRET_JOBS) < 6:
+        SECRET_JOBS.add(slug)
+        spawn(secret_story(d))
+    return {"status": "searching"}
+
+
+@api.get("/secret-beaches")
+async def secret_beaches(all: bool = False):
+    today = datetime.now(timezone.utc).date().isoformat()
+    key = f"{today}-{all}"
+    if key not in SECRET_CACHE:
+        docs = await secret_docs()
+        random.Random(today).shuffle(docs)
+        docs.sort(key=lambda d: -min(d.get("photo_count") or 0, 1))
+        rows = []
+        for d in docs if all else docs[:12]:
+            cover = await beach_cover(d)
+            rows.append({"slug": d["slug"], "name": d["name"], "area": d["area"], "lat": d["lat"], "lon": d["lon"], "photo": cover["url"] if cover else None})
+        SECRET_CACHE.clear() if len(SECRET_CACHE) > 4 else None
+        SECRET_CACHE[key] = {"rows": rows, "total": len(docs)}
+    rows = [dict(r) for r in SECRET_CACHE[key]["rows"]]
+    stories = {x["slug"]: x async for x in db.secret_stories.find({"slug": {"$in": [r["slug"] for r in rows]}}, {"_id": 0})}
+    for r in rows:
+        if stories.get(r["slug"], {}).get("story"):
+            r.update(story=stories[r["slug"]]["story"], story_url=stories[r["slug"]]["url"])
+    return {"items": rows, "total": SECRET_CACHE[key]["total"]}
 
 
 @api.get("/surf-classics")
@@ -2722,6 +2794,9 @@ async def naturist_world_rows() -> list:
         return NUDE_WORLD["rows"]
     saved = await db.naturist_world.find_one({"_id": "world"})
     if saved and saved.get("at", 0) > time.time() - 7 * 86400:
+        if any(not r.get("slug") for r in saved["rows"]):
+            await naturist_slugs(saved["rows"])
+            await db.naturist_world.update_one({"_id": "world"}, {"$set": {"rows": saved["rows"]}})
         NUDE_WORLD.update(at=saved["at"], rows=saved["rows"])
         return saved["rows"]
     els = None
@@ -2749,6 +2824,7 @@ async def naturist_world_rows() -> list:
     async for b in db.beaches.find({"naturist": True}, {"_id": 0, "name": 1, "lat": 1, "lon": 1}):
         if (round(b["lat"], 2), round(b["lon"], 2)) not in seen:
             rows.append({"name": b["name"], "lat": b["lat"], "lon": b["lon"], "nudism": "yes"})
+    await naturist_slugs(rows)
     now = time.time()
     await db.naturist_world.update_one({"_id": "world"}, {"$set": {"rows": rows, "at": now}}, upsert=True)
     NUDE_WORLD.update(at=now, rows=rows)
@@ -2759,6 +2835,19 @@ async def on_sea(rows: list) -> list:
     sea = {g["cell"] for g in await sea_grid() if g.get("temp") is not None}
     cell = lambda a, o: f"{math.floor(a / GRID) * GRID},{math.floor(o / GRID) * GRID}"
     return [r for r in rows if any(cell(r["lat"] + da, r["lon"] + do) in sea for da in (-GRID, 0, GRID) for do in (-GRID, 0, GRID))]
+
+
+async def naturist_slugs(rows: list) -> None:
+    for r in rows:
+        if r.get("slug"):
+            continue
+        b = await db.beaches.find_one({"lat": {"$gte": r["lat"] - 0.01, "$lte": r["lat"] + 0.01}, "lon": {"$gte": r["lon"] - 0.015, "$lte": r["lon"] + 0.015}},
+                                      {"_id": 0, "slug": 1}, sort=[("photo_count", -1)])
+        if not b:
+            made = await remember_beaches([{"name": r["name"] if r["name"] != "naturist beach" else "Naturist beach", "lat": r["lat"], "lon": r["lon"], "naturist": True}], fetch=False)
+            b = made[0] if made else None
+        if b:
+            r["slug"] = b["slug"]
 
 
 @api.get("/naturist-world")
@@ -5483,6 +5572,7 @@ async def startup():
     await db.beaches_hidden.create_index([("lat", 1), ("lon", 1)])
     spawn(tide_check_sweep())
     spawn(tag_naturist_names())
+    spawn(secret_story_sweep())
     spawn(indexnow_sync())
     app.state.index_task = asyncio.create_task(ensure_indexes())
     try:

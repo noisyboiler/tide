@@ -1,4 +1,3 @@
-import { NaturistArt } from "../components/NaturistArt";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, Loader2, Navigation } from "lucide-react";
@@ -39,7 +38,6 @@ export default function NaturistBeaches() {
         </div>
         <h1 className="mt-12 font-display text-4xl font-bold tracking-tight sm:text-5xl">naturist beaches</h1>
         <p className="mt-3 text-sm text-[#C9DCEC]">{near ? "the nearest naturist beaches to you" : "official naturist beaches across Europe"} where OpenStreetMap says clothing is optional. rules change, follow local signs and be respectful</p>
-        <NaturistArt big />
         {items === undefined ? <p className="mt-8 flex items-center gap-2 font-mono text-xs text-[#8BA2B9]"><Loader2 size={13} className="animate-spin" /> looking…</p>
           : items === null ? <p data-testid="naturist-error" className="mt-8 text-sm text-[#8BA2B9]">out of reach right now · try again later</p>
           : !items.length ? <p data-testid="naturist-empty" className="mt-8 text-sm text-[#8BA2B9]">no naturist beaches mapped near you</p>

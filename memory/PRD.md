@@ -322,3 +322,10 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - 2026-12-20: Tapping a naturist pin or dot now opens its beach page directly (via /api/naturist-spot for the slug); the card only shows if there's no page.
 - 2026-12-20: NaturistArt is no longer blurred (hover zoom instead). In nude mode the beach page naturist section shows a NaturistCam live-cam link.
 - 2026-12-20: Home 'hidden and secret beaches' list (SecretBeaches.tsx under SurfClassics). /api/secret-beaches picks sea beaches whose names say secret/hidden/escondida/secreta etc. (SECRET_NAME; NOT_SECRET skips towns like Puerto Escondido), 12 per day in a daily seeded shuffle, those with photos first; ~77 in total.
+
+## 2026-12-20 — Batch: naturist fixes, secret map, stories, Siberia/Kara/North Korea
+- The painted naturist art was removed everywhere: the user wants images on naturist pages to come from that beach. In nude mode the beach page shows a "naturist mode" strip with the nearest live cam, and NaturistNearby (naturist-only nearby beaches) replaces NearbyBeaches.
+- naturist_world rows now carry slugs (naturist_slugs, which creates naturist:true beaches when missing), so dots and pins navigate on the first click at any zoom. Bigger dot hit area.
+- /secret-beaches map page (SecretBeachesMap.tsx) with all ~77 shown as photo pins; /api/secret-beaches?all=true. The home list links to it.
+- Story lines: /api/beach-pages/{slug}/story-line. Claude with web search writes one sourced sentence on the name's origin and how to reach the beach (secret beaches: why it's called secret/hidden), cached in db.secret_stories; null if there's no source. BeachNameStory under the summary on every beach page; secret_story_sweep pre-generates them for secret beaches and fetches their photos. STORY_SEM allows 2 at a time.
+- New import runs in NORTH_LANE: siberia-osm-2026-12 (New Siberian Is., Severnaya Zemlya, Chukotka, Kamchatka, Magadan/Okhotsk, Khabarovsk, Kurils), kara-sea-osm-2026-12 (Novaya Zemlya + Kara coast), north-korea-osm-2026-12. They run slowly and pause when Overpass is busy.

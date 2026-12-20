@@ -1,6 +1,5 @@
 import { NaturistCam } from "../components/NaturistCam";
 import { nudeMode } from "../lib/secret";
-import { NaturistArt } from "../components/NaturistArt";
 import { useEffect, useRef, useState } from "react";
 import { SafetyBadge } from "../components/SafetyBadge";
 import { Link, useParams } from "react-router-dom";
@@ -16,6 +15,8 @@ import { BestSwimTime } from "../components/BestSwimTime";
 import { BeachWaves } from "../components/BeachWaves";
 import { TideLoader } from "../components/TideLoader";
 import { Lightbox } from "../components/Lightbox";
+import { NaturistNearby } from "../components/NaturistNearby";
+import { BeachNameStory } from "../components/BeachNameStory";
 import { NearbyBeaches } from "../components/NearbyBeaches";
 import { CalmerNearby } from "../components/CalmerNearby";
 import { BeachWebcams } from "../components/BeachWebcams";
@@ -240,6 +241,7 @@ export default function BeachPage() {
             <Breadcrumbs area={b.area} />
             <h1 data-testid="beach-page-name" className="mt-2 font-display text-4xl font-bold tracking-tight sm:text-5xl lg:text-6xl">{b.name}</h1>
             <BeachSummary slug={b.slug} />
+            <BeachNameStory slug={b.slug} />
             <p className="mt-2 flex items-center gap-1.5 text-sm text-[#C9DCEC]"><MapPin size={14} className="text-[#FF6B6B]" />{b.area || formatCoords(b.lat, b.lon)}</p>
             {b.area && <SwimRankBadge area={b.area} />}
             <WikiLink slug={b.slug} />
@@ -259,12 +261,9 @@ export default function BeachPage() {
           <DayTides b={b} />
           <Conditions b={b} />
         </div>
-        {nudeMode() && <section data-testid="beach-page-naturist-art" className="mt-10">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="font-mono text-[10px] uppercase tracking-[0.25em] text-[#FDBA74]">naturist mode</p>
-            <NaturistCam lat={b.lat} lon={b.lon} testId="beach-page-naturist-cam" />
-          </div>
-          <NaturistArt big />
+        {nudeMode() && <section data-testid="beach-page-naturist" className="mt-10 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[#FDBA74]/30 bg-[#0B1724]/80 px-5 py-4">
+          <p className="font-mono text-[10px] uppercase tracking-[0.25em] text-[#FDBA74]">naturist mode</p>
+          <NaturistCam lat={b.lat} lon={b.lon} testId="beach-page-naturist-cam" />
         </section>}
         <BeachWeather lat={b.lat} lon={b.lon} name={b.name} />
         <BeachPlanner slug={b.slug} name={b.name} />
@@ -279,7 +278,7 @@ export default function BeachPage() {
         <MoonTides slug={b.slug} lat={b.lat} />
         <BeachWebcams slug={b.slug} name={b.name} />
         <BeachEvents slug={b.slug} name={b.name} auto />
-        <NearbyBeaches slug={b.slug} />
+        {nudeMode() ? <NaturistNearby slug={b.slug} lat={b.lat} lon={b.lon} /> : <NearbyBeaches slug={b.slug} />}
         {user && <section className="mt-10 max-w-md rounded-3xl border border-[#1E3A57] bg-[#0B1724]/80 p-5 text-[#C9DCEC]"><BeachWaves lat={b.lat} lon={b.lon} /></section>}
         <AuroraCard slug={b.slug} lat={b.lat} />
         <BeachFunFacts slug={b.slug} name={b.name} />
