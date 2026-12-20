@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { Bird, Leaf } from "lucide-react";
 import { api } from "../lib/api";
 
@@ -37,6 +38,7 @@ export function BeachNature({ slug, name }: { slug: string; name: string }) {
       {n.animals.length > 0 && <><p className="mt-4 flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.25em] text-[#86EFAC]"><Bird size={12} /> wildlife</p><List items={all ? n.animals : n.animals.slice(0, 6)} kind="animals" /></>}
       {n.plants.length > 0 && <><p className="mt-5 flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.25em] text-[#86EFAC]"><Leaf size={12} /> plants and fungi</p><List items={all ? n.plants : n.plants.slice(0, 6)} kind="plants" /></>}
       {(n.animals.length > 6 || n.plants.length > 6) && <button data-testid="beach-nature-toggle" onClick={() => setAll(!all)} className="mt-3 font-mono text-[11px] text-[#86EFAC] hover:underline">{all ? "show fewer" : "show all species"}</button>}
+      <Link to="/species" data-testid="beach-nature-species-search" className="mt-3 block font-mono text-[11px] text-[#86EFAC] hover:underline">search any animal or plant to see which beaches it lives at →</Link>
       <p className="mt-3 text-[10px] text-[#577390]">confirmed sightings within {n.km || 2} km from the iNaturalist community, most seen first. photos © each observer, licence shown on hover</p>
     </section>
   );

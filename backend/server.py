@@ -2463,6 +2463,7 @@ SITE_PAGES = (
     ("/beaches", "daily", "0.8", "beach list: every country and region with beaches on Tide"),
     ("/sitemap", "weekly", "0.5", "site map: a readable list of every country, region and beach on Tide"),
     ("/stories", "daily", "0.6", "story of the day archive: true beach stories and history from around the world"),
+    ("/species", "weekly", "0.6", "species search: find which beaches an animal or plant has been seen at"),
     ("/tidal-walks", "weekly", "0.6", "tidal walks: walks to islands and causeways you can only reach at low tide"),
     ("/cams", "hourly", "0.6", "live beach webcams from around the world"),
     ("/sunset-cams", "hourly", "0.5", "live webcams on beaches where the sun is setting right now"),
@@ -7031,6 +7032,113 @@ async def beach_nature(slug: str):
     data = {"slug": slug, "animals": [x for x in rows if x["group"] not in PLANT_TAXA][:12], "plants": [x for x in rows if x["group"] in PLANT_TAXA][:12],
             "km": 2, "at": time.time()}
     await db.beach_nature.update_one({"slug": slug}, {"$set": data}, upsert=True)
+    return data
+
+
+WILD_TAXA = {41687: "seal", 41736: "seal", 41479: "dolphin", 4503: "puffin"}
+WILD_CACHE: dict = {}
+
+
+async def inat_get(path: str, params: dict) -> dict:
+    async with INAT_LOCK:
+        await asyncio.sleep(max(0.0, INAT_LAST[0] + 1.1 - time.time()))
+        INAT_LAST[0] = time.time()
+        async with httpx.AsyncClient(timeout=15, headers=OSM_HEADERS) as client:
+            r = await client.get(f"https://api.inaturalist.org/v1/{path}", params=params)
+    r.raise_for_status()
+    return r.json()
+
+
+def wild_kind(taxon: dict) -> Optional[str]:
+    for tid in [taxon.get("id"), *(taxon.get("ancestor_ids") or [])]:
+        if tid in WILD_TAXA:
+            return WILD_TAXA[tid]
+    return None
+
+
+@api.get("/map/wildlife")
+async def map_wildlife(s: float = Query(ge=-90, le=90), w: float = Query(ge=-180, le=180), n: float = Query(ge=-90, le=90), e: float = Query(ge=-180, le=180)):
+    if n - s > 12 or (e - w) % 360 > 18:
+        return {"items": [], "zoom": True}
+    key = tuple(round(v * 2) / 2 for v in (s, w, n, e))
+    hit = WILD_CACHE.get(key)
+    if hit and hit[0] > time.time() - 3 * 3600:
+        return hit[1]
+    try:
+        d = await inat_get("observations", {"taxon_id": ",".join(map(str, WILD_TAXA)), "swlat": key[0], "swlng": key[1], "nelat": key[2], "nelng": key[3],
+                                             "quality_grade": "research", "per_page": 200, "order_by": "observed_on", "order": "desc", "locale": "en", "photos": "true"})
+    except (httpx.HTTPError, ValueError) as exc:
+        logger.info("wildlife map: %s", exc)
+        return {"items": [], "error": True}
+    items = []
+    for o in d.get("results") or []:
+        t, loc = o.get("taxon") or {}, o.get("location")
+        kind = wild_kind(t)
+        if not kind or not loc:
+            continue
+        la, lo = map(float, loc.split(","))
+        ph = (o.get("photos") or [{}])[0]
+        items.append({"id": o["id"], "lat": la, "lon": lo, "kind": kind, "name": t.get("preferred_common_name") or t.get("name"), "latin": t.get("name"),
+                      "date": o.get("observed_on"), "url": f"https://www.inaturalist.org/observations/{o['id']}",
+                      "photo": {"url": (ph.get("url") or "").replace("square", "small"), "credit": ph.get("attribution")} if ph.get("url") and ph.get("license_code") else None})
+    data = {"items": items}
+    if len(WILD_CACHE) > 2000:
+        WILD_CACHE.clear()
+    WILD_CACHE[key] = (time.time(), data)
+    return data
+
+
+@api.get("/species/search")
+async def species_search(q: str = Query(min_length=2, max_length=60)):
+    try:
+        d = await inat_get("taxa/autocomplete", {"q": q, "per_page": 10, "locale": "en", "is_active": "true"})
+    except (httpx.HTTPError, ValueError):
+        return {"items": [], "error": "species search is out of reach right now"}
+    out = []
+    for t in d.get("results") or []:
+        ph = t.get("default_photo") or {}
+        out.append({"id": t["id"], "name": t.get("preferred_common_name") or t["name"], "latin": t["name"], "rank": t.get("rank"), "group": t.get("iconic_taxon_name"),
+                    "count": t.get("observations_count", 0), "photo": {"url": ph.get("square_url"), "credit": ph.get("attribution")} if ph.get("square_url") and ph.get("license_code") else None})
+    return {"items": out}
+
+
+SPECIES_CACHE: dict = {}
+
+
+@api.get("/species/{taxon_id}/beaches")
+async def species_beaches(taxon_id: int):
+    hit = SPECIES_CACHE.get(taxon_id)
+    if hit and hit[0] > time.time() - 12 * 3600:
+        return hit[1]
+    try:
+        t = ((await inat_get(f"taxa/{taxon_id}", {"locale": "en"})).get("results") or [{}])[0]
+        obs = []
+        for page in (1, 2):
+            d = await inat_get("observations", {"taxon_id": taxon_id, "quality_grade": "research", "per_page": 200, "page": page, "order_by": "votes", "geoprivacy": "open"})
+            obs += d.get("results") or []
+            if len(d.get("results") or []) < 200:
+                break
+    except (httpx.HTTPError, ValueError) as exc:
+        logger.info("species beaches %s: %s", taxon_id, exc)
+        return {"taxon": None, "items": [], "error": "species sightings are out of reach right now"}
+    found: dict = {}
+    for o in obs:
+        if not o.get("location"):
+            continue
+        la, lo = map(float, o["location"].split(","))
+        b = await tide_beach_near(la, lo, 2)
+        if not b:
+            continue
+        row = found.setdefault(b["slug"], {"slug": b["slug"], "name": b["name"], "sightings": 0, "last": None, "lat": b["lat"], "lon": b["lon"]})
+        row["sightings"] += 1
+        row["last"] = max(filter(None, [row["last"], o.get("observed_on")]), default=None)
+    areas = {d["slug"]: d.get("area") or "" async for d in db.beaches.find({"slug": {"$in": list(found)}}, {"_id": 0, "slug": 1, "area": 1})}
+    items = sorted(({**r, "area": areas.get(r["slug"], "")} for r in found.values()), key=lambda r: (-r["sightings"], r["name"]))[:40]
+    ph = t.get("default_photo") or {}
+    data = {"taxon": {"id": taxon_id, "name": t.get("preferred_common_name") or t.get("name"), "latin": t.get("name"), "wiki": t.get("wikipedia_summary") and strip_html(t["wikipedia_summary"])[:400],
+                      "url": f"https://www.inaturalist.org/taxa/{taxon_id}", "photo": {"url": ph.get("medium_url"), "credit": ph.get("attribution")} if ph.get("medium_url") and ph.get("license_code") else None},
+            "items": items, "checked": len(obs)}
+    SPECIES_CACHE[taxon_id] = (time.time(), data)
     return data
 
 
