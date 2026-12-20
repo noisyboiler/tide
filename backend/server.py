@@ -1613,7 +1613,14 @@ NORTH_LANE = {
     "north-korea-osm-2026-12": (grid(38.6, 42.4, 127.4, 130.8, 0.5, 0.6) + grid(37.6, 40.1, 124.1, 126.0, 0.5, 0.6), ("korea", "조선", "dprk")),
     "greenland-all-osm-2026-12": (grid(59.6, 78.0, -74.0, -44.0, 1.0, 2.0) + grid(59.6, 72.0, -44.0, -18.0, 1.0, 2.0) + grid(72.0, 84.0, -74.0, -11.0, 1.0, 3.0), ("greenland",)),
 }
-SLOW_RUNS = {**{k: 6 for k in NORTH_LANE}, "greenland-osm-2026-12": 6, "baltic-osm-2026-12": 8, "alaska-osm-2026-12": 6, "antarctica-osm-2026-12": 6, "russia-osm-2026-12": 6, **{k: 20 for k in ASIA_LANE}, "africa-osm-2026-12": 20, **{k: 20 for k in PACIFIC_LANE}, "italy-osm-2026-12": 20, "brazil-osm-2026-12": 20, "france-osm-2026-12": 20, "croatia-osm-2026-12": 20}
+AFRICA_LAKES = {"africa-lakes-osm-2026-12": (
+    grid(-14.5, -9.4, 33.9, 35.4, 0.5, 0.5) + grid(-3.1, 0.6, 31.5, 34.9, 0.5, 0.5) + grid(-8.8, -3.3, 29.0, 31.3, 0.5, 0.5) + grid(-2.6, -1.6, 28.8, 29.4, 0.5, 0.6)
+    + grid(2.3, 4.7, 35.7, 36.7, 0.6, 0.5) + grid(6.2, 9.0, -1.0, 0.7, 0.5, 0.6) + grid(-18.1, -16.4, 26.6, 29.1, 0.6, 0.6) + grid(1.0, 2.5, 30.5, 31.6, 0.5, 0.6)
+    + grid(-1.5, 0.7, 29.3, 30.0, 0.6, 0.7) + grid(-0.9, 0.7, 35.9, 36.5, 0.5, 0.6) + grid(11.5, 12.3, 36.9, 37.7, 0.4, 0.4) + grid(12.4, 14.5, 13.0, 15.2, 0.7, 0.8)
+    + grid(21.9, 24.0, 31.0, 33.2, 0.7, 0.8) + grid(-13.6, -10.9, 29.4, 31.2, 0.6, 0.6),
+    ("malawi", "mozambique", "tanzania", "uganda", "kenya", "zambia", "burundi", "congo", "rwanda", "ghana", "zimbabwe", "ethiopia", "chad", "cameroon",
+     "nigeria", "niger", "egypt", "sudan", "togo"))}
+SLOW_RUNS = {**{k: 6 for k in NORTH_LANE}, **{k: 6 for k in AFRICA_LAKES}, "greenland-osm-2026-12": 6, "baltic-osm-2026-12": 8, "alaska-osm-2026-12": 6, "antarctica-osm-2026-12": 6, "russia-osm-2026-12": 6, **{k: 20 for k in ASIA_LANE}, "africa-osm-2026-12": 20, **{k: 20 for k in PACIFIC_LANE}, "italy-osm-2026-12": 20, "brazil-osm-2026-12": 20, "france-osm-2026-12": 20, "croatia-osm-2026-12": 20}
 RELABEL = [("Somerset", 51.1, 51.6, -3.78, -2.85), ("Dorset", 50.4, 50.85, -2.95, -1.68), ("Devon", 50.1, 51.3, -4.5, -2.95), ("Cornwall", 49.8, 51.0, -6.5, -4.5)]
 
 
@@ -1742,6 +1749,8 @@ class OverpassTooBig(Exception):
 BULK_ALL_Q = ('[out:json][timeout:150];way["natural"="coastline"]({b})->.c;nwr["natural"="beach"]({b})->.a;'
               '.a out tags center;nwr.a(around.c:1500);out ids;')
 BULK_ALL_RUN = "osm-bulk-every-beach-2026-12"
+BULK_LAKE_Q = '[out:json][timeout:150];nwr["natural"="beach"]({b});out tags center;'
+LAKES_RUN = "osm-bulk-africa-lakes-2026-12"
 
 
 async def overpass_bulk(client: httpx.AsyncClient, box: tuple, first: int, query: str = BULK_Q) -> list:
@@ -1816,8 +1825,9 @@ BULK_RUN = "osm-bulk-coast-2026-12"
 BULK_STEP = 3.0
 
 
-async def bulk_worker(n: int, places: Places, every: bool = False) -> None:
-    tiles_db, query, run = (db.bulk_tiles_all, BULK_ALL_Q, BULK_ALL_RUN) if every else (db.bulk_tiles, BULK_Q, BULK_RUN)
+async def bulk_worker(n: int, places: Places, every: bool = False, lakes: bool = False) -> None:
+    tiles_db, query, run = (db.bulk_tiles_lakes, BULK_LAKE_Q, LAKES_RUN) if lakes else (db.bulk_tiles_all, BULK_ALL_Q, BULK_ALL_RUN) if every else (db.bulk_tiles, BULK_Q, BULK_RUN)
+    every = every or lakes
     async with httpx.AsyncClient(timeout=170, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool)"}) as client:
         while True:
             t = await tiles_db.find_one_and_update({"status": "todo"}, {"$set": {"status": "doing"}}, sort=[("priority", -1)])
@@ -1854,8 +1864,10 @@ async def bulk_worker(n: int, places: Places, every: bool = False) -> None:
                     continue
                 seen.add((name.lower(), round(lat, 3), round(lon, 3)))
                 row = {"name": name[:120], "lat": lat, "lon": lon}
-                if every and (e["type"], e["id"]) not in sea:
+                if every and not lakes and (e["type"], e["id"]) not in sea:
                     continue
+                if lakes:
+                    row["inland"] = True
                 rows.append(row)
             fresh = [r for r in rows if not await is_known_beach(r)]
             if fresh:
@@ -1867,6 +1879,19 @@ async def bulk_worker(n: int, places: Places, every: bool = False) -> None:
             await tiles_db.update_one({"_id": t["_id"]}, {"$set": {"status": "done", "found": len(rows), "added": len(fresh), "at": now_iso()}})
             await db.seed_runs.update_one({"run": run}, {"$inc": {"found": len(fresh), "tiles": 1}}, upsert=True)
             await asyncio.sleep(1)
+
+
+async def lakes_osm_import() -> None:
+    await asyncio.sleep(60)
+    if (await db.seed_runs.find_one({"run": LAKES_RUN}) or {}).get("count"):
+        return
+    if not await db.bulk_tiles_lakes.find_one({}, {"_id": 1}):
+        boxes = {(math.floor(b[0]), math.floor(b[2])) for b in AFRICA_LAKES["africa-lakes-osm-2026-12"][0]}
+        await db.bulk_tiles_lakes.insert_many([{"box": [la, la + 1, lo, lo + 1], "status": "todo", "priority": 0} for la, lo in sorted(boxes)])
+    await db.bulk_tiles_lakes.update_many({"status": "doing"}, {"$set": {"status": "todo"}})
+    await bulk_worker(0, Places(), lakes=True)
+    await db.seed_runs.update_one({"run": LAKES_RUN}, {"$set": {"count": 1, "created_at": now_iso()}}, upsert=True)
+    logger.info("african lakes osm import finished")
 
 
 async def bulk_osm_import() -> None:
@@ -2070,6 +2095,8 @@ async def seed_famous_beaches() -> None:
     spawn(seed_boxes(POLAR_LANE))
     spawn(seed_boxes(BALTIC_LANE))
     spawn(seed_boxes(NORTH_LANE))
+    spawn(seed_boxes(AFRICA_LAKES))
+    spawn(lakes_osm_import())
     spawn(bulk_osm_import())
     spawn(access_sweep())
     spawn(seed_antarctica())
