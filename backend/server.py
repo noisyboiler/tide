@@ -2183,7 +2183,7 @@ async def beach_page(slug: str):
     seen = {p["url"] for p in picked}
     own = [{**{k: p[k] for k in SCENE_KEYS if p.get(k) is not None}, "km": round(km_between(here, (p["lat"], p["lon"])), 1)} for p in stored if p["url"] not in seen]
     best = [p for p in own if p.get("quality")]
-    photos = (best + sorted([p for p in own if not p.get("quality")] + picked, key=lambda p: p["km"]))[:12]
+    photos = (await no_people(best + sorted([p for p in own if not p.get("quality")] + picked, key=lambda p: p["km"])))[:12]
     return {**{k: b[k] for k in ("slug", "name", "area", "lat", "lon")}, "inland": bool(b.get("inland")), "unnamed": bool(b.get("unnamed")), "conditions": conditions, "safety": swim_safety(conditions, b["lat"]),
             "photos": [coastal_out(p, owners.get(p["owner_id"])) for p in ups] + photos}
 
@@ -2194,7 +2194,7 @@ async def beach_gallery(b: dict) -> list[dict]:
     near = sorted((x for x in LOCATED if km_between(here, (x["lat"], x["lon"])) <= 5), key=lambda x: km_between(here, (x["lat"], x["lon"])))
     ups = await db.coastal_photos.find({"is_deleted": False, "lat": {"$gte": b["lat"] - 0.05, "$lte": b["lat"] + 0.05}}, {"_id": 0}).limit(50).to_list(50)
     shared = [{"url": file_url(p["storage_path"]), "title": p.get("place", "")} for p in ups if p.get("lon") is not None and km_between(here, (p["lat"], p["lon"])) <= 5]
-    return shared + [p for p in stored if p.get("quality")] + near + [p for p in stored if not p.get("quality")]
+    return shared + await no_people([p for p in stored if p.get("quality")] + near + [p for p in stored if not p.get("quality")])
 
 
 async def beach_cover(b: dict) -> Optional[dict]:
@@ -2743,6 +2743,24 @@ async def naturist_spot(lat: float = Query(ge=-90, le=90), lon: float = Query(ge
     return (await naturist_extras([{"name": name, "lat": lat, "lon": lon, "nudism": nudism, "km": None}]))[0]
 
 
+async def no_people(photos: list) -> list:
+    """Drops Commons photos whose categories show people; unchecked ones stay if Commons is slow."""
+    try:
+        safe = await asyncio.wait_for(safe_photo_pages([p.get("page") or "" for p in photos]), 6)
+    except asyncio.TimeoutError:
+        safe = {d["page"]: d["safe"] async for d in db.photo_safety.find({"page": {"$in": [p.get("page") for p in photos if p.get("page")]}}, {"_id": 0})}
+    return [p for p in photos if safe.get(p.get("page") or "") is not False]
+
+
+@api.get("/naturist-top")
+async def naturist_top():
+    rows = await db.naturist_ratings.aggregate([{"$group": {"_id": "$key", "quiet": {"$avg": "$quiet"}, "respect": {"$avg": "$respect"}, "n": {"$sum": 1}}},
+                                                {"$addFields": {"score": {"$add": ["$quiet", "$respect"]}}}, {"$sort": {"score": -1, "n": -1}}, {"$limit": 40}]).to_list(40)
+    world = {nude_key(r["lat"], r["lon"]): r for r in await on_sea(await naturist_world_rows())}
+    out = [{**world[g["_id"]], "key": g["_id"], "rating": {"quiet": round(g["quiet"], 1), "respect": round(g["respect"], 1), "n": g["n"]}} for g in rows if g["_id"] in world]
+    return {"items": out[:5]}
+
+
 @api.get("/naturist-beaches")
 async def naturist_beaches(lat: Optional[float] = Query(None, ge=-90, le=90), lon: Optional[float] = Query(None, ge=-180, le=180)):
     key = (round(lat), round(lon)) if lat is not None and lon is not None else None
@@ -3277,14 +3295,17 @@ async def naturist_cams(lat: float = Query(ge=-90, le=90), lon: float = Query(ge
 async def photo_of_the_day():
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     hit = await db.photo_of_day.find_one({"date": today}, {"_id": 0})
-    if hit:
+    if hit and (await safe_photo_pages([hit.get("page") or ""])).get(hit.get("page") or "") is not False:
         return hit
+    if hit:
+        await db.photo_of_day.delete_one({"date": today})
     recent = [d["slug"] async for d in db.photo_of_day.find({}, {"_id": 0, "slug": 1}).sort("date", -1).limit(120)]
     pool = await db.beaches.aggregate([{"$match": {"photo_count": {"$gte": 5}, "naturist": {"$ne": True}, "unnamed": {"$ne": True}, "slug": {"$nin": recent}}},
                                        {"$sample": {"size": 12}}, {"$project": {"_id": 0, "slug": 1, "name": 1, "area": 1}}]).to_list(12)
     for b in pool:
         photos = (await db.beach_photos.find_one({"slug": b["slug"]}, {"_id": 0, "photos": 1}) or {}).get("photos") or []
-        p = next((x for x in photos if x.get("artist") and x.get("url") and not re.search(r"(?i)map|logo|sign|panneau|schild|\.svg", f"{x.get('title', '')} {x['url']}")), None)
+        safe = await safe_photo_pages([x.get("page") or "" for x in photos[:15]])
+        p = next((x for x in photos[:15] if safe.get(x.get("page") or "") and x.get("artist") and x.get("url") and not re.search(r"(?i)map|logo|sign|panneau|schild|\.svg", f"{x.get('title', '')} {x['url']}")), None)
         if not p:
             continue
         doc = {"date": today, **b, "url": re.sub(r"/\d+px-", "/960px-", p["url"]), "title": p.get("title") or "", "artist": p["artist"],

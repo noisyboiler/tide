@@ -5,11 +5,11 @@ import L from "leaflet";
 import { RouteChip, RouteLines, useWalkRoute } from "../components/MapRoute";
 import { CircleMarker, MapContainer, Marker, Popup, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import { directionsUrl } from "../lib/directions";
-import { MapHit } from "../components/MapSearch";
+import { MapHit, MapSearch } from "../components/MapSearch";
 import { Cam, WebcamViewer } from "../components/BeachWebcams";
 import { RainChip, RainLayer, useRadar } from "../components/RainRadar";
 import { AccessKind, AccessLayer } from "../components/MapAccess";
-import { NaturistLayer, NaturistCard, NaturistExit, NudeSpot } from "../components/MapNaturist";
+import { NaturistLayer, NaturistCard, NaturistTop, NudeSpot } from "../components/MapNaturist";
 import { FoodLayer } from "../components/MapFood";
 import { SharkLayer, SharkPanel, SharkSpot, useSharks } from "../components/MapSharks";
 import { EventSpot, EventsLayer, EventsPanel, EventsSearching } from "../components/MapEvents";
@@ -405,7 +405,8 @@ export default function ExploreMap() {
       {!secret && eventsOn && spot && <EventsPanel s={spot} onClose={() => setSpot(null)} />}
       {!secret && eventsOn && <EventsSearching name={evSearch} />}
       {!secret && eventsOn && <p data-testid="map-events-hint" className="absolute left-1/2 top-[4.5rem] z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#0B1724]/80 px-3 py-1 font-mono text-[9px] text-[#8BA2B9]">{zoom < 10 ? "zoom in on a stretch of coast to look up its events" : "events from local websites"}</p>}
-      {secret && <div className="absolute bottom-5 left-1/2 z-[1000] -translate-x-1/2"><NaturistExit /></div>}
+      {secret && <div className="absolute bottom-5 left-1/2 z-[1000] -translate-x-1/2"><MapSearch placesOnly placeholder="town or country" onSecret={() => window.location.assign("/")} onPick={(h) => map?.flyTo([h.lat, h.lon], h.zoom, { duration: 1.4 })} /></div>}
+      {secret && <NaturistTop onPick={(s) => { map?.flyTo([s.lat, s.lon], 12, { duration: 1.4 }); setNude(s); }} />}
       {secret && nude && <NaturistCard s={nude} onClose={() => setNude(null)} />}
       {!secret && cam && <WebcamViewer cam={cam} onClose={() => setCam(null)} />}
       {!secret && camsOn && <p data-testid="map-cams-credit" className="absolute bottom-1 left-1/2 z-[1000] -translate-x-1/2 font-mono text-[9px] text-[#577390]">webcams by <a href="https://www.windy.com/" target="_blank" rel="noreferrer" className="underline">windy.com</a></p>}

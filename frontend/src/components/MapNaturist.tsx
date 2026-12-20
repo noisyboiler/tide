@@ -1,9 +1,8 @@
-import { isSecretWord } from "../lib/secret";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import L from "leaflet";
 import { CircleMarker, Marker, Tooltip, useMap, useMapEvents } from "react-leaflet";
-import { Navigation, Search, X } from "lucide-react";
+import { Navigation, X } from "lucide-react";
 import { api } from "../lib/api";
 import { directionsUrl } from "../lib/directions";
 import { NaturistCam } from "./NaturistCam";
@@ -126,14 +125,27 @@ export function NaturistCard({ s, onClose }: { s: NudeSpot; onClose: () => void 
   );
 }
 
-export function NaturistExit() {
-  const [q, setQ] = useState("");
-  useEffect(() => { if (isSecretWord(q)) window.location.assign("/"); }, [q]);
+export function NaturistTop({ onPick }: { onPick: (s: NudeSpot) => void }) {
+  const [top, setTop] = useState<NudeSpot[]>([]);
+  const [open, setOpen] = useState(true);
+  useEffect(() => { api<{ items: NudeSpot[] }>("/naturist-top").then((r) => setTop(r.items)).catch(() => {}); }, []);
+  if (!top.length) return null;
   return (
-    <label className="flex w-[min(320px,80vw)] items-center gap-2.5 rounded-full border border-[#FDBA74]/40 bg-[#070F18]/85 px-4 py-2.5 backdrop-blur-xl focus-within:border-[#FDBA74]">
-      <Search size={15} className="shrink-0 text-[#FDBA74]" />
-      <input data-testid="map-naturist-exit-input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="search"
-        aria-label="Search" className="w-full bg-transparent text-sm text-[#F0F9FF] outline-none placeholder:text-[#8BA2B9]" />
-    </label>
+    <div data-testid="naturist-top" className="absolute left-4 top-16 z-[1000] w-[min(260px,70vw)] rounded-2xl border border-[#FDBA74]/30 bg-[#070F18]/85 p-3 backdrop-blur-xl">
+      <button data-testid="naturist-top-toggle" onClick={() => setOpen(!open)} className="flex w-full items-center justify-between font-mono text-[10px] uppercase tracking-[0.2em] text-[#FDBA74]">
+        top rated <span className="text-[#8BA2B9]">{open ? "−" : "+"}</span>
+      </button>
+      {open && <ol className="mt-2 space-y-1">
+        {top.map((s, i) => (
+          <li key={s.key}>
+            <button data-testid={`naturist-top-${i}`} onClick={() => { onPick(s); api<NudeSpot>(`/naturist-spot?lat=${s.lat}&lon=${s.lon}&name=${encodeURIComponent(s.name)}&nudism=${s.nudism || "yes"}`).then(onPick).catch(() => {}); }} className="flex w-full items-baseline gap-2 rounded-lg px-1.5 py-1 text-left text-xs hover:bg-[#0B1724]">
+              <span className="font-mono text-[10px] text-[#577390]">{i + 1}</span>
+              <span className="min-w-0 flex-1 truncate text-[#F0F9FF]">{s.name}</span>
+              {s.rating && <span className="shrink-0 font-mono text-[10px] text-[#FDBA74]">★ {((s.rating.quiet + s.rating.respect) / 2).toFixed(1)}</span>}
+            </button>
+          </li>
+        ))}
+      </ol>}
+    </div>
   );
 }

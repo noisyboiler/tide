@@ -311,3 +311,8 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Naturist mode hides the back button, zoom buttons, toolbar and all other layers; only the "search" box remains, where "nude" reloads home.
 - Commons fallback photos must have shore-like titles (SHORE_TITLE) and avoid stations, churches, maps etc. (NOT_SHORE).
 - Secret words: "nude" or "naughty" (lib/secret.ts isSecretWord, case-insensitive) open naturist map mode; typing either in the map box reloads home.
+
+## 2026-12-20 — Top rated naturist, safe photos everywhere, naturist search
+- GET /api/naturist-top: the 5 best rated by quiet+respect average. NaturistTop list (top-left, collapsible) in naturist mode; tapping flies there and opens the card.
+- no_people() filters Commons photos whose categories or titles suggest people or nudity (safe_photo_pages, cached in db.photo_safety, 6 s timeout falls back to known results) on beach-pages and beach_gallery. Photo of the day only picks safe photos and re-picks if today's stored one is unsafe.
+- Naturist mode search box = MapSearch placesOnly ("town or country"): zoom 6 for countries, 10 for towns; secret words reload home.
