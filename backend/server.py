@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 from html import escape
 from pathlib import Path
 from typing import Optional
-from urllib.parse import quote, urlparse
+from urllib.parse import unquote, quote, urlparse
 
 import httpx
 import requests
@@ -2587,6 +2587,34 @@ async def coldest_beach():
 NUDIST_CACHE: dict = {}
 
 
+PEOPLE_CATS = re.compile(r"(?i)nud|naked|nackt|desnud|topless|naturis|nudis|fkk|people|persons|women|men\b|girls?\b|boys?\b|children|bathers|sunbath|portrait|bikini|swimwear|buttock|breast", re.I)
+
+
+async def safe_photo_pages(pages: list) -> dict:
+    """Commons file page -> True when its categories show no people or nudity."""
+    titles = {p: unquote(p.split("/wiki/", 1)[1]).replace("_", " ") for p in set(pages) if "/wiki/File:" in p}
+    known = {d["page"]: d["safe"] async for d in db.photo_safety.find({"page": {"$in": list(titles)}}, {"_id": 0})}
+    todo = [p for p in titles if p not in known]
+    async with httpx.AsyncClient(timeout=20, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool)"}) as client:
+        for i in range(0, len(todo), 40):
+            chunk = todo[i:i + 40]
+            try:
+                r = await client.get("https://commons.wikimedia.org/w/api.php", params={"action": "query", "format": "json", "prop": "categories", "cllimit": "max",
+                                                                                      "titles": "|".join(titles[p] for p in chunk)})
+                pages_ = (r.json().get("query") or {}).get("pages") or {}
+            except (httpx.HTTPError, ValueError):
+                break
+            by_title = {pg.get("title"): [c["title"] for c in pg.get("categories") or []] for pg in pages_.values()}
+            for p in chunk:
+                cats = by_title.get(titles[p])
+                if cats is None:
+                    continue
+                ok = not any(PEOPLE_CATS.search(c) for c in cats) and not PEOPLE_CATS.search(titles[p])
+                known[p] = ok
+                await db.photo_safety.update_one({"page": p}, {"$set": {"page": p, "safe": ok}}, upsert=True)
+    return known
+
+
 @api.get("/naturist-beaches")
 async def naturist_beaches(lat: Optional[float] = Query(None, ge=-90, le=90), lon: Optional[float] = Query(None, ge=-180, le=180)):
     key = (round(lat), round(lon)) if lat is not None and lon is not None else None
@@ -2612,19 +2640,22 @@ async def naturist_beaches(lat: Optional[float] = Query(None, ge=-90, le=90), lo
                      "km": round(km_between((lat, lon), c), 1) if key else None})
     rows.sort(key=lambda r: (r["km"] if r["km"] is not None else 0, r["name"]))
     rows = rows[:40]
-    fetches = 0
+    fetches, cands = 0, {}
     for r in rows:
         b = await db.beaches.find_one({"lat": {"$gte": r["lat"] - 0.01, "$lte": r["lat"] + 0.01}, "lon": {"$gte": r["lon"] - 0.015, "$lte": r["lon"] + 0.015}},
                                       {"_id": 0, "slug": 1, "photo_count": 1}, sort=[("photo_count", -1)])
         if not b:
             continue
         r["slug"] = b["slug"]
-        photo = ((await db.beach_photos.find_one({"slug": b["slug"]}, {"_id": 0, "photos": 1}) or {}).get("photos") or [None])[0]
-        if photo:
-            r.update(photo=re.sub(r"/\d+px-", "/500px-", photo["url"]), artist=photo.get("artist"), license=photo.get("license"))
-        elif "photo_count" not in b and fetches < 6:
+        cands[id(r)] = ((await db.beach_photos.find_one({"slug": b["slug"]}, {"_id": 0, "photos": 1}) or {}).get("photos") or [])[:6]
+        if not cands[id(r)] and "photo_count" not in b and fetches < 6:
             fetches += 1
             spawn(fetch_photos_for(b["slug"]))
+    safe = await safe_photo_pages([p.get("page") or "" for ps in cands.values() for p in ps])
+    for r in rows:
+        photo = next((p for p in cands.get(id(r), []) if safe.get(p.get("page") or "")), None)
+        if photo:
+            r.update(photo=re.sub(r"/\d+px-", "/500px-", photo["url"]), artist=photo.get("artist"), license=photo.get("license"))
     data = {"items": rows, "near": bool(key)}
     NUDIST_CACHE[key] = (time.time(), data)
     return data

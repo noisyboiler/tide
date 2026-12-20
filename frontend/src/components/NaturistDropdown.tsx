@@ -21,7 +21,7 @@ export function NaturistDropdown() {
         : <ul className="mt-1 max-h-80 overflow-y-auto">
             {items.slice(0, 8).map((s, i) => (
               <li key={`${s.lat},${s.lon}`}>
-                <Link to={`/map?lat=${s.lat.toFixed(4)}&lon=${s.lon.toFixed(4)}&z=14`} data-testid={`secret-naturist-result-${i}`} className="flex items-center justify-between gap-3 px-4 py-2 text-sm hover:bg-[#0B1724]">
+                <Link to={`/map?nude=1&lat=${s.lat.toFixed(4)}&lon=${s.lon.toFixed(4)}&z=11`} data-testid={`secret-naturist-result-${i}`} className="flex items-center justify-between gap-3 px-4 py-2 text-sm hover:bg-[#0B1724]">
                   {s.photo ? <img src={s.photo} alt={`${s.name} photo${s.artist ? ` by ${s.artist}` : ""}`} loading="lazy" data-testid={`secret-naturist-photo-${i}`} className="h-10 w-14 shrink-0 rounded-lg object-cover" />
                     : <span className="h-10 w-14 shrink-0 rounded-lg bg-[#0B1724]" />}
                   <span className="min-w-0 flex-1 truncate">{s.name}</span>

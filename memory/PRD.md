@@ -289,3 +289,9 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - /api/naturist-cams?lat&lon: the nearest live Windy cam within 15 km, cached 6 h. Shown in the secret dropdown (top 5) and on /naturist (NaturistCam component).
 - /api/photo-of-the-day: stored per date in db.photo_of_day, avoids the last 120 picks, non-naturist, beaches with 5+ photos, 960px Commons image with credit. PhotoOfTheDay card under Cam of the day, with ImageObject JSON-LD and copyrightNotice.
 - Production tide.cool did not show the "nude" dropdown when checked; needs republish.
+
+## 2026-12-20 — Map search removed, naturist map mode
+- MapSearch removed from Explore coastlines. Naturist secret mode is now /map?nude=1, reached from the home "nude" dropdown results; the URL sync keeps nude=1. The back button leaves the mode.
+- In naturist mode only the naturist pins and hint show: no toolbar, beach and photo pins, legends or other layers.
+- Tapping a naturist pin opens NaturistCard: Commons photo + credit, label, nearest live cam, directions, and a "tides & beach" link.
+- Naturist photos are screened via Commons categories (safe_photo_pages, cached in db.photo_safety) to skip images showing people or nudity.
