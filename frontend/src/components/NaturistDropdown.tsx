@@ -1,0 +1,33 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { Loader2 } from "lucide-react";
+import { api } from "../lib/api";
+
+interface Spot { name: string; lat: number; lon: number; km: number | null }
+
+export function NaturistDropdown() {
+  const [items, setItems] = useState<Spot[] | null>(null);
+  useEffect(() => {
+    const load = (q: string) => api<{ items: Spot[] }>(`/naturist-beaches${q}`).then((r) => setItems(r.items)).catch(() => setItems([]));
+    if (!navigator.geolocation) { load(""); return; }
+    navigator.geolocation.getCurrentPosition((p) => load(`?lat=${p.coords.latitude.toFixed(2)}&lon=${p.coords.longitude.toFixed(2)}`), () => load(""), { timeout: 6000, maximumAge: 600000 });
+  }, []);
+  return (
+    <div data-testid="secret-naturist-results" className="tide-rise absolute left-0 top-full z-50 mt-2 w-[min(420px,88vw)] overflow-hidden rounded-2xl border border-[#FDBA74]/40 bg-[#070F18]/95 backdrop-blur-xl">
+      <p className="px-4 pt-3 font-mono text-[10px] uppercase tracking-[0.25em] text-[#FDBA74]">psst… naturist beaches</p>
+      {items === null ? <p className="flex items-center gap-2 px-4 py-3 font-mono text-[11px] text-[#8BA2B9]"><Loader2 size={12} className="animate-spin" /> finding them…</p>
+        : !items.length ? <p className="px-4 py-3 text-xs text-[#8BA2B9]">none mapped nearby</p>
+        : <ul className="mt-1 max-h-80 overflow-y-auto">
+            {items.slice(0, 8).map((s, i) => (
+              <li key={`${s.lat},${s.lon}`}>
+                <Link to={`/map?lat=${s.lat.toFixed(4)}&lon=${s.lon.toFixed(4)}&z=14`} data-testid={`secret-naturist-result-${i}`} className="flex items-baseline justify-between gap-3 px-4 py-2 text-sm hover:bg-[#0B1724]">
+                  <span className="truncate">{s.name}</span>
+                  {s.km != null && <span className="shrink-0 font-mono text-[10px] text-[#8BA2B9]">{Math.round(s.km)} km</span>}
+                </Link>
+              </li>
+            ))}
+          </ul>}
+      <Link to="/naturist" data-testid="secret-naturist-link" className="block border-t border-[#1E3A57] px-4 py-2 font-mono text-[11px] text-[#FDBA74] hover:bg-[#0B1724]">see all with directions →</Link>
+    </div>
+  );
+}

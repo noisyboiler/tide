@@ -36,7 +36,7 @@ export default function ExploreCams() {
   const [next, setNext] = useState(0);
   const [loading, setLoading] = useState(false);
   const [country, setCountry] = useState("");
-  const [live, setLive] = useState(false);
+  const [live, setLive] = useState(true);
   const [countries, setCountries] = useState<string[]>([]);
   const [open, setOpen] = useState<BeachCam | null>(null);
   const [me, setMe] = useState<[number, number] | null | undefined>(undefined);

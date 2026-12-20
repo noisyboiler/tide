@@ -173,7 +173,7 @@ export default function ExploreMap() {
   const [waves, setWaves] = useState<[number, number, number][] | null>(null);
   const [hit, setHit] = useState<MapHit | null>(null);
   const [camsOn, setCamsOn] = useState(false);
-  const [liveOnly, setLiveOnly] = useState(false);
+  const [liveOnly, setLiveOnly] = useState(true);
   const [secret, setSecret] = useState(false);
   const [nudeOn, setNudeOn] = useState(false);
   const naturist = secret || nudeOn;

@@ -12,7 +12,7 @@ const ago = (iso?: string | null) => {
 };
 
 export function BeachWebcams({ slug, name }: { slug: string; name: string }) {
-  const [liveOnly, setLiveOnly] = useState(false);
+  const [liveOnly, setLiveOnly] = useState(true);
   const [cams, setCams] = useState<Cam[] | null | undefined>(undefined);
   const [open, setOpen] = useState<Cam | null>(null);
   const [retried, setRetried] = useState(false);
