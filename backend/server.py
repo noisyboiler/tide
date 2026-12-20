@@ -4788,6 +4788,44 @@ async def beach_stories(slug: str):
 WRECK_CACHE: dict = {}
 
 
+FAMOUS_WRECKS: dict = {}
+
+
+@api.get("/map-wrecks-famous")
+async def map_wrecks_famous():
+    if FAMOUS_WRECKS.get("at", 0) > time.time() - 7 * 86400:
+        return FAMOUS_WRECKS["data"]
+    saved = await db.cache.find_one({"_id": "famous-wrecks"})
+    if saved and saved.get("at", 0) > time.time() - 7 * 86400:
+        FAMOUS_WRECKS.update(at=saved["at"], data=saved["data"])
+        return saved["data"]
+    els = None
+    async with httpx.AsyncClient(timeout=200, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool)"}) as client:
+        for url in BULK_OVERPASS:
+            try:
+                r = await client.post(url, data={"data": '[out:json][timeout:180];nwr["historic"="wreck"]["name"][~"^(wikipedia|wikidata)$"~"."];out tags center;'})
+                r.raise_for_status()
+                els = r.json().get("elements")
+                if els:
+                    break
+            except (httpx.HTTPError, ValueError):
+                continue
+    if not els:
+        return (saved or {}).get("data") or {"items": [], "error": "shipwrecks are out of reach right now"}
+    rows = []
+    for el in els:
+        t = el.get("tags", {})
+        c = (el.get("lat"), el.get("lon")) if el["type"] == "node" else ((el.get("center") or {}).get("lat"), (el.get("center") or {}).get("lon"))
+        if c[0] is not None:
+            rows.append({"lat": c[0], "lon": c[1], "name": t.get("name:en") or t["name"],
+                         **{k: t[src][:120] for k, src in (("date", "wreck:date_sunk"), ("kind", "wreck:type"), ("depth", "wreck:depth"), ("wiki", "wikipedia")) if t.get(src)}})
+    data = {"items": await on_sea(rows)}
+    now = time.time()
+    await db.cache.update_one({"_id": "famous-wrecks"}, {"$set": {"data": data, "at": now}}, upsert=True)
+    FAMOUS_WRECKS.update(at=now, data=data)
+    return data
+
+
 @api.get("/map-wrecks")
 async def map_wrecks(s: float = Query(ge=-90, le=90), n: float = Query(ge=-90, le=90), w: float = Query(ge=-180, le=180), e: float = Query(ge=-180, le=180)):
     if n - s > 3 or (e - w) % 360 > 5:
@@ -4808,7 +4846,7 @@ async def map_wrecks(s: float = Query(ge=-90, le=90), n: float = Query(ge=-90, l
         rows.append({"lat": c[0], "lon": c[1], "name": t.get("name:en") or t.get("name") or "unnamed wreck",
                      **{k: t[src][:120] for k, src in (("date", "wreck:date_sunk"), ("kind", "wreck:type"), ("depth", "wreck:depth"), ("wiki", "wikipedia"), ("about", "description")) if t.get(src)}})
     rows.sort(key=lambda r: (r["name"] == "unnamed wreck", not r.get("wiki"), not r.get("date")))
-    data = {"items": rows[:250]}
+    data = {"items": (await on_sea(rows))[:250]}
     WRECK_CACHE[key] = (time.time(), data)
     return data
 

@@ -346,7 +346,7 @@ export default function ExploreMap() {
         {!secret && walk && <RouteLines route={walk} />}
         {!secret && me && <CircleMarker center={me} radius={7} pathOptions={{ color: "#FFFFFF", weight: 2, fillColor: "#38BDF8", fillOpacity: 1 }}><Tooltip direction="top" offset={[0, -8]} className="tide-tip">you are here</Tooltip></CircleMarker>}
         {!secret && rainOn && radar.frames && <RainLayer frames={radar.frames} i={radar.i} />}
-        {!secret && sharksOn && sharks && <SharkLayer spots={sharks} onPick={(x) => { setShark(x); setActive(null); setSpot(null); }} />}
+        {!secret && sharksOn && sharks && <SharkLayer spots={sharks} onPick={(x) => x.beaches[0]?.slug ? navigate(`/beach/${x.beaches[0].slug}`) : api<{ beach: NearBeach | null }>(`/nearest-beach?lat=${x.lat.toFixed(2)}&lon=${x.lon.toFixed(2)}`).then((r) => r.beach?.slug ? navigate(`/beach/${r.beach.slug}`) : setShark(x)).catch(() => setShark(x))} />}
         {!secret && wavesOn && waves?.map(([la, lo, h]) => (
           <CircleMarker key={`w${la},${lo}`} center={[la, lo]} radius={zoom <= 4 ? 7 : zoom <= 6 ? 13 : zoom <= 8 ? 22 : 32} interactive={false}
             pathOptions={{ stroke: false, fillColor: waveColour(h), fillOpacity: zoom <= 6 ? 0.55 : 0.3 }} />
@@ -361,7 +361,7 @@ export default function ExploreMap() {
         ))}
         {!secret && foodOn && <FoodLayer onZoomHint={setFoodHint} />}
         {!secret && wrecksOn && <WreckLayer onHint={setWreckHint} />}
-        {!secret && eventsOn && <EventsLayer onPick={(x) => { setSpot(x); setActive(null); }} onSearching={setEvSearch} />}
+        {!secret && eventsOn && <EventsLayer onPick={(x) => navigate(`/beach/${x.slug}`)} onSearching={setEvSearch} />}
         {!secret && pins.photos && placed.map((p) => (
           <CircleMarker key={`p${p.i}`} center={[p.lat, p.lon]} radius={active?.i === p.i ? 7 : 4}
             pathOptions={{ color: active?.i === p.i ? "#FFFFFF" : "#070F18", weight: 1, fillColor: active?.i === p.i ? "#FF6B6B" : "#38BDF8", fillOpacity: 1 }}

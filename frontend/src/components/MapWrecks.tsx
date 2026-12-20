@@ -16,7 +16,10 @@ export function WreckLayer({ onHint }: { onHint: (s: "zoom" | "none" | "error" |
   const req = useRef(0);
   const load = () => {
     const id = ++req.current;
-    if (map.getZoom() < 8) { setItems([]); onHint("zoom"); return; }
+    if (map.getZoom() < 8) {
+      api<{ items: Wreck[] }>("/map-wrecks-famous").then((r) => { if (id === req.current) { setItems(r.items); onHint(r.items.length ? null : "zoom"); } }).catch(() => id === req.current && onHint("error"));
+      return;
+    }
     const b = map.getBounds();
     api<{ items: Wreck[]; error?: string }>(`/map-wrecks?s=${b.getSouth().toFixed(3)}&n=${b.getNorth().toFixed(3)}&w=${Math.max(-180, b.getWest()).toFixed(3)}&e=${Math.min(180, b.getEast()).toFixed(3)}`)
       .then((r) => { if (id === req.current) { setItems(r.items); onHint(r.error ? "error" : r.items.length ? null : "none"); } }).catch(() => id === req.current && onHint("error"));
