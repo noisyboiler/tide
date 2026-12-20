@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { PhotoViewer } from "../components/PhotoViewer";
 import { Link } from "react-router-dom";
 import { ArrowLeft, Loader2, Navigation } from "lucide-react";
 import { api } from "../lib/api";
@@ -24,6 +25,8 @@ export default function NaturistBeaches() {
   useNoIndex();
   const [items, setItems] = useState<Spot[] | null | undefined>(undefined);
   const [near, setNear] = useState(false);
+  const [view, setView] = useState<number | null>(null);
+  const withPhotos = (items || []).filter((x) => x.photo).map((x) => ({ url: x.photo as string, title: x.name, artist: x.artist, license: x.license }));
   useEffect(() => {
     const load = (q: string) => api<{ items: Spot[]; near: boolean }>(`/naturist-beaches${q}`).then((r) => { setItems(r.items); setNear(r.near); }).catch(() => setItems(null));
     if (!navigator.geolocation) { load(""); return; }
@@ -31,6 +34,7 @@ export default function NaturistBeaches() {
   }, []);
   return (
     <div data-testid="naturist-page" className="min-h-screen bg-[#070F18] px-6 py-10 text-[#F0F9FF]">
+      {view !== null && view >= 0 && <PhotoViewer pics={withPhotos} index={view} onIndex={setView} onClose={() => setView(null)} />}
       <div className="mx-auto max-w-3xl">
         <div className="flex items-center justify-between">
           <Link to="/" aria-label="Back to Tide"><Logo /></Link>
@@ -43,7 +47,7 @@ export default function NaturistBeaches() {
           : !items.length ? <p data-testid="naturist-empty" className="mt-8 text-sm text-[#8BA2B9]">no naturist beaches mapped near you</p>
           : <ul className="mt-8 space-y-2">{items.map((s, i) => (
             <li key={`${s.lat}${s.lon}`} data-testid={`naturist-beach-${i}`} className="flex items-center gap-3 rounded-2xl border border-[#1E3A57] bg-[#0B1724] px-3 py-3">
-              {s.photo ? <figure className="shrink-0"><img src={s.photo} alt={`${s.name}${s.artist ? `, photo by ${s.artist}` : ""}`} loading="lazy" data-testid={`naturist-photo-${i}`} className="h-20 w-28 rounded-xl object-cover sm:h-24 sm:w-36" />
+              {s.photo ? <figure className="shrink-0"><button type="button" onClick={() => setView(withPhotos.findIndex((x) => x.url === s.photo))} aria-label="Open photo full screen"><img src={s.photo} alt={`${s.name}${s.artist ? `, photo by ${s.artist}` : ""}`} loading="lazy" data-testid={`naturist-photo-${i}`} className="h-20 w-28 cursor-zoom-in rounded-xl object-cover sm:h-24 sm:w-36" /></button>
                 {s.artist && <figcaption className="mt-1 max-w-28 truncate font-mono text-[9px] text-[#5C7690] sm:max-w-36">© {s.artist}</figcaption>}</figure>
                 : <span className="h-20 w-28 shrink-0 rounded-xl bg-[#0E1E2E] sm:h-24 sm:w-36" />}
               <span className="min-w-0 flex-1">

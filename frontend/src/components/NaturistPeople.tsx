@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
+import { PhotoViewer, picCredit as credit } from "./PhotoViewer";
 
 interface Pic { url: string; title: string; artist: string | null; license: string | null; page: string | null }
 
-const credit = (p: Pic) => `${p.license && /public domain|cc0/i.test(p.license) ? "Public domain" : `© ${p.artist || "Wikimedia Commons contributor"}`}${p.license && !/public domain/i.test(p.license) ? `, ${p.license}` : ""}`;
 
 export function NaturistPeople({ lat, lon, name, town, testId }: { lat: number; lon: number; name: string; town: string; testId: string }) {
   const [adult, setAdult] = useState(() => sessionStorage.getItem("tide-adult") === "1");
   const [pics, setPics] = useState<Pic[] | null>(null);
+  const [open, setOpen] = useState<number | null>(null);
   useEffect(() => {
     if (!adult) return;
     setPics(null);
@@ -24,11 +25,12 @@ export function NaturistPeople({ lat, lon, name, town, testId }: { lat: number; 
   if (!pics.length) return <p data-testid={`${testId}-none`} className="mt-3 font-mono text-[10px] text-[#8BA2B9]">no naturist photos from this beach on Wikimedia Commons yet</p>;
   return (
     <div data-testid={testId} className="no-scrollbar mt-3 flex gap-2 overflow-x-auto">
+      {open !== null && <PhotoViewer pics={pics} index={open} onIndex={setOpen} onClose={() => setOpen(null)} />}
       {pics.map((p, i) => (
-        <a key={p.url} href={p.page || p.url} target="_blank" rel="noreferrer" data-testid={`${testId}-${i}`} className="block w-40 shrink-0">
+        <button key={p.url} type="button" onClick={() => setOpen(i)} aria-label={`Open ${p.title} full screen`} data-testid={`${testId}-${i}`} className="block w-40 shrink-0 text-left">
           <img src={p.url} alt={p.title} loading="lazy" title={credit(p)} data-copyright={credit(p)} data-license={p.license || undefined} className="h-28 w-40 rounded-lg object-cover" />
           <span className="mt-0.5 block truncate font-mono text-[9px] text-[#8BA2B9]">{credit(p)}</span>
-        </a>
+        </button>
       ))}
     </div>
   );

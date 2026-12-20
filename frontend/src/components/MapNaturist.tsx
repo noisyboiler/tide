@@ -1,3 +1,4 @@
+import { PhotoViewer } from "./PhotoViewer";
 import { NaturistPeople } from "./NaturistPeople";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -102,12 +103,14 @@ export function NaturistLayer({ onCount, onPick }: { onCount: (n: number | null)
 }
 
 export function NaturistCard({ s, onClose }: { s: NudeSpot; onClose: () => void }) {
+  const [view, setView] = useState(false);
   return (
     <div className="absolute bottom-24 left-1/2 z-[1100] w-[min(360px,92vw)] -translate-x-1/2 sm:bottom-auto sm:left-auto sm:right-4 sm:top-20 sm:translate-x-0">
     <div data-testid="map-naturist-card" className="tide-rise relative overflow-hidden rounded-3xl border border-[#FDBA74]/40 bg-[#070F18]/95 backdrop-blur-xl">
       <button onClick={onClose} data-testid="map-naturist-card-close" aria-label="Close" className="absolute right-3 top-3 z-10 rounded-full bg-[#070F18]/80 p-1.5 text-[#C9DCEC] hover:text-white"><X size={14} /></button>
       {s.photo ? <figure>
-          <img src={s.photo} alt={`${s.name}${s.artist ? `, photo by ${s.artist}` : ""}`} data-testid="map-naturist-card-photo" className="aspect-[16/9] w-full object-cover" />
+          <button type="button" onClick={() => setView(true)} aria-label="Open photo full screen" className="block w-full"><img src={s.photo} alt={`${s.name}${s.artist ? `, photo by ${s.artist}` : ""}`} data-testid="map-naturist-card-photo" className="aspect-[16/9] w-full cursor-zoom-in object-cover" /></button>
+          {view && <PhotoViewer pics={[{ url: s.photo, title: s.name, artist: s.artist, license: s.license }]} index={0} onIndex={() => {}} onClose={() => setView(false)} />}
           {s.artist && <figcaption className="px-4 pt-1 font-mono text-[9px] text-[#5C7690]">© {s.artist}{s.license ? `, ${s.license}` : ""} · Wikimedia Commons</figcaption>}
         </figure>
         : <div className="h-10" />}

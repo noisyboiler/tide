@@ -2935,8 +2935,9 @@ async def beach_story_line(slug: str):
 
 
 @api.get("/random-beach")
-async def random_beach():
-    rows = await db.beaches.aggregate([{"$match": {"photo_count": {"$gt": 0}, "naturist": {"$ne": True}, "unnamed": {"$ne": True}}},
+async def random_beach(naturist: bool = False):
+    match = {"naturist": True} if naturist else {"photo_count": {"$gt": 0}, "naturist": {"$ne": True}, "unnamed": {"$ne": True}}
+    rows = await db.beaches.aggregate([{"$match": match},
                                        {"$sample": {"size": 1}}, {"$project": {"_id": 0, "slug": 1, "name": 1}}]).to_list(1)
     if not rows:
         raise HTTPException(404, "No beaches yet")
