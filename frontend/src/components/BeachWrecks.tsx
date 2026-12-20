@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Anchor, Heart } from "lucide-react";
+import { googleMapsUrl } from "../lib/maps";
 import { api } from "../lib/api";
 import { deviceId } from "../lib/device";
 
@@ -24,7 +25,10 @@ export function BeachWrecks({ slug, lat, lon }: { slug: string; lat: number; lon
               <span className="block text-sm font-semibold">{w.name.replace(/\s*\(wreck\)$/i, "")}</span>
               <span className="block font-mono text-[10px] text-[#8BA2B9]">{[`${w.km} km away`, w.kind, w.depth && `${w.depth} deep`].filter(Boolean).join(" · ")}</span>
               {(w.story || w.about) && <span className="mt-1 block text-xs leading-relaxed text-[#C9DCEC]">{w.story || w.about}</span>}
-              {w.url && <a href={w.url} target="_blank" rel="noreferrer" className="font-mono text-[10px] text-[#7DD3FC] hover:underline">Wikipedia</a>}
+              <span className="flex gap-3">
+                {w.url && <a href={w.url} target="_blank" rel="noreferrer" className="font-mono text-[10px] text-[#7DD3FC] hover:underline">Wikipedia</a>}
+                <a href={googleMapsUrl(w.lat, w.lon)} target="_blank" rel="noreferrer" data-testid={`beach-wreck-google-maps-${i}`} className="font-mono text-[10px] text-[#86EFAC] hover:underline">Google Maps</a>
+              </span>
             </span>
           </li>
         ))}
