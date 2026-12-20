@@ -1,3 +1,5 @@
+import { BeachHistory } from "../components/BeachHistory";
+import { BeachNews, BeachSocial } from "../components/BeachSocialNews";
 import { NaturistCam } from "../components/NaturistCam";
 import { nudeMode } from "../lib/secret";
 import { useEffect, useRef, useState } from "react";
@@ -284,6 +286,9 @@ export default function BeachPage() {
         <BeachFunFacts slug={b.slug} name={b.name} />
         <NearbyTowns slug={b.slug} name={b.name} />
         <VisitorTips slug={b.slug} name={b.name} />
+        <BeachHistory slug={b.slug} name={b.name} />
+        <BeachNews slug={b.slug} name={b.name} />
+        <BeachSocial slug={b.slug} />
         <p className="mt-14 font-mono text-[10px] text-[#577390]">tides, weather and sea data: Open-Meteo · beach data © OpenStreetMap contributors</p>
       </div>
     </div>

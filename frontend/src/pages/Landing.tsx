@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { BeachSearch } from "../components/BeachSearch";
 import { CalmerNearby } from "../components/CalmerNearby";
 import { SafetyBadge } from "../components/SafetyBadge";
-import { Link } from "react-router-dom";
-import { Map, TreePalm, Video } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import { Map, Shuffle, TreePalm, Video } from "lucide-react";
 import { Logo } from "../components/Logo";
 import { useAuth } from "../lib/auth";
 import { Dismissible, ShowHiddenLink } from "../components/Dismissible";
@@ -24,6 +24,8 @@ import { PhotoOfTheDay } from "../components/PhotoOfTheDay";
 import { WalkOfTheDay } from "../components/WalkOfTheDay";
 import { WarmestBeach } from "../components/WarmestBeach";
 import { LongestBeach } from "../components/LongestBeach";
+import { SmallestBeaches } from "../components/SmallestBeaches";
+import { DangerousBeach } from "../components/DangerousBeach";
 import { IceSwimClub } from "../components/IceSwimClub";
 import { SnorkelPicks } from "../components/SnorkelPicks";
 import { SurfClassics } from "../components/SurfClassics";
@@ -101,6 +103,7 @@ function DataSources() {
 }
 
 export default function Landing() {
+  const navigate = useNavigate();
   usePageMeta("Tide · tide times, sea temperature and live beach cams", "Free tide times, sea temperature, waves and safe swims for 47,000+ beaches worldwide, plus live beach cams, coastal walks, photos and things to do nearby.", "/");
   const { user } = useAuth();
   const focus = useFocusPlace();
@@ -151,6 +154,10 @@ export default function Landing() {
               </Link>
               <CalmestNearMe />
             </div>
+            <button data-testid="landing-random-beach-btn" onClick={() => api<{ slug: string }>("/random-beach").then((r) => navigate(`/beach/${r.slug}`)).catch(() => {})}
+              className="group flex items-center gap-1.5 font-mono text-[11px] text-[#7DD3FC] hover:text-white">
+              <Shuffle size={13} className="transition-transform group-hover:rotate-180" /> go to a random beach
+            </button>
           </div>
           <div data-testid="home-column" className="flex w-full max-w-2xl flex-col [&>*]:w-full [&>*]:max-w-none">
           <BeachOfTheDay className="mt-10" picked={focus} />
@@ -174,6 +181,8 @@ export default function Landing() {
           {!focus && <VisitLeague className="mt-3" />}
           {!focus && <FunFactsGrid className="mt-3" />}
           {!focus && <LongestBeach className="mt-3" />}
+          {!focus && <DangerousBeach className="mt-3" />}
+          {!focus && <SmallestBeaches className="mt-3" />}
           </div>
         </div>
         <LandingFooter />

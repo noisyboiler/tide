@@ -8,6 +8,8 @@ import logging
 import math
 import os
 import random
+from email.utils import parsedate_to_datetime
+import xml.etree.ElementTree as ET
 import re
 import time
 import unicodedata
@@ -2620,6 +2622,15 @@ async def beach_story_line(slug: str):
     return {"status": "searching"}
 
 
+@api.get("/random-beach")
+async def random_beach():
+    rows = await db.beaches.aggregate([{"$match": {"photo_count": {"$gt": 0}, "naturist": {"$ne": True}, "unnamed": {"$ne": True}}},
+                                       {"$sample": {"size": 1}}, {"$project": {"_id": 0, "slug": 1, "name": 1}}]).to_list(1)
+    if not rows:
+        raise HTTPException(404, "No beaches yet")
+    return rows[0]
+
+
 VISIT_CACHE: dict = {}
 
 
@@ -4587,6 +4598,130 @@ async def overpass_json(q: str):
             except (httpx.HTTPError, ValueError):
                 continue
     return None
+
+
+def social_url(kind: str, v: str) -> Optional[str]:
+    v = v.strip().split(";")[0].strip()
+    if not v:
+        return None
+    host = "facebook.com" if kind == "facebook" else "instagram.com"
+    if v.startswith("http"):
+        return v if host in v else None
+    return f"https://www.{host}/{v.lstrip('@')}"
+
+
+async def wikidata_social(wiki_url: str) -> dict:
+    title = wiki_url.rsplit("/wiki/", 1)[-1]
+    lang = re.search(r"https://(\w+)\.wikipedia", wiki_url)
+    async with httpx.AsyncClient(timeout=12, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool)"}) as client:
+        r = await client.get(f"https://{lang.group(1) if lang else 'en'}.wikipedia.org/w/api.php",
+                             params={"action": "query", "prop": "pageprops", "titles": unquote(title), "format": "json", "redirects": 1})
+        qid = next((p.get("pageprops", {}).get("wikibase_item") for p in r.json().get("query", {}).get("pages", {}).values()), None)
+        if not qid:
+            return {}
+        e = (await client.get("https://www.wikidata.org/w/api.php", params={"action": "wbgetentities", "ids": qid, "props": "claims", "format": "json"})).json()
+    claims = e.get("entities", {}).get(qid, {}).get("claims", {})
+    val = lambda p: next((c["mainsnak"].get("datavalue", {}).get("value") for c in claims.get(p, []) if c["mainsnak"].get("datavalue")), None)
+    return {k: social_url(k, v) for k, v in (("facebook", val("P2013")), ("instagram", val("P2003"))) if isinstance(v, str)}
+
+
+@api.get("/beach-pages/{slug}/social")
+async def beach_social(slug: str):
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "name": 1, "lat": 1, "lon": 1, "social": 1, "wiki": 1})
+    if not b:
+        raise HTTPException(404, "We couldn't find that beach")
+    if b.get("social") and b["social"].get("at", 0) > time.time() - 30 * 86400:
+        return b["social"]
+    links, label = {}, b["name"]
+    els = await overpass_json(f'[out:json][timeout:20];nwr(around:500,{b["lat"]},{b["lon"]})["natural"="beach"][~"^(contact:)?(facebook|instagram)$"~"."];out tags 5;')
+    for e in els or []:
+        t = e.get("tags", {})
+        for k in ("facebook", "instagram"):
+            v = t.get(f"contact:{k}") or t.get(k)
+            if v and k not in links and social_url(k, v):
+                links[k] = social_url(k, v)
+    wiki = b.get("wiki") or {}
+    if len(links) < 2 and wiki.get("url"):
+        try:
+            more = await wikidata_social(wiki["url"])
+            if more:
+                label = wiki.get("title") or label
+                links = {**more, **links}
+        except (httpx.HTTPError, ValueError) as exc:
+            logger.info("wikidata social %s: %s", slug, exc)
+    data = {**links, "label": label, "at": time.time()}
+    if els is not None:
+        await db.beaches.update_one({"slug": slug}, {"$set": {"social": data}})
+    return data
+
+
+@api.get("/beach-pages/{slug}/history")
+async def beach_history(slug: str):
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "wiki": 1, "history": 1})
+    if not b:
+        raise HTTPException(404, "We couldn't find that beach")
+    if b.get("history") and b["history"].get("at", 0) > time.time() - 30 * 86400:
+        return b["history"]
+    wiki = b.get("wiki") or {}
+    if not wiki.get("url"):
+        return {"text": None}
+    lang = re.search(r"https://(\w+)\.wikipedia", wiki["url"])
+    title = unquote(wiki["url"].rsplit("/wiki/", 1)[-1])
+    try:
+        async with httpx.AsyncClient(timeout=12, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool)"}) as client:
+            r = await client.get(f"https://{lang.group(1) if lang else 'en'}.wikipedia.org/w/api.php",
+                                 params={"action": "query", "prop": "extracts", "explaintext": 1, "titles": title, "format": "json", "redirects": 1})
+        text = next(iter(r.json().get("query", {}).get("pages", {}).values()), {}).get("extract") or ""
+    except (httpx.HTTPError, ValueError) as exc:
+        logger.info("history %s: %s", slug, exc)
+        return {"text": None, "error": "history is out of reach right now"}
+    m = re.search(r"\n==\s*(History|Historia|Histoire|Geschichte|Storia|História)[^=\n]*==\s*\n([\s\S]*?)(?=\n==[^=])", text, re.I)
+    body = m.group(2) if m else ""
+    paras = [re.sub(r"\s+", " ", p).strip() for p in re.split(r"\n+", re.sub(r"\n===?[^=\n]+===?\n", "\n", body)) if len(p.strip()) > 60 and not p.strip().endswith(":")]
+    data = {"text": paras[:4] or None, "title": wiki.get("title"), "url": wiki["url"] + ("#History" if m else ""), "at": time.time()}
+    await db.beaches.update_one({"slug": slug}, {"$set": {"history": data}})
+    return data
+
+
+BEACH_NEWS: dict = {}
+
+
+@api.get("/beach-pages/{slug}/news")
+async def beach_news(slug: str):
+    hit = BEACH_NEWS.get(slug)
+    if hit and hit[0] > time.time() - 6 * 3600:
+        return hit[1]
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "name": 1, "area": 1})
+    if not b:
+        raise HTTPException(404, "We couldn't find that beach")
+    name = re.sub(r"\(.*?\)", " ", b["name"]).strip()
+    words = [w for w in re.findall(r"[\w'’-]{3,}", fold(name)) if w not in STORY_GENERIC]
+    town = (b.get("area") or "").split(",")[0].strip()
+    q = f'"{name}"' if words else f'"{name}" "{town}"'
+    items = []
+    try:
+        async with httpx.AsyncClient(timeout=12, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0 (compatible; tide.cool/1.0)"}) as client:
+            r = await client.get("https://news.google.com/rss/search", params={"q": q, "hl": "en", "gl": "GB", "ceid": "GB:en"})
+        root = ET.fromstring(r.text)
+        for it in root.iter("item"):
+            title, link = it.findtext("title") or "", it.findtext("link") or ""
+            source = it.findtext("source") or ""
+            head = fold(title)
+            if not link.startswith("http") or not (all(w in head for w in words) if words else fold(name) in head):
+                continue
+            when = it.findtext("pubDate")
+            try:
+                day = parsedate_to_datetime(when).date().isoformat() if when else None
+            except (TypeError, ValueError):
+                day = None
+            items.append({"title": re.sub(rf"\s+-\s+{re.escape(source)}$", "", title) if source else title, "url": link, "source": source, "date": day})
+    except (httpx.HTTPError, ET.ParseError) as exc:
+        logger.info("beach news %s: %s", slug, exc)
+        return {"items": [], "error": "news is out of reach right now"}
+    items.sort(key=lambda x: x["date"] or "", reverse=True)
+    data = {"items": items[:6]}
+    BEACH_NEWS[slug] = (time.time(), data)
+    return data
 
 
 @api.get("/beach-pages/{slug}/walks")
