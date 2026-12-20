@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
+import { nudeMode } from "../lib/secret";
 import { PhotoViewer, picCredit as credit } from "./PhotoViewer";
 
-interface Pic { url: string; title: string; artist: string | null; license: string | null; page: string | null }
+interface Pic { url: string; title: string; artist: string | null; license: string | null; page: string | null; source?: string | null }
 
 
 export function NaturistPeople({ lat, lon, name, town, testId }: { lat: number; lon: number; name: string; town: string; testId: string }) {
-  const [adult, setAdult] = useState(() => sessionStorage.getItem("tide-adult") === "1");
+  const [adult, setAdult] = useState(() => nudeMode() || sessionStorage.getItem("tide-adult") === "1");
   const [pics, setPics] = useState<Pic[] | null>(null);
   const [open, setOpen] = useState<number | null>(null);
   useEffect(() => {
@@ -21,8 +22,8 @@ export function NaturistPeople({ lat, lon, name, town, testId }: { lat: number; 
       show naturists at this beach · photos include nudity, 18+ only
     </button>
   );
-  if (pics === null) return <p className="mt-3 font-mono text-[10px] text-[#8BA2B9]">looking for naturist photos from this beach…</p>;
-  if (!pics.length) return <p data-testid={`${testId}-none`} className="mt-3 font-mono text-[10px] text-[#8BA2B9]">no naturist photos from this beach on Wikimedia Commons yet</p>;
+  if (pics === null) return <p className="mt-3 font-mono text-[10px] text-[#8BA2B9]">looking for nude and naturist photos from this beach…</p>;
+  if (!pics.length) return <p data-testid={`${testId}-none`} className="mt-3 font-mono text-[10px] text-[#8BA2B9]">no freely licensed nude photos from this beach found yet</p>;
   return (
     <div data-testid={testId} className="no-scrollbar mt-3 flex gap-2 overflow-x-auto">
       {open !== null && <PhotoViewer pics={pics} index={open} onIndex={setOpen} onClose={() => setOpen(null)} />}

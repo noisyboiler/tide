@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, ExternalLink, X } from "lucide-react";
 
-export interface ViewPic { url: string; title?: string; artist?: string | null; license?: string | null; page?: string | null }
+export interface ViewPic { url: string; title?: string; artist?: string | null; license?: string | null; page?: string | null; source?: string | null }
 
 export const picCredit = (p: ViewPic) => `${p.license && /public domain|cc0/i.test(p.license) ? "Public domain" : `© ${p.artist || "Wikimedia Commons contributor"}`}${p.license && !/public domain/i.test(p.license) ? `, ${p.license}` : ""}`;
 const big = (u: string) => u.replace(/\/\d+px-/, "/1600px-");
@@ -36,7 +36,7 @@ export function PhotoViewer({ pics, index, onIndex, onClose }: { pics: ViewPic[]
       </div>
       <div className="px-4 pb-6 pt-3 text-center">
         {p.title && <p data-testid="photo-viewer-title" className="truncate text-sm text-white">{p.title}</p>}
-        <p data-testid="photo-viewer-credit" className="mt-1 font-mono text-[11px] text-[#8BA2B9]">{picCredit(p)} · Wikimedia Commons
+        <p data-testid="photo-viewer-credit" className="mt-1 font-mono text-[11px] text-[#8BA2B9]">{picCredit(p)} · {p.source ? `via ${p.source}` : "Wikimedia Commons"}
           {p.page && <a href={p.page} target="_blank" rel="noreferrer" data-testid="photo-viewer-source" className="ml-2 inline-flex items-center gap-1 text-[#FDBA74] hover:underline">source <ExternalLink size={11} /></a>}</p>
         {n > 1 && <p className="mt-1 font-mono text-[10px] text-[#577390] sm:hidden">swipe for the next photo</p>}
       </div>

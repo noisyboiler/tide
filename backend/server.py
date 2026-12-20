@@ -3270,11 +3270,44 @@ async def naturist_people_pages(pages: list) -> dict:
     return known
 
 
+OPENVERSE = {"token": None, "exp": 0.0, "until": 0.0}
+
+
+async def openverse_nude(client: httpx.AsyncClient, places: list) -> list:
+    if OPENVERSE["until"] > time.time() or not places:
+        return []
+    headers = {}
+    cid, sec = os.environ.get("OPENVERSE_CLIENT_ID"), os.environ.get("OPENVERSE_CLIENT_SECRET")
+    if cid and sec:
+        if OPENVERSE["exp"] < time.time():
+            t = (await client.post("https://api.openverse.org/v1/auth_tokens/token/", data={"grant_type": "client_credentials", "client_id": cid, "client_secret": sec})).json()
+            OPENVERSE.update(token=t.get("access_token"), exp=time.time() + int(t.get("expires_in") or 3600) - 60)
+        if OPENVERSE["token"]:
+            headers["Authorization"] = f"Bearer {OPENVERSE['token']}"
+    out, seen = [], set()
+    for place in places[:2]:
+        words = [w for w in re.findall(r"[a-z]{3,}", fold(place)) if w not in ("the", "des", "del", "les", "and")]
+        for term in ("nude", "naturist", "nudist"):
+            r = await client.get("https://api.openverse.org/v1/images/", params={"q": f"{place} {term}", "mature": "true", "page_size": 40}, headers=headers)
+            if r.status_code in (401, 403, 429):
+                OPENVERSE["until"] = time.time() + 3600
+                return out
+            for x in (r.json().get("results") or []) if r.status_code == 200 else []:
+                text = " ".join([x.get("title") or ""] + [t.get("name") or "" for t in x.get("tags") or []])
+                if x["id"] in seen or not NUDE_CATS.search(text) or NOT_ADULT_SAFE.search(text) or not words or not all(w in fold(text) for w in words):
+                    continue
+                seen.add(x["id"])
+                lic = f"CC {(x.get('license') or '').upper()} {x.get('license_version') or ''}".strip().replace("CC PDM", "Public domain").replace("CC CC0", "CC0")
+                out.append({"url": x.get("thumbnail") or x.get("url"), "title": x.get("title") or place, "artist": (x.get("creator") or "")[:120] or None,
+                            "license": lic, "page": x.get("foreign_landing_url") or x.get("url"), "source": x.get("source")})
+    return out
+
+
 @api.get("/naturist-people")
 async def naturist_people(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180), name: str = Query(default="", max_length=200), town: str = Query(default="", max_length=200)):
     k = nude_key(lat, lon)
     saved = await db.naturist_people.find_one({"key": k}, {"_id": 0})
-    if saved and saved.get("v") == 4 and saved.get("at", 0) > time.time() - 14 * 86400:
+    if saved and saved.get("v") == 5 and saved.get("at", 0) > time.time() - (14 if saved.get("photos") else 1) * 86400:
         return saved
     if WIKIMEDIA_PAUSE["until"] > time.time():
         return saved or {"photos": [], "error": True}
@@ -3310,10 +3343,14 @@ async def naturist_people(lat: float = Query(ge=-90, le=90), lon: float = Query(
                     photos.append({"url": info.get("thumburl") or info.get("url"), "title": pg["title"].removeprefix("File:").rsplit(".", 1)[0],
                                    "artist": strip_html((meta.get("Artist") or {}).get("value", ""))[:120] or None, "license": (meta.get("LicenseShortName") or {}).get("value"),
                                    "page": info.get("descriptionurl")})
+            try:
+                photos += await openverse_nude(client, places)
+            except (httpx.HTTPError, ValueError) as exc:
+                logger.info("openverse %s: %s", k, exc)
     except (httpx.HTTPError, ValueError) as exc:
         logger.info("naturist people %s: %s", k, exc)
         return saved or {"photos": [], "error": True}
-    data = {"key": k, "photos": photos[:24], "at": time.time(), "v": 4}
+    data = {"key": k, "photos": photos[:24], "at": time.time(), "v": 5}
     await db.naturist_people.update_one({"key": k}, {"$set": data}, upsert=True)
     return data
 
