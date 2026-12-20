@@ -384,7 +384,7 @@ export default function ExploreMap() {
       {(pins.dogs || pins.accessible) && (accCount.dogs || accCount.accessible) && <p data-testid="map-access-hint" className="absolute bottom-20 left-1/2 z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#0B1724]/90 px-3 py-1.5 font-mono text-[10px] text-[#C9DCEC]">
         {[pins.dogs && accCount.dogs && `${accCount.dogs.shown} dog-friendly`, pins.accessible && accCount.accessible && `${accCount.accessible.shown} accessible`].filter(Boolean).join(" · ")} beaches in view · {Math.max(accCount.dogs?.checked ?? 0, accCount.accessible?.checked ?? 0).toLocaleString()} beaches checked so far, more added every hour</p>}
       {naturist && <p data-testid="map-naturist-hint" className="absolute bottom-36 left-1/2 z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full border border-[#FDBA74]/50 bg-[#0B1724]/95 px-3 py-1.5 font-mono text-[10px] text-[#FDBA74]">
-        {secret ? "secret mode · " : ""}{nudeCount == null ? "finding naturist beaches…" : `${nudeCount} naturist beaches within 150 km of the map centre`}</p>}
+        {secret ? "secret mode · " : ""}{nudeCount == null ? "finding naturist beaches…" : `${nudeCount} naturist beaches near the map centre`}</p>}
       {pins.lifeguards && accCount.lifeguards && <p data-testid="map-lifeguard-hint" className="absolute bottom-28 left-1/2 z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#0B1724]/90 px-3 py-1.5 font-mono text-[10px] text-[#FECACA]">
         {accCount.lifeguards.checked < 0 ? "zoom in to see beaches with lifeguards" : `${accCount.lifeguards.shown} beaches with a mapped lifeguard post in view · most are only staffed in summer`}</p>}
       {rainOn && <RainChip frames={radar.frames} i={radar.i} />}

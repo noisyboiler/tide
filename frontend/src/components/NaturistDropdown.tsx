@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { api } from "../lib/api";
+import { NaturistCam } from "./NaturistCam";
 
 interface Spot { name: string; lat: number; lon: number; km: number | null; photo?: string; artist?: string }
 
@@ -26,6 +27,7 @@ export function NaturistDropdown() {
                   <span className="min-w-0 flex-1 truncate">{s.name}</span>
                   {s.km != null && <span className="shrink-0 font-mono text-[10px] text-[#8BA2B9]">{Math.round(s.km)} km</span>}
                 </Link>
+                {i < 5 && <div className="px-4 pb-2 pl-[88px]"><NaturistCam lat={s.lat} lon={s.lon} compact testId={`secret-naturist-cam-${i}`} /></div>}
               </li>
             ))}
           </ul>}

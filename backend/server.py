@@ -1322,7 +1322,7 @@ async def nearest_beach(lat: float = Query(ge=-90, le=90), lon: float = Query(ge
         return BEACH_CACHE[key]
     best = None
     for row in await find_beaches("beach", near=here):
-        if row["name"].strip().lower() in ("beach", "strand", "plage", "playa", "spiaggia"):
+        if row["name"].strip().lower() in ("beach", "strand", "plage", "playa", "spiaggia") or re.search(NUDE_NAME, row["name"]):
             continue
         d = km_between(here, (row["lat"], row["lon"]))
         if not best or d < best["km"]:
@@ -2085,12 +2085,12 @@ PLACES_CACHE: dict = {}
 @api.get("/beach-pages")
 async def beach_pages(country: str = Query(default="", max_length=80), region: str = Query(default="", max_length=80)):
     if country:
-        q = {"country_slug": country, **({"region_slug": region} if region else {})}
+        q = {"country_slug": country, **({"region_slug": region} if region else {}), "naturist": {"$ne": True}}
         return {"items": await db.beaches.find(q, BEACH_FIELDS).sort("name", 1).limit(8000).to_list(8000)}
-    popular = await db.beaches.find({"views": {"$gt": 0}}, BEACH_FIELDS).sort("views", -1).limit(6).to_list(6)
+    popular = await db.beaches.find({"views": {"$gt": 0}, "naturist": {"$ne": True}}, BEACH_FIELDS).sort("views", -1).limit(6).to_list(6)
     hour = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H")
     if hour not in PLACES_CACHE:
-        rows = await db.beaches.aggregate([{"$group": {"_id": {"c": "$country_slug", "r": "$region_slug"}, "n": {"$sum": 1}, "area": {"$first": "$area"}}}]).to_list(20000)
+        rows = await db.beaches.aggregate([{"$match": {"naturist": {"$ne": True}}}, {"$group": {"_id": {"c": "$country_slug", "r": "$region_slug"}, "n": {"$sum": 1}, "area": {"$first": "$area"}}}]).to_list(20000)
         countries: dict = {}
         for g in rows:
             parts = [x.strip() for x in (g["area"] or "").split(",") if x.strip()]
@@ -2212,11 +2212,11 @@ async def beach_of_the_day(day: str = Query(pattern=r"^\d{4}-\d{2}-\d{2}$")):
     if saved:
         DAY_CACHE[day] = {"beach": saved["beach"]}
         return DAY_CACHE[day]
-    total = await db.beaches.count_documents({"photo_count": {"$gt": 0}})
+    total = await db.beaches.count_documents({"photo_count": {"$gt": 0}, "naturist": {"$ne": True}})
     if not total:
         return {"beach": None}
     start = int(hashlib.sha256(day.encode()).hexdigest(), 16) % total
-    docs = await db.beaches.find({"photo_count": {"$gt": 0}}, {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1}).sort("slug", 1).skip(start).limit(40).to_list(40)
+    docs = await db.beaches.find({"photo_count": {"$gt": 0}, "naturist": {"$ne": True}}, {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1}).sort("slug", 1).skip(start).limit(40).to_list(40)
     for b in docs:
         cover = await beach_cover(b)
         if cover:
@@ -2233,7 +2233,7 @@ async def beach_of_the_day(day: str = Query(pattern=r"^\d{4}-\d{2}-\d{2}$")):
 @api.get("/beach-of-the-day/another")
 async def another_beach(exclude: str = Query(default="", max_length=120)):
     for _ in range(8):
-        docs = await db.beaches.aggregate([{"$match": {"slug": {"$ne": exclude}, "photo_count": {"$gt": 0}}}, {"$sample": {"size": 1}},
+        docs = await db.beaches.aggregate([{"$match": {"slug": {"$ne": exclude}, "photo_count": {"$gt": 0}, "naturist": {"$ne": True}}}, {"$sample": {"size": 1}},
                                            {"$project": {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1}}]).to_list(1)
         if not docs:
             break
@@ -2405,7 +2405,7 @@ async def swim_league():
     scores = {g["cell"]: swim_score(g["temp"], g["wave"], daylight_hours(g["lat"], now))["score"]
               for g in await sea_grid() if g.get("temp") is not None and g.get("wave") is not None}
     groups: dict = {}
-    async for b in db.beaches.find({"country_slug": {"$exists": True}, "region_slug": {"$exists": True}}, {"_id": 0, "area": 1, "lat": 1, "lon": 1, "country_slug": 1, "region_slug": 1}):
+    async for b in db.beaches.find({"country_slug": {"$exists": True}, "region_slug": {"$exists": True}, "naturist": {"$ne": True}}, {"_id": 0, "area": 1, "lat": 1, "lon": 1, "country_slug": 1, "region_slug": 1}):
         sc = scores.get(grid_key(b["lat"], b["lon"]))
         parts = [x.strip() for x in (b.get("area") or "").split(",")]
         if sc is None or len(parts) < 2 or not b.get("region_slug"):
@@ -2463,7 +2463,7 @@ def sea_hazard(lat: float, lon: float, month: int) -> Optional[str]:
 
 async def photo_beach_in(g: dict) -> Optional[dict]:
     la, lo = map(float, g["cell"].split(","))
-    b = await db.beaches.find_one({"lat": {"$gte": la, "$lt": la + GRID}, "lon": {"$gte": lo, "$lt": lo + GRID}, "photo_count": {"$gt": 0}},
+    b = await db.beaches.find_one({"lat": {"$gte": la, "$lt": la + GRID}, "lon": {"$gte": lo, "$lt": lo + GRID}, "photo_count": {"$gt": 0}, "naturist": {"$ne": True}},
                                   {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1}, sort=[("views", -1)])
     if not b:
         return None
@@ -2593,9 +2593,12 @@ async def naturist_beaches(lat: Optional[float] = Query(None, ge=-90, le=90), lo
     hit = NUDIST_CACHE.get(key)
     if hit and hit[0] > time.time() - 86400:
         return hit[1]
+    els = None
     if key:
         els = await overpass_json(f'[out:json][timeout:40];nwr["natural"="beach"]["nudism"~"^(yes|designated|customary)$"](around:150000,{lat},{lon});out tags center 60;')
-    else:
+        if els is not None and len(els) < 5:
+            els = await overpass_json(f'[out:json][timeout:60];nwr["natural"="beach"]["nudism"~"^(yes|designated)$"]["name"](around:700000,{lat},{lon});out tags center 80;') or els
+    if not els:
         els = await overpass_json('[out:json][timeout:90];nwr["natural"="beach"]["nudism"="designated"]["name"](35,-10,60,30);out tags center 40;')
     if els is None:
         raise HTTPException(503, "Naturist beaches are out of reach right now")
@@ -2653,12 +2656,12 @@ async def calmest_near(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=
         found = await nominatim_beaches("beach", near=here, span=(DRIVE_KM / 111, lon_span), limit=40)
     except (httpx.HTTPError, ValueError):
         found = []
-    known = await db.beaches.find({"lat": {"$gt": here[0] - 0.6, "$lt": here[0] + 0.6}, "lon": {"$gt": here[1] - lon_span, "$lt": here[1] + lon_span}},
+    known = await db.beaches.find({"lat": {"$gt": here[0] - 0.6, "$lt": here[0] + 0.6}, "lon": {"$gt": here[1] - lon_span, "$lt": here[1] + lon_span}, "naturist": {"$ne": True}},
                                   {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1}).to_list(400)
     picks: dict = {}
     for row in found + known:
         d = km_between(here, (row["lat"], row["lon"]))
-        if row["name"].strip().lower() in GENERIC_BEACH or d > DRIVE_KM:
+        if row["name"].strip().lower() in GENERIC_BEACH or d > DRIVE_KM or re.search(NUDE_NAME, row["name"]):
             continue
         k = (row["name"].strip().lower(), round(row["lat"], 2))
         if k not in picks:
@@ -3103,6 +3106,45 @@ async def windy(params: dict) -> list[dict]:
         raise HTTPException(502, "Webcams are out of reach right now")
     except (httpx.HTTPError, ValueError):
         raise HTTPException(502, "Webcams are out of reach right now")
+
+
+NUDE_CAMS: dict = {}
+
+
+@api.get("/naturist-cams")
+async def naturist_cams(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180)):
+    key = (round(lat, 2), round(lon, 2))
+    hit = NUDE_CAMS.get(key)
+    if hit and hit[0] > time.time() - 21600:
+        return hit[1]
+    rows = await windy({"nearby": f"{lat:.4f},{lon:.4f},15", "limit": 20, "include": "images,location,player,urls,categories"})
+    cams = sorted((c for c in (cam_row(x, (lat, lon)) for x in rows) if c), key=lambda c: (not c["beach"], c["km"]))
+    data = {"items": cams[:2]}
+    if len(NUDE_CAMS) > 3000:
+        NUDE_CAMS.clear()
+    NUDE_CAMS[key] = (time.time(), data)
+    return data
+
+
+@api.get("/photo-of-the-day")
+async def photo_of_the_day():
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    hit = await db.photo_of_day.find_one({"date": today}, {"_id": 0})
+    if hit:
+        return hit
+    recent = [d["slug"] async for d in db.photo_of_day.find({}, {"_id": 0, "slug": 1}).sort("date", -1).limit(120)]
+    pool = await db.beaches.aggregate([{"$match": {"photo_count": {"$gte": 5}, "naturist": {"$ne": True}, "unnamed": {"$ne": True}, "slug": {"$nin": recent}}},
+                                       {"$sample": {"size": 12}}, {"$project": {"_id": 0, "slug": 1, "name": 1, "area": 1}}]).to_list(12)
+    for b in pool:
+        photos = (await db.beach_photos.find_one({"slug": b["slug"]}, {"_id": 0, "photos": 1}) or {}).get("photos") or []
+        p = next((x for x in photos if x.get("artist") and x.get("url") and not re.search(r"(?i)map|logo|sign|panneau|schild|\.svg", f"{x.get('title', '')} {x['url']}")), None)
+        if not p:
+            continue
+        doc = {"date": today, **b, "url": re.sub(r"/\d+px-", "/960px-", p["url"]), "title": p.get("title") or "", "artist": p["artist"],
+               "license": p.get("license") or "", "page": p.get("page") or ""}
+        await db.photo_of_day.update_one({"date": today}, {"$setOnInsert": doc}, upsert=True)
+        return await db.photo_of_day.find_one({"date": today}, {"_id": 0})
+    return {"slug": None}
 
 
 @api.get("/webcams-map")
@@ -4068,7 +4110,7 @@ async def beach_fact(slug: str):
 
 FACT_WARM = {"busy": False}
 BEACH_TITLE = re.compile(r"(?i)\b(beach|beaches|bay|cove|sands|strand|playa|plage|praia|spiaggia|plaża|lido|shore|bucht|machair|lagoon)\b")
-BEACH_FACTS = {"fact.facts.0": {"$exists": True}, "fact.title": {"$regex": BEACH_TITLE.pattern}, "photo_count": {"$gt": 0}}
+BEACH_FACTS = {"fact.facts.0": {"$exists": True}, "fact.title": {"$regex": BEACH_TITLE.pattern}, "photo_count": {"$gt": 0}, "naturist": {"$ne": True}}
 
 
 async def warm_facts(n: int) -> None:
@@ -4117,10 +4159,10 @@ async def fact_of_the_day():
             return saved
         recent = {d["slug"] async for d in db.daily_facts.find({}, {"_id": 0, "slug": 1}).sort("date", -1).limit(120)}
         rng = random.Random(today)
-        ready = [d async for d in db.beaches.find({"fact.fact": {"$type": "string"}, "wiki.kind": "beach", "photo_count": {"$gt": 0}, "slug": {"$nin": list(recent)}}, {"_id": 0, "slug": 1})]
+        ready = [d async for d in db.beaches.find({"fact.fact": {"$type": "string"}, "wiki.kind": "beach", "photo_count": {"$gt": 0}, "slug": {"$nin": list(recent)}, "naturist": {"$ne": True}}, {"_id": 0, "slug": 1})]
         pick = rng.choice(ready)["slug"] if len(ready) >= 10 else None
         if not pick:
-            pool = [d async for d in db.beaches.find({"photo_count": {"$gt": 0}, "fact": {"$exists": False}, "slug": {"$nin": list(recent)}}, {"_id": 0, "slug": 1}).sort("views", -1).limit(300)]
+            pool = [d async for d in db.beaches.find({"photo_count": {"$gt": 0}, "fact": {"$exists": False}, "slug": {"$nin": list(recent)}, "naturist": {"$ne": True}}, {"_id": 0, "slug": 1}).sort("views", -1).limit(300)]
             rng.shuffle(pool)
             for d in pool[:12]:
                 if (await beach_wiki(d["slug"])).get("kind") == "beach" and (await beach_fact(d["slug"])).get("fact"):
@@ -4572,7 +4614,7 @@ async def walk_of_the_day():
         recent = [d["slug"] async for d in db.daily_walks.find({}, {"_id": 0, "slug": 1}).sort("date", -1).limit(200)]
         hits: list = []
         for _ in range(3):
-            pool = [d async for d in db.beaches.aggregate([{"$match": {"photo_count": {"$gte": 3}, "slug": {"$nin": recent}}}, {"$sample": {"size": 8}},
+            pool = [d async for d in db.beaches.aggregate([{"$match": {"photo_count": {"$gte": 3}, "slug": {"$nin": recent}, "naturist": {"$ne": True}}}, {"$sample": {"size": 8}},
                                                           {"$project": {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1}}])]
             for b in pool:
                 try:
@@ -4746,7 +4788,7 @@ async def place_name(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-1
 async def beaches_near(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180)):
     here = (round(lat, 2), round(lon, 2))
     span = min(0.6 / max(math.cos(math.radians(here[0])), 0.2), 3)
-    rows = await db.beaches.find({"lat": {"$gt": here[0] - 0.6, "$lt": here[0] + 0.6}, "lon": {"$gt": here[1] - span, "$lt": here[1] + span}},
+    rows = await db.beaches.find({"lat": {"$gt": here[0] - 0.6, "$lt": here[0] + 0.6}, "lon": {"$gt": here[1] - span, "$lt": here[1] + span}, "naturist": {"$ne": True}},
                                  {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1, "unnamed": 1}).to_list(5000)
     rows = [{**r, "km": round(km_between(here, (r["lat"], r["lon"])), 1)} for r in rows if r.get("slug") and r["name"].strip().lower() not in GENERIC_BEACH]
     rows = sorted([r for r in rows if r["km"] <= 60], key=lambda r: r["km"] + (15 if r.pop("unnamed", False) else 0))[:12]

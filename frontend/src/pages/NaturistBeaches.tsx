@@ -4,6 +4,7 @@ import { ArrowLeft, Loader2, Navigation } from "lucide-react";
 import { api } from "../lib/api";
 import { directionsUrl } from "../lib/directions";
 import { Logo } from "../components/Logo";
+import { NaturistCam } from "../components/NaturistCam";
 
 interface Spot { name: string; lat: number; lon: number; nudism: string; km: number | null; photo?: string; artist?: string; license?: string; slug?: string }
 
@@ -36,7 +37,7 @@ export default function NaturistBeaches() {
           <Link to="/" className="flex items-center gap-1.5 font-mono text-xs text-[#C9DCEC] hover:text-white"><ArrowLeft size={13} /> home</Link>
         </div>
         <h1 className="mt-12 font-display text-4xl font-bold tracking-tight sm:text-5xl">naturist beaches</h1>
-        <p className="mt-3 text-sm text-[#C9DCEC]">{near ? "beaches within about 150 km of you" : "official naturist beaches across Europe"} where OpenStreetMap says clothing is optional. rules change, follow local signs and be respectful</p>
+        <p className="mt-3 text-sm text-[#C9DCEC]">{near ? "the nearest naturist beaches to you" : "official naturist beaches across Europe"} where OpenStreetMap says clothing is optional. rules change, follow local signs and be respectful</p>
         {items === undefined ? <p className="mt-8 flex items-center gap-2 font-mono text-xs text-[#8BA2B9]"><Loader2 size={13} className="animate-spin" /> looking…</p>
           : items === null ? <p data-testid="naturist-error" className="mt-8 text-sm text-[#8BA2B9]">out of reach right now · try again later</p>
           : !items.length ? <p data-testid="naturist-empty" className="mt-8 text-sm text-[#8BA2B9]">no naturist beaches mapped near you</p>
@@ -50,6 +51,7 @@ export default function NaturistBeaches() {
                   : <span className="block truncate font-semibold">{s.name}</span>}
                 <span className="block font-mono text-[10px] text-[#8BA2B9]">{LABEL[s.nudism] || "naturism allowed"}{s.km != null ? ` · ${s.km} km` : ""}</span>
               </span>
+              <NaturistCam lat={s.lat} lon={s.lon} testId={`naturist-cam-${i}`} />
               <a href={directionsUrl(s.lat, s.lon, s.name)} target="_blank" rel="noreferrer" data-testid={`naturist-directions-${i}`} className="flex items-center gap-1 rounded-full border border-[#1E3A57] px-3 py-1.5 font-mono text-[11px] text-[#7DD3FC] hover:border-[#38BDF8]"><Navigation size={11} /> directions</a>
             </li>
           ))}</ul>}

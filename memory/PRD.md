@@ -282,3 +282,10 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 - Naturist-named beaches (NUDE_NAME regex) are tagged naturist:true at startup and on insert, and excluded from /api/beaches search and /api/beach-pins.
 - /api/naturist-beaches attaches the matched Tide beach slug and its first Commons photo (500px; 640px thumbnails return 400) plus credit. The dropdown, page and map tooltips show the photos.
 - Preview only.
+
+## 2026-12-20 — Naturist hidden everywhere, naturist cams, photo of the day
+- naturist:true excluded from beach-of-the-day (+another), country/region listings and counts, popular, swim league, warmest/coldest/snorkel (photo_beach_in), fun facts, fact of the day, walk of the day, beaches-near and calmest-near. NUDE_NAME is also checked on nearest-beach and calmest-near results from the live map search.
+- /api/naturist-beaches: if fewer than 5 are within 150 km, it widens to 700 km, then falls back to the Europe list. Inland users (e.g. Madrid) previously got 0.
+- /api/naturist-cams?lat&lon: the nearest live Windy cam within 15 km, cached 6 h. Shown in the secret dropdown (top 5) and on /naturist (NaturistCam component).
+- /api/photo-of-the-day: stored per date in db.photo_of_day, avoids the last 120 picks, non-naturist, beaches with 5+ photos, 960px Commons image with credit. PhotoOfTheDay card under Cam of the day, with ImageObject JSON-LD and copyrightNotice.
+- Production tide.cool did not show the "nude" dropdown when checked; needs republish.

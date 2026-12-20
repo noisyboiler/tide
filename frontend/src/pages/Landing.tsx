@@ -20,6 +20,7 @@ import { NearestBeaches } from "../components/NearestBeaches";
 import { NewsBox } from "../components/SharkNews";
 import { FactOfTheDay } from "../components/FactOfTheDay";
 import { FunFactsGrid } from "../components/FunFactsGrid";
+import { PhotoOfTheDay } from "../components/PhotoOfTheDay";
 import { WalkOfTheDay } from "../components/WalkOfTheDay";
 import { WarmestBeach } from "../components/WarmestBeach";
 import { LongestBeach } from "../components/LongestBeach";
@@ -155,6 +156,7 @@ export default function Landing() {
           <WeatherNow focus={focus} className="mt-3" />
           {!focus && <NearestBeaches className="mt-4" />}
           {!focus && <CamOfTheDay className="mt-3" />}
+          {!focus && <PhotoOfTheDay className="mt-3" />}
           {!focus && <FactOfTheDay className="mt-3" />}
           {!focus && <WalkOfTheDay className="mt-3" />}
           {!focus && <WarmestBeach className="mt-3" />}
