@@ -1,7 +1,7 @@
 import { setNudeMode } from "../lib/secret";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, CalendarDays, CloudRain, Coffee, Crosshair, Info, Loader2, MapPin, Shuffle, TreePalm, Video, Waves, X } from "lucide-react";
+import { Anchor, ArrowLeft, ArrowRight, CalendarDays, CloudRain, Coffee, Crosshair, Info, Loader2, MapPin, Shuffle, TreePalm, Video, Waves, X } from "lucide-react";
 import L from "leaflet";
 import { RouteChip, RouteLines, useWalkRoute } from "../components/MapRoute";
 import { CircleMarker, MapContainer, Marker, Popup, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
@@ -12,6 +12,7 @@ import { RainChip, RainLayer, useRadar } from "../components/RainRadar";
 import { AccessKind, AccessLayer } from "../components/MapAccess";
 import { NaturistLayer, NaturistCard, NaturistTop, NudeSpot } from "../components/MapNaturist";
 import { FoodLayer } from "../components/MapFood";
+import { WreckLayer } from "../components/MapWrecks";
 import { SharkLayer, SharkPanel, SharkSpot, useSharks } from "../components/MapSharks";
 import { EventSpot, EventsLayer, EventsPanel, EventsSearching } from "../components/MapEvents";
 import "leaflet/dist/leaflet.css";
@@ -188,6 +189,8 @@ export default function ExploreMap() {
   const radar = useRadar(rainOn);
   const [sharksOn, setSharksOn] = useState(false);
   const [foodOn, setFoodOn] = useState(false);
+  const [wrecksOn, setWrecksOn] = useState(false);
+  const [wreckHint, setWreckHint] = useState<"zoom" | "none" | "error" | null>(null);
   const [foodHint, setFoodHint] = useState<"zoom" | "none" | null>(null);
   const [accCount, setAccCount] = useState<Partial<Record<AccessKind, { shown: number; checked: number }>>>({});
   const [shark, setShark] = useState<SharkSpot | null>(null);
@@ -319,6 +322,10 @@ export default function ExploreMap() {
             className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${eventsOn ? "border-[#F472B6] bg-[#F472B6] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#F472B6]"}`}>
             <CalendarDays size={15} /> events
           </button>
+          <button data-testid="map-wrecks-toggle" onClick={() => setWrecksOn((v) => !v)} aria-pressed={wrecksOn} aria-label="Show shipwrecks"
+            className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${wrecksOn ? "border-[#FDBA74] bg-[#FDBA74] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#FDBA74]"}`}>
+            <Anchor size={15} /> wrecks
+          </button>
           <button data-testid="map-food-toggle" onClick={() => setFoodOn((v) => !v)} aria-pressed={foodOn} aria-label="Show cafés, pubs and restaurants near beaches"
             className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${foodOn ? "border-[#FDBA74] bg-[#FDBA74] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#FDBA74]"}`}>
             <Coffee size={15} /> food
@@ -353,6 +360,7 @@ export default function ExploreMap() {
           </Marker>
         ))}
         {!secret && foodOn && <FoodLayer onZoomHint={setFoodHint} />}
+        {!secret && wrecksOn && <WreckLayer onHint={setWreckHint} />}
         {!secret && eventsOn && <EventsLayer onPick={(x) => { setSpot(x); setActive(null); }} onSearching={setEvSearch} />}
         {!secret && pins.photos && placed.map((p) => (
           <CircleMarker key={`p${p.i}`} center={[p.lat, p.lon]} radius={active?.i === p.i ? 7 : 4}
@@ -403,6 +411,7 @@ export default function ExploreMap() {
         </div>
       )}
       {!secret && sharksOn && sharks && !sharks.length && <p data-testid="map-sharks-none" className="absolute bottom-20 left-1/2 z-[1000] -translate-x-1/2 rounded-full bg-[#0B1724]/90 px-3 py-1.5 font-mono text-[10px] text-[#C9DCEC]">{allSharks?.length ? "no shark reports this week" : "no shark reports in the last 30 days, or still checking the news"}</p>}
+      {!secret && wrecksOn && wreckHint && <p data-testid="map-wreck-hint" className="absolute bottom-28 left-1/2 z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#0B1724]/90 px-3 py-1.5 font-mono text-[10px] text-[#C9DCEC]">{wreckHint === "zoom" ? "zoom in on a stretch of coast to see its shipwrecks" : wreckHint === "error" ? "shipwrecks are out of reach right now, try again in a moment" : "no shipwrecks mapped here yet"}</p>}
       {!secret && foodOn && foodHint && <p data-testid="map-food-hint" className="absolute bottom-36 left-1/2 z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#0B1724]/90 px-3 py-1.5 font-mono text-[10px] text-[#C9DCEC]">{foodHint === "zoom" ? "zoom in on a beach to see its cafés, pubs and restaurants" : "no cafés, pubs or restaurants mapped near beaches here"}</p>}
       {!secret && eventsOn && spot && <EventsPanel s={spot} onClose={() => setSpot(null)} />}
       {!secret && eventsOn && <EventsSearching name={evSearch} />}

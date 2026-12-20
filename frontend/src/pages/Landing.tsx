@@ -27,6 +27,7 @@ import { LongestBeach } from "../components/LongestBeach";
 import { SmallestBeaches } from "../components/SmallestBeaches";
 import { DangerousBeach } from "../components/DangerousBeach";
 import { BeautifulBeaches } from "../components/BeautifulBeaches";
+import { StoryOfTheDay } from "../components/StoryOfTheDay";
 import { IceSwimClub } from "../components/IceSwimClub";
 import { SnorkelPicks } from "../components/SnorkelPicks";
 import { SurfClassics } from "../components/SurfClassics";
@@ -182,6 +183,7 @@ export default function Landing() {
           {!focus && <VisitLeague className="mt-3" />}
           {!focus && <FunFactsGrid className="mt-3" />}
           {!focus && <LongestBeach className="mt-3" />}
+          {!focus && <StoryOfTheDay className="mt-3" />}
           {!focus && <BeautifulBeaches className="mt-3" />}
           {!focus && <DangerousBeach className="mt-3" />}
           {!focus && <SmallestBeaches className="mt-3" />}
