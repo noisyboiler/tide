@@ -6,6 +6,7 @@ import { Navigation, X } from "lucide-react";
 import { api } from "../lib/api";
 import { directionsUrl } from "../lib/directions";
 import { NaturistCam } from "./NaturistCam";
+import { NaturistArt } from "./NaturistArt";
 import { tidesFor, Tides } from "../lib/tides";
 
 const deviceId = () => {
@@ -117,6 +118,7 @@ export function NaturistCard({ s, onClose }: { s: NudeSpot; onClose: () => void 
           <a href={directionsUrl(s.lat, s.lon, s.name)} target="_blank" rel="noreferrer" data-testid="map-naturist-card-directions" className="flex items-center gap-1 rounded-full border border-[#1E3A57] px-3 py-1.5 font-mono text-[11px] text-[#7DD3FC] hover:border-[#38BDF8]"><Navigation size={11} /> directions</a>
           {s.slug && <Link to={`/beach/${s.slug}`} data-testid="map-naturist-card-beach" className="rounded-full border border-[#1E3A57] px-3 py-1.5 font-mono text-[11px] text-[#C9DCEC] hover:border-[#FDBA74]">tides & beach →</Link>}
         </div>
+        <NaturistArt />
         {s.key && <CardRating key={s.key} s={s} />}
         <p className="mt-3 text-[11px] text-[#8BA2B9]">rules change, follow local signs and be respectful</p>
       </div>
