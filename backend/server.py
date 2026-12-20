@@ -1750,7 +1750,7 @@ BULK_ALL_Q = ('[out:json][timeout:150];way["natural"="coastline"]({b})->.c;nwr["
               '.a out tags center;nwr.a(around.c:1500);out ids;')
 BULK_ALL_RUN = "osm-bulk-every-beach-2026-12"
 BULK_LAKE_Q = '[out:json][timeout:150];nwr["natural"="beach"]({b});out tags center;'
-LAKES_RUN = "osm-bulk-africa-lakes-2026-12"
+LAKES_RUN = "osm-bulk-lakes-2026-12"
 
 
 async def overpass_bulk(client: httpx.AsyncClient, box: tuple, first: int, query: str = BULK_Q) -> list:
@@ -1881,18 +1881,67 @@ async def bulk_worker(n: int, places: Places, every: bool = False, lakes: bool =
             await asyncio.sleep(1)
 
 
+BIG_LAKES = (
+    ("Lake Superior", "lake-superior", 46.4, 49.0, -92.2, -84.3, 82100), ("Lake Victoria", "lake-victoria", -3.1, 0.6, 31.5, 34.9, 68800),
+    ("Lake Huron", "lake-huron", 43.0, 46.4, -84.8, -79.6, 59600), ("Lake Michigan", "lake-michigan", 41.6, 46.1, -88.1, -84.7, 58000),
+    ("Lake Tanganyika", "lake-tanganyika", -8.8, -3.3, 29.0, 31.3, 32600), ("Lake Baikal", "lake-baikal", 51.4, 55.8, 103.6, 110.0, 31500),
+    ("Great Bear Lake", "great-bear-lake", 64.8, 67.2, -125.0, -117.5, 31000), ("Lake Malawi", "lake-malawi", -14.5, -9.4, 33.9, 35.4, 29600),
+    ("Great Slave Lake", "great-slave-lake", 60.8, 62.9, -117.0, -108.8, 27200), ("Lake Erie", "lake-erie", 41.3, 43.0, -83.6, -78.8, 25700),
+    ("Lake Winnipeg", "lake-winnipeg", 50.3, 54.0, -99.4, -96.2, 24400), ("Lake Ontario", "lake-ontario", 43.1, 44.3, -79.9, -76.0, 18960),
+    ("Lake Ladoga", "lake-ladoga", 59.9, 61.8, 29.4, 33.0, 17700), ("Lake Balkhash", "lake-balkhash", 45.0, 47.3, 73.4, 79.3, 16400),
+    ("Lake Onega", "lake-onega", 60.8, 62.9, 34.2, 36.6, 9700), ("Lake Titicaca", "lake-titicaca", -16.6, -15.2, -70.1, -68.6, 8372),
+    ("Lake Vänern", "lake-vanern", 58.4, 59.4, 12.3, 14.2, 5650), ("Lake Peipus", "lake-peipus", 57.8, 59.0, 26.9, 28.2, 3555),
+    ("Lake Taupō", "lake-taupo", -39.0, -38.6, 175.7, 176.1, 616), ("Lake Balaton", "lake-balaton", 46.68, 47.1, 17.2, 18.2, 592),
+    ("Lake Geneva", "lake-geneva", 46.2, 46.55, 6.1, 6.95, 580), ("Lake Constance", "lake-constance", 47.45, 47.85, 8.9, 9.8, 536),
+    ("Lake Tahoe", "lake-tahoe", 38.9, 39.3, -120.2, -119.9, 490), ("Lake Garda", "lake-garda", 45.43, 45.9, 10.55, 10.9, 370),
+)
+LAKE_REGIONS = ((60.0, 64.0, 23.0, 30.0), (45.4, 47.9, 5.9, 13.0), (53.0, 54.0, 11.0, 14.0), (53.5, 54.3, 21.0, 22.5), (54.2, 54.7, -3.4, -2.7),
+                (44.0, 46.5, -81.0, -76.0), (44.5, 49.0, -97.0, -89.0), (58.0, 61.5, 12.0, 17.5))
+
+
 async def lakes_osm_import() -> None:
     await asyncio.sleep(60)
-    if (await db.seed_runs.find_one({"run": LAKES_RUN}) or {}).get("count"):
-        return
-    if not await db.bulk_tiles_lakes.find_one({}, {"_id": 1}):
-        boxes = {(math.floor(b[0]), math.floor(b[2])) for b in AFRICA_LAKES["africa-lakes-osm-2026-12"][0]}
-        await db.bulk_tiles_lakes.insert_many([{"box": [la, la + 1, lo, lo + 1], "status": "todo", "priority": 0} for la, lo in sorted(boxes)])
+    boxes = {(math.floor(b[0]), math.floor(b[2])) for b in AFRICA_LAKES["africa-lakes-osm-2026-12"][0]}
+    for s_, n_, w_, e_ in [l[2:6] for l in BIG_LAKES] + list(LAKE_REGIONS):
+        boxes |= {(la, lo) for la in range(math.floor(s_), math.ceil(n_)) for lo in range(math.floor(w_), math.ceil(e_))}
+    have = {(t["box"][0], t["box"][2]) async for t in db.bulk_tiles_lakes.find({}, {"_id": 0, "box": 1})}
+    new = [{"box": [la, la + 1, lo, lo + 1], "status": "todo", "priority": 0} for la, lo in sorted(boxes - have)]
+    if new:
+        await db.bulk_tiles_lakes.insert_many(new)
     await db.bulk_tiles_lakes.update_many({"status": "doing"}, {"$set": {"status": "todo"}})
-    await bulk_worker(0, Places(), lakes=True)
-    await db.seed_runs.update_one({"run": LAKES_RUN}, {"$set": {"count": 1, "created_at": now_iso()}}, upsert=True)
-    logger.info("african lakes osm import finished")
+    if not await db.bulk_tiles_lakes.find_one({"status": "todo"}, {"_id": 1}):
+        return
+    await asyncio.gather(*(bulk_worker(i, Places(), lakes=True) for i in range(2)))
+    logger.info("lake osm import finished")
 
+
+LAKE_LEAGUE: dict = {}
+
+
+@api.get("/lakes")
+async def lake_league():
+    if LAKE_LEAGUE.get("at", 0) > time.time() - 3600:
+        return LAKE_LEAGUE["data"]
+    items = []
+    for name, slug, s_, n_, w_, e_, km2 in BIG_LAKES:
+        n = await db.beaches.count_documents({"inland": True, "naturist": {"$ne": True}, "lat": {"$gte": s_, "$lte": n_}, "lon": {"$gte": w_, "$lte": e_}})
+        items.append({"name": name, "slug": slug, "km2": km2, "beaches": n})
+    items.sort(key=lambda r: (-r["beaches"], -r["km2"]))
+    data = {"items": items}
+    LAKE_LEAGUE.update(at=time.time(), data=data)
+    return data
+
+
+@api.get("/lakes/{slug}")
+async def lake_beaches(slug: str):
+    lake = next((l for l in BIG_LAKES if l[1] == slug), None)
+    if not lake:
+        raise HTTPException(404, "We couldn't find that lake")
+    name, _, s_, n_, w_, e_, km2 = lake
+    docs = await db.beaches.find({"inland": True, "naturist": {"$ne": True}, "lat": {"$gte": s_, "$lte": n_}, "lon": {"$gte": w_, "$lte": e_}},
+                                 {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1, "unnamed": 1}).to_list(5000)
+    docs.sort(key=lambda d: (bool(d.get("unnamed")), d["name"]))
+    return {"name": name, "slug": slug, "km2": km2, "items": docs}
 
 async def bulk_osm_import() -> None:
     await asyncio.sleep(30)
@@ -2491,6 +2540,7 @@ SITE_PAGES = (
     ("/sitemap", "weekly", "0.5", "site map: a readable list of every country, region and beach on Tide"),
     ("/stories", "daily", "0.6", "story of the day archive: true beach stories and history from around the world"),
     ("/species", "weekly", "0.6", "species search: find which beaches an animal or plant has been seen at"),
+    *((f"/lakes/{l[1]}", "weekly", "0.5", f"beaches on {l[0]}") for l in BIG_LAKES),
     ("/tidal-walks", "weekly", "0.6", "tidal walks: walks to islands and causeways you can only reach at low tide"),
     ("/cams", "hourly", "0.6", "live beach webcams from around the world"),
     ("/sunset-cams", "hourly", "0.5", "live webcams on beaches where the sun is setting right now"),
@@ -7294,17 +7344,17 @@ HUGE_WAVE_CATS = ("Category:Big wave surfing", "Category:Praia do Norte (Nazaré
 HUGE_WAVES: dict = {}
 
 
-@api.get("/huge-waves")
-async def huge_waves():
-    if HUGE_WAVES.get("at", 0) > time.time() - 7 * 86400:
-        return HUGE_WAVES["data"]
-    saved = await db.cache.find_one({"_id": "huge-waves"})
+async def commons_gallery(cache_id: str, cats: tuple, keep: str, drop: str) -> dict:
+    mem = GALLERIES.get(cache_id)
+    if mem and mem[0] > time.time() - 7 * 86400:
+        return mem[1]
+    saved = await db.cache.find_one({"_id": cache_id})
     if saved and saved.get("at", 0) > time.time() - 7 * 86400:
-        HUGE_WAVES.update(at=saved["at"], data=saved["data"])
+        GALLERIES[cache_id] = (saved["at"], saved["data"])
         return saved["data"]
     items, seen = [], set()
     async with httpx.AsyncClient(timeout=20, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool)"}) as client:
-        for cat in HUGE_WAVE_CATS:
+        for cat in cats:
             try:
                 r = await client.get("https://commons.wikimedia.org/w/api.php", params={"action": "query", "format": "json", "generator": "categorymembers", "gcmtitle": cat,
                                                                                       "gcmtype": "file", "gcmlimit": 50, "prop": "imageinfo|categories", "cllimit": "max",
@@ -7315,9 +7365,9 @@ async def huge_waves():
             for pg in pages:
                 info = (pg.get("imageinfo") or [{}])[0]
                 meta = info.get("extmetadata") or {}
-                cats = " ".join(c["title"] for c in pg.get("categories") or [])
+                cats_ = " ".join(c["title"] for c in pg.get("categories") or [])
                 if info.get("mime") != "image/jpeg" or (info.get("width") or 0) < 1200 or (info.get("width") or 0) < (info.get("height") or 1) * 1.2 \
-                        or pg["title"] in seen or NOT_ADULT_SAFE.search(cats) or not re.search(r"(?i)wave|swell|storm|nazar|maverick|jaws|breaker|vague|onda|\bola", pg["title"]) or re.search(r"(?i)lifesav|beach\b|calm", pg["title"]) or PEOPLE_CATS.search(cats + pg["title"]) and not re.search(r"(?i)surf", cats + pg["title"]):
+                        or pg["title"] in seen or NOT_ADULT_SAFE.search(cats_ + pg["title"]) or not re.search(keep, pg["title"]) or re.search(drop, pg["title"]):
                     continue
                 seen.add(pg["title"])
                 items.append({"url": info.get("thumburl") or info.get("url"), "title": pg["title"].removeprefix("File:").rsplit(".", 1)[0].replace("_", " "),
@@ -7326,10 +7376,26 @@ async def huge_waves():
     random.Random(7).shuffle(items)
     data = {"items": items[:40]}
     if items:
-        HUGE_WAVES.update(at=time.time(), data=data)
-        await db.cache.update_one({"_id": "huge-waves"}, {"$set": {"data": data, "at": time.time()}}, upsert=True)
+        GALLERIES[cache_id] = (time.time(), data)
+        await db.cache.update_one({"_id": cache_id}, {"$set": {"data": data, "at": time.time()}}, upsert=True)
     return data
 
+
+GALLERIES: dict = {}
+
+
+@api.get("/huge-waves")
+async def huge_waves():
+    return await commons_gallery("huge-waves", HUGE_WAVE_CATS, r"(?i)^File:.*(wave|swell|storm|nazar|maverick|jaws|breaker|vague|onda|\bola)", r"(?i)lifesav|beach\b|calm")
+
+
+SURF_CATS = ("Category:Surfing in Hawaii", "Category:Surfing in Australia", "Category:Surfing in California", "Category:Surfing in Portugal",
+             "Category:Surfing in France", "Category:Surfing in Indonesia", "Category:Surfing in South Africa", "Category:Big wave surfing")
+
+
+@api.get("/surf-images")
+async def surf_images():
+    return await commons_gallery("surf-images", SURF_CATS, r"(?i)surf|wave|board", r"(?i)shop|museum|sign|logo|map|poster|results|portrait|nipper|junior|club")
 
 WATER_LEAGUE: dict = {}
 

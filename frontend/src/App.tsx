@@ -1,3 +1,5 @@
+import LakePage from "./pages/LakePage";
+import { SurfBanner } from "./components/SurfBanner";
 import { useEffect, useState } from "react";
 import SpeciesSearch from "./pages/SpeciesSearch";
 import StoryArchive from "./pages/StoryArchive";
@@ -51,6 +53,7 @@ function Gate() {
   if (location.pathname === "/sunrise-cams") return <SunsetCams key="sunrise" phase="sunrise" />;
   if (location.pathname.startsWith("/collections/")) return <Routes><Route path="/collections/:key" element={<CollectionPage />} /></Routes>;
   if (location.pathname.startsWith("/beaches/")) return <Routes><Route path="/beaches/:country" element={<CountryBeaches />} /><Route path="/beaches/:country/:region" element={<CountryBeaches />} /></Routes>;
+  if (location.pathname.startsWith("/lakes/")) return <Routes><Route path="/lakes/:slug" element={<LakePage />} /></Routes>;
   if (location.pathname.startsWith("/beach/")) return <Routes><Route path="/beach/:slug" element={<BeachPage />} /></Routes>;
   if (user === undefined) return <TideLoader full label="Checking the tides" />;
   if (user === null) return <Landing />;
@@ -109,6 +112,7 @@ export default function App() {
         <ImageCredits />
         <RandomBeachButton />
         <Gate />
+        <SurfBanner />
         <SeaSoundsPlayer />
         <Toaster
           theme="dark"
