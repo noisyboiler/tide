@@ -122,7 +122,7 @@ export default function CountryBeaches() {
                   <Link to={`/beach/${b.slug}`} data-testid={`country-beach-${b.slug}`} className="group flex items-center gap-4 px-5 py-4 transition-colors hover:bg-[#102235]/60">
                     <TreePalm size={16} className="shrink-0 text-[#38BDF8]" />
                     <span className="min-w-0 flex-1">
-                      <span className="flex items-center gap-2 font-semibold group-hover:text-[#7DD3FC]">{b.name}<SewageBadge lat={b.lat} lon={b.lon} testId={`country-beach-sewage-${b.slug}`} /></span>
+                      <span className="flex items-center gap-2 font-semibold group-hover:text-[#7DD3FC]">{b.name}<SewageBadge slug={b.slug} testId={`country-beach-sewage-${b.slug}`} /></span>
                       <span className="mb-1 block truncate text-[11px] text-[#8BA2B9]">{b.area.split(",").slice(0, -1).join(",")}</span>
                       <TodayTides lat={b.lat} lon={b.lon} slug={b.slug} />
                     </span>

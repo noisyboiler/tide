@@ -1442,7 +1442,7 @@ async def remember_beaches(rows: list[dict], auto_photos: bool = True, fetch: bo
     return out
 
 
-PHOTO_LOCK = asyncio.Lock()
+PHOTO_LOCK = asyncio.Semaphore(4)
 PHOTOS_VERSION = 2
 BG_TASKS: set = set()
 
@@ -1496,14 +1496,14 @@ async def fetch_photos_for(slug: str) -> None:
         while WIKIMEDIA_PAUSE["until"] > time.time():
             await asyncio.sleep(30)
         await photos_now(b)
-        await asyncio.sleep(2.5)
+        await asyncio.sleep(1.5)
 
 
 async def backfill_beach_photos() -> None:
     await asyncio.sleep(20)
-    slugs = [b["slug"] async for b in db.beaches.find({"photos_version": {"$ne": PHOTOS_VERSION}}, {"_id": 0, "slug": 1})]
-    for slug in slugs:
-        await fetch_photos_for(slug)
+    slugs = [b["slug"] async for b in db.beaches.find({"photos_version": {"$ne": PHOTOS_VERSION}}, {"_id": 0, "slug": 1}).sort([("unnamed", 1), ("views", -1)])]
+    for i in range(0, len(slugs), 4):
+        await asyncio.gather(*(fetch_photos_for(x) for x in slugs[i:i + 4]))
 
 
 FAMOUS_BEACHES = [("Fistral Beach, Newquay", "fistral"), ("Porthcurno Beach", "porth"), ("Porthmeor Beach", "porthmeor"),
@@ -2271,6 +2271,109 @@ async def another_beach(exclude: str = Query(default="", max_length=120)):
 
 SITEMAP_PAGE = 10000
 
+HTML_CSS = ("body{margin:0;background:#070F18;color:#E6F0F8;font:16px/1.6 system-ui,sans-serif}main{max-width:860px;margin:auto;padding:24px}"
+            "a{color:#7DD3FC}h1{font-size:2.2rem;margin:.2em 0}h2{font-size:1.15rem;margin-top:2em;color:#BAE6FD}figure{margin:0}"
+            ".g{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}img{width:100%;height:180px;object-fit:cover;border-radius:10px}"
+            "figcaption,small{font-size:12px;color:#8BA2B9}ul{padding-left:1.2em}nav{font-size:13px}")
+
+
+def html_doc(title: str, desc: str, canonical: str, body: str, ld: Optional[list] = None) -> Response:
+    lds = "".join('<script type="application/ld+json">' + json.dumps(x, ensure_ascii=False).replace("</", "<\\/") + "</script>" for x in ld or [])
+    page = (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            f'<title>{escape(title)}</title><meta name="description" content="{escape(desc[:300])}"><link rel="canonical" href="{escape(canonical)}">'
+            f'<meta property="og:title" content="{escape(title)}"><meta property="og:description" content="{escape(desc[:300])}"><meta property="og:url" content="{escape(canonical)}">'
+            f'<style>{HTML_CSS}</style>{lds}</head><body><main>{body}<p><small>Data: tides and weather Open-Meteo (CC BY 4.0) · beaches © OpenStreetMap contributors (ODbL) · '
+            f'text from Wikipedia (CC BY-SA 4.0) · photos from Wikimedia Commons, credited to each author · <a href="https://tide.cool/">Tide</a></small></p></main></body></html>')
+    return Response(content=page, media_type="text/html; charset=utf-8", headers={"Cache-Control": "public, max-age=3600"})
+
+
+SITE = "https://tide.cool"
+HTML_BASE = f"{SITE}/api/html"
+
+
+@api.get("/html/beach/{slug}")
+async def html_beach(slug: str):
+    b = await db.beaches.find_one({"slug": slug, "naturist": {"$ne": True}}, {"_id": 0})
+    if not b:
+        raise HTTPException(404, "We couldn't find that beach")
+    here = (b["lat"], b["lon"])
+    area = b.get("area") or ""
+    country = area.split(",")[-1].strip()
+    photos = [p for p in (await db.beach_photos.find_one({"slug": slug}, {"_id": 0, "photos": 1}) or {}).get("photos", [])
+              if p.get("url", "").startswith("http") and (p.get("lat") is None or km_between(here, (p["lat"], p["lon"])) <= 5)][:12]
+    near = sorted((d for d in await db.beaches.find({**near_box(b["lat"], b["lon"], 15), "naturist": {"$ne": True}, "slug": {"$ne": slug}, "unnamed": {"$ne": True}},
+                                                    {"_id": 0, "slug": 1, "name": 1, "lat": 1, "lon": 1}).to_list(200)), key=lambda d: km_between(here, (d["lat"], d["lon"])))[:10]
+    water = await water_near(b["lat"], b["lon"])
+    wiki = b.get("wiki") or {}
+    stories = (b.get("stories") or {}).get("items") or []
+    hist = (b.get("history") or {}).get("text") or []
+    desc = (wiki.get("summary") or f"{b['name']}, {area}: tide times, sea temperature, weather, water quality, photos and things to do.")
+    parts = [f'<nav><a href="{HTML_BASE}">all beaches</a> › <a href="{HTML_BASE}/beaches/{escape(b.get("country_slug") or "")}">{escape(country)}</a></nav>',
+             f"<h1>{escape(b['name'])}</h1><p>{escape(area)}</p>",
+             f'<p><a href="{SITE}/beach/{escape(slug)}">Open the live page for {escape(b["name"])}</a> with today\'s tide times, sea temperature, waves, weather and webcams.</p>']
+    if wiki.get("summary"):
+        parts.append(f"<p>{escape(wiki['summary'])}" + (f' <a href="{escape(wiki["url"])}">Wikipedia</a>' if wiki.get("url") else "") + "</p>")
+    if b.get("inland"):
+        parts.append("<p>This is a lake or river beach, so there are no sea tides here.</p>")
+    bw = water.get("bathing")
+    parts.append("<h2>Water quality and sewage</h2><p>" + escape(
+        (f"Official rating {bw.get('year') or ''}: {bw['cls']} ({bw['name']}, {bw['source']}). " if bw and bw.get("cls") else "No official water-quality rating nearby. ")
+        + (f"{len(water['spilling'])} storm overflows within {water['km']} km were spilling when this page was made." if water["spilling"] else "")) + "</p>")
+    if stories:
+        parts.append("<h2>Stories</h2>" + "".join(f"<h3>{escape(x.get('title') or '')}{' (' + escape(str(x['year'])) + ')' if x.get('year') else ''}</h3><p>{escape(x.get('text') or '')}"
+                                               + (f' <a href="{escape(x["url"])}">source</a>' if x.get("url") else "") + "</p>" for x in stories[:6]))
+    if hist:
+        parts.append("<h2>History</h2>" + "".join(f"<p>{escape(t)}</p>" for t in hist[:3]))
+    ld = [{"@context": "https://schema.org", "@type": "Beach", "name": b["name"], "address": area, "url": f"{SITE}/beach/{slug}",
+           "geo": {"@type": "GeoCoordinates", "latitude": b["lat"], "longitude": b["lon"]}}]
+    if photos:
+        figs = []
+        for p in photos:
+            credit = sitemap_credit(p)
+            title = sitemap_title(p, b)
+            figs.append(f'<figure><img src="{escape(p["url"])}" alt="{escape(title)}" loading="lazy"><figcaption>{escape(title)} · {escape(credit)}</figcaption></figure>')
+            lic = re.search(r"https://[^<]+", sitemap_license(p))
+            ld.append({"@context": "https://schema.org", "@type": "ImageObject", "contentUrl": p["url"], "name": title, "copyrightNotice": credit,
+                       "creditText": p.get("artist") or "Wikimedia Commons contributor", **({"license": lic.group(0)} if lic else {}),
+                       **({"creator": {"@type": "Person", "name": p["artist"]}} if p.get("artist") else {}), **({"acquireLicensePage": p["page"]} if p.get("page") else {})})
+        parts.append(f"<h2>Photos of {escape(b['name'])}</h2><div class=g>{''.join(figs)}</div>")
+    if near:
+        parts.append("<h2>Beaches nearby</h2><ul>" + "".join(f'<li><a href="{HTML_BASE}/beach/{escape(d["slug"])}">{escape(d["name"])}</a> · {km_between(here, (d["lat"], d["lon"])):.1f} km</li>' for d in near) + "</ul>")
+    parts.append(f"<p><small>Location {b['lat']:.4f}, {b['lon']:.4f}</small></p>")
+    return html_doc(f"{b['name']}, {country} · beach guide · Tide", desc, f"{SITE}/beach/{slug}", "".join(parts), ld)
+
+
+@api.get("/html/beaches/{country}")
+async def html_country(country: str):
+    docs = await db.beaches.find({"country_slug": country, "naturist": {"$ne": True}}, {"_id": 0, "slug": 1, "name": 1, "area": 1}).sort("name", 1).to_list(40000)
+    if not docs:
+        raise HTTPException(404, "We couldn't find that country")
+    name = docs[0]["area"].split(",")[-1].strip()
+    items = "".join(f'<li><a href="{HTML_BASE}/beach/{escape(d["slug"])}">{escape(d["name"])}</a> · {escape(", ".join(d["area"].split(",")[:-1]).strip())}</li>' for d in docs)
+    return html_doc(f"Beaches in {name} · Tide", f"All {len(docs):,} beaches in {name} on Tide, with tide times, sea temperature, water quality and photos.",
+                    f"{SITE}/beaches/{country}", f'<nav><a href="{HTML_BASE}">all beaches</a></nav><h1>Beaches in {escape(name)}</h1><p>{len(docs):,} beaches. '
+                    f'<a href="{SITE}/beaches/{escape(country)}">Open the live list</a>.</p><ul>{items}</ul>')
+
+
+@api.get("/html")
+async def html_index():
+    rows = await db.beaches.aggregate([{"$match": {"naturist": {"$ne": True}}}, {"$group": {"_id": "$country_slug", "n": {"$sum": 1}, "area": {"$first": "$area"}}}, {"$sort": {"_id": 1}}]).to_list(400)
+    items = "".join(f'<li><a href="{HTML_BASE}/beaches/{escape(r["_id"])}">{escape((r.get("area") or "").split(",")[-1].strip())}</a> · {r["n"]:,} beaches</li>' for r in rows if r["_id"])
+    return html_doc("Every beach in the world · Tide", "Tide's guide to beaches worldwide: tide times, sea temperature, water quality, stories and photos for every beach.",
+                    f"{SITE}/beaches", f'<h1>Beaches of the world</h1><p><a href="{SITE}/">Open Tide</a></p><ul>{items}</ul>')
+
+
+@api.get("/sitemap-html.xml")
+async def html_sitemap(page: int = Query(default=1, ge=1, le=200)):
+    docs = await db.beaches.find({"naturist": {"$ne": True}}, {"_id": 0, "slug": 1}).sort("slug", 1).skip((page - 1) * SITEMAP_PAGE).limit(SITEMAP_PAGE).to_list(SITEMAP_PAGE)
+    urls = []
+    if page == 1:
+        urls.append(f"<url><loc>{HTML_BASE}</loc><changefreq>weekly</changefreq></url>")
+        urls += [f"<url><loc>{HTML_BASE}/beaches/{c}</loc><changefreq>weekly</changefreq></url>" for c in sorted(x for x in await db.beaches.distinct("country_slug") if x)]
+    urls += [f"<url><loc>{HTML_BASE}/beach/{xml_escape(d['slug'])}</loc><changefreq>weekly</changefreq></url>" for d in docs]
+    return Response(content='<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + "".join(urls) + "</urlset>", media_type="application/xml")
+
+
 
 
 def sitemap_title(x: dict, d: dict) -> str:
@@ -2294,7 +2397,8 @@ async def sitemap_index():
     pages = max(1, math.ceil(await db.beaches.count_documents({"naturist": {"$ne": True}}) / SITEMAP_PAGE))
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     items = ["<sitemap><loc>https://tide.cool/sitemap-pages.xml</loc></sitemap>"] + [
-        f"<sitemap><loc>https://tide.cool/api/sitemap-beaches.xml?page={i}</loc><lastmod>{today}</lastmod></sitemap>" for i in range(1, pages + 1)]
+        f"<sitemap><loc>https://tide.cool/api/sitemap-beaches.xml?page={i}</loc><lastmod>{today}</lastmod></sitemap>" for i in range(1, pages + 1)] + [
+        f"<sitemap><loc>https://tide.cool/api/sitemap-html.xml?page={i}</loc><lastmod>{today}</lastmod></sitemap>" for i in range(1, pages + 1)]
     return Response(content='<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + "".join(items) + "</sitemapindex>",
                     media_type="application/xml")
 
@@ -6330,6 +6434,7 @@ EEA_BW = "https://water.discomap.eea.europa.eu/arcgis/rest/services/BathingWater
 SEPA_BW = "https://map.sepa.org.uk/server/rest/services/Open/Environmental_Monitoring/MapServer/1/query"
 DAERA_BW = "https://services-eu1.arcgis.com/kswen6BYexuc1SUk/arcgis/rest/services/Bathing_Water_Monitoring_Points_Public_View_PRD" + ARC
 IRELAND_BW = "https://api.beaches.ie/odata/beaches"
+SEPA_NOW = "https://bathingwaters.sepa.org.uk/json/currentstatus.json"
 WATER_CLASSES = ("Excellent", "Good", "Sufficient", "Poor")
 SPILL_KM = 3
 
@@ -6505,12 +6610,16 @@ async def bathing_sync_once() -> int:
             docs += await england_wales_ratings(client)
         except Exception as exc:
             logger.info("bathing england/wales: %s", exc)
+        sepa_now: dict = {}
+        with suppress(httpx.HTTPError, ValueError):
+            sepa_now = {str(x.get("location_code")): x.get("current_forecast") for x in (await client.get(SEPA_NOW)).json().get("items") or []}
         try:
             for f in await arcgis_rows(client, SEPA_BW):
                 a, g = f.get("attributes") or {}, f.get("geometry") or {}
                 if g.get("y") is not None:
+                    loc = (re.search(r"location=(\d+)", a.get("bw_url") or "") or [None, None])[1]
                     docs.append({"_id": f"sepa:{a.get('objectid')}", "name": a.get("description") or "", "lat": g["y"], "lon": g["x"], "country": "Scotland", "cls": water_class(a.get("class_description")),
-                                 "year": a.get("year"), "hist": [], "url": a.get("bw_url"), "source": "SEPA"})
+                                 "year": a.get("year"), "hist": [], "url": a.get("bw_url"), "source": "SEPA", "rain_flag": loc in sepa_now, "forecast": sepa_now.get(loc)})
         except (httpx.HTTPError, ValueError) as exc:
             logger.info("bathing sepa: %s", exc)
         try:
@@ -6527,10 +6636,10 @@ async def bathing_sync_once() -> int:
                 with suppress(TypeError, ValueError):
                     lat, lon = float(a["EtrsY"]), float(a["EtrsX"])
                     hist = [[int(a[f"AnnualClassification{k}Year"]), c] for k in ("", "Year1", "Year2", "Year3") if str(a.get(f"AnnualClassification{k}Year") or "").isdigit() and (c := water_class(a.get(f"AnnualClassification{k}Name")))]
-                    advice = a.get("RestrictionTypeName") if a.get("HasRestrictionInPlace") == "True" and a.get("RestrictionTypeName") not in (None, "None") else None
+                    advice = a.get("RestrictionTypeName") if a.get("HasRestrictionInPlace") in (True, "True") and a.get("RestrictionTypeName") not in (None, "None") else None
                     docs.append({"_id": f"ie:{a['Code']}", "name": a.get("Name") or "", "lat": lat, "lon": lon, "country": "Ireland", "cls": hist[0][1] if hist else None,
                                  "year": hist[0][0] if hist else None, "hist": hist, "url": f"https://www.beaches.ie/?bathing-water={a.get('Hashtag')}", "source": "beaches.ie (EPA Ireland)",
-                                 "advice": advice and f"{advice}{'' if a.get('ClosedReason') in (None, 'None') else ': ' + a['ClosedReason']}"[:200]})
+                                 "rain_flag": a.get("STPRisk") in (True, "True"), "advice": advice and f"{advice}{'' if a.get('ClosedReason') in (None, 'None') else ': ' + a['ClosedReason']}"[:200]})
         except (httpx.HTTPError, ValueError, KeyError, AttributeError, TypeError) as exc:
             logger.info("bathing ireland: %s", exc)
     for i in range(0, len(docs), 2000):
@@ -6587,10 +6696,37 @@ async def water_near(lat: float, lon: float) -> dict:
     recent = sorted((row(o) for o in ofs if o.get("status") != 1 and isinstance(o.get("end"), datetime) and o["end"].replace(tzinfo=timezone.utc) > now - timedelta(hours=48)), key=lambda r: r["km"])
     monitored = bool(live) or await db.overflows.count_documents({**near_box(lat, lon, 25), "at": {"$gte": fresh}, "status": {"$in": [0, 1]}}, limit=1) > 0
     rated_ok = bool(bw and bw.get("cls") in ("Excellent", "Good"))
+    rain = None
+    rf = next((d for d in bws if d.get("rain_flag")), None)
+    if rf:
+        rain = {"flagged": True, "forecast": rf.get("forecast"), **(await recent_rain(lat, lon))}
+        rain["warn"] = bool((rain.get("mm24") or 0) >= 5 or (rain.get("mm48") or 0) >= 10 or re.search(r"poor", rain.get("forecast") or "", re.I))
     level = "danger" if spilling or (bw and (bw.get("advice") or bw.get("cls") == "Poor")) else "caution" if recent or (bw and bw.get("cls") == "Sufficient") \
-        else "ok" if rated_ok and live else "rated" if rated_ok else "clear" if live else "unknown"
+        else "caution" if rain and rain["warn"] else "ok" if rated_ok and live else "rated" if rated_ok else "clear" if live else "unknown"
     return {"level": level, "bathing": bw and {k: bw.get(k) for k in ("name", "country", "cls", "year", "hist", "url", "source", "advice", "latest_sample")},
-            "spilling": spilling[:6], "recent": recent[:6], "spills_year": len(spills), "overflows": len(ofs), "offline": len(ofs) - len(live), "monitored": monitored, "year": now.year, "km": SPILL_KM}
+            "spilling": spilling[:6], "recent": recent[:6], "spills_year": len(spills), "overflows": len(ofs), "offline": len(ofs) - len(live), "monitored": monitored, "rain": rain, "year": now.year, "km": SPILL_KM}
+
+
+RAIN_CACHE: dict = {}
+
+
+async def recent_rain(lat: float, lon: float) -> dict:
+    key = (round(lat, 1), round(lon, 1), datetime.now(timezone.utc).strftime("%Y-%m-%dT%H"))
+    if key in RAIN_CACHE:
+        return RAIN_CACHE[key]
+    try:
+        async with httpx.AsyncClient(timeout=8) as client:
+            r = await client.get("https://api.open-meteo.com/v1/forecast", params={"latitude": key[0], "longitude": key[1], "hourly": "precipitation", "past_days": 2, "forecast_days": 1, "timezone": "UTC"})
+        h = r.json()["hourly"]
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:00")
+        vals = [v or 0 for t, v in zip(h["time"], h["precipitation"]) if t <= now]
+        data = {"mm24": round(sum(vals[-24:]), 1), "mm48": round(sum(vals[-48:]), 1)}
+    except (httpx.HTTPError, ValueError, KeyError):
+        return {"mm24": None, "mm48": None}
+    if len(RAIN_CACHE) > 3000:
+        RAIN_CACHE.clear()
+    RAIN_CACHE[key] = data
+    return data
 
 
 @api.get("/beach-pages/{slug}/water-quality")
@@ -6706,6 +6842,8 @@ async def clean_league() -> dict:
     return {"items": items, "total_clean": total}
 
 
+WATER_GENERIC = {"river", "brook", "stream", "burn", "beck", "lake", "loch", "the", "and", "tributary", "unnamed", "watercourse", "ditch", "drain", "canal", "estuary",
+                 "sea", "coastal", "water", "waters", "trib", "via", "ground", "soakaway", "land", "tidal"}
 SEWAGE_NOW: dict = {}
 
 
@@ -6714,8 +6852,16 @@ async def sewage_now():
     if SEWAGE_NOW.get("at", 0) > time.time() - 600:
         return SEWAGE_NOW["data"]
     fresh = datetime.now(timezone.utc) - timedelta(hours=6)
-    pts = [[round(o["lat"], 4), round(o["lon"], 4)] async for o in db.overflows.find({"status": 1, "at": {"$gte": fresh}}, {"_id": 0, "lat": 1, "lon": 1})]
-    data = {"points": pts, "km": SPILL_KM}
+    slugs: set = set()
+    async for o in db.overflows.find({"status": 1, "at": {"$gte": fresh}}, {"_id": 0, "lat": 1, "lon": 1, "water": 1}):
+        words = [w for w in re.findall(r"[a-z]{3,}", fold(o.get("water") or "")) if w not in WATER_GENERIC]
+        async for b in db.beaches.find({**near_box(o["lat"], o["lon"], SPILL_KM), "naturist": {"$ne": True}}, {"_id": 0, "slug": 1, "lat": 1, "lon": 1, "inland": 1, "name": 1, "area": 1}):
+            if km_between((o["lat"], o["lon"]), (b["lat"], b["lon"])) > SPILL_KM:
+                continue
+            if b.get("inland") and not (words and all(w in fold(f"{b['name']} {b.get('area') or ''}") for w in words)):
+                continue
+            slugs.add(b["slug"])
+    data = {"slugs": sorted(slugs), "km": SPILL_KM}
     SEWAGE_NOW.update(at=time.time(), data=data)
     return data
 

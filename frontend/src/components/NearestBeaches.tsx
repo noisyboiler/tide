@@ -18,7 +18,7 @@ function Tile({ b, i }: { b: Near; i: number }) {
         ? <img src={mediaUrl(b.photo)} alt={b.name} loading="lazy" onError={() => setBroken(true)} className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110" />
         : <span data-testid={`nearest-beach-nophoto-${i}`} className="flex h-full w-full items-center justify-center bg-gradient-to-b from-[#0E3A5C] via-[#155E75] to-[#C8B48A]/60 transition-transform duration-700 group-hover:scale-110"><Waves size={28} className="text-[#BAE6FD]/60" /></span>}
       <span className="absolute inset-0 bg-gradient-to-t from-[#070F18]/90 via-[#070F18]/10 to-transparent" />
-      <SewageBadge lat={b.lat} lon={b.lon} testId={`nearest-beach-sewage-${i}`} className="absolute left-2 top-2" />
+      <SewageBadge slug={b.slug} testId={`nearest-beach-sewage-${i}`} className="absolute left-2 top-2" />
       <span className="absolute bottom-2 left-3 right-3">
         <span className="block truncate font-display text-sm font-semibold">{b.name}</span>
         <span className="block font-mono text-[10px] text-[#BAE6FD]">{b.km < 1 ? "right here" : `${b.km} km away`}</span>

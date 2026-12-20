@@ -1,11 +1,11 @@
 import { setNudeMode } from "../lib/secret";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { Anchor, ArrowLeft, ArrowRight, CalendarDays, CloudRain, Coffee, Crosshair, Info, Loader2, MapPin, Shuffle, TreePalm, Video, Waves, X } from "lucide-react";
+import { Anchor, ArrowLeft, ArrowRight, CalendarDays, CloudRain, Coffee, Crosshair, Info, Loader2, MapPin, Shuffle, Thermometer, TreePalm, Video, Waves, X } from "lucide-react";
 import L from "leaflet";
-import { spillsNear, useSewage } from "../lib/sewage";
+import { useSewage } from "../lib/sewage";
 import { RouteChip, RouteLines, useWalkRoute } from "../components/MapRoute";
-import { CircleMarker, MapContainer, Marker, Popup, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
+import { CircleMarker, MapContainer, Marker, Popup, Rectangle, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import { directionsUrl } from "../lib/directions";
 import { MapHit, MapSearch } from "../components/MapSearch";
 import { Cam, WebcamViewer } from "../components/BeachWebcams";
@@ -39,6 +39,19 @@ const SCORE_SCALE: [string, string][] = [["#FF6B6B", "under 25"], ["#FB923C", "2
 
 const WAVE_SCALE: [number, string, string][] = [[0.5, "#34D399", "under 0.5 m"], [1, "#22B8CF", "0.5–1 m"], [1.5, "#FBBF24", "1–1.5 m"], [2.5, "#FB923C", "1.5–2.5 m"], [Infinity, "#FF6B6B", "2.5 m +"]];
 const waveColour = (h: number) => WAVE_SCALE.find(([max]) => h < max)![1];
+
+const CANVAS = L.canvas({ padding: 0.5 });
+
+function WarmLegend() {
+  return (
+    <div data-testid="map-warm-legend" className="fixed bottom-64 left-4 z-[1000] rounded-xl border border-[#1E3A57] bg-[#0B1724]/90 px-3 py-2 backdrop-blur-md sm:bottom-44">
+      <p className="font-mono text-[9px] uppercase tracking-[0.2em] text-[#8BA2B9]">sea temperature today · Open-Meteo</p>
+      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
+        {TEMP_SCALE.map(([, c, l]) => <span key={l} className="flex items-center gap-1 font-mono text-[10px] text-[#C9DCEC]"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: c }} />{l}</span>)}
+      </div>
+    </div>
+  );
+}
 
 function WaveLegend() {
   return (
@@ -173,6 +186,7 @@ export default function ExploreMap() {
   const [scores, setScores] = useState<{ grid: number; scores: Record<string, SwimScore> }>({ grid: 0.5, scores: {} });
   const [colourBy, setColourBy] = useState<"temp" | "score">("temp");
   const [wavesOn, setWavesOn] = useState(false);
+  const [warmOn, setWarmOn] = useState(false);
   const [zoom, setZoom] = useState(4);
   const [waves, setWaves] = useState<[number, number, number][] | null>(null);
   const [hit] = useState<MapHit | null>(null);
@@ -304,6 +318,10 @@ export default function ExploreMap() {
                 className={`rounded-full px-3 py-1.5 transition-colors ${pins[v] ? "bg-[#38BDF8] text-[#070F18]" : "text-[#8BA2B9] hover:text-[#F0F9FF]"}`}>{v === "dogs" ? "dog friendly" : v}</button>
             ))}
           </div>
+          <button data-testid="map-warm-toggle" onClick={() => setWarmOn((v) => !v)} aria-pressed={warmOn} aria-label="Colour the sea by temperature"
+            className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${warmOn ? "border-[#FB923C] bg-[#FB923C] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#FB923C]"}`}>
+            <Thermometer size={15} /> sea temp
+          </button>
           <button data-testid="map-wave-toggle" onClick={() => setWavesOn((v) => !v)} aria-pressed={wavesOn} aria-label="Shade the sea by wave height"
             className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${wavesOn ? "border-[#38BDF8] bg-[#38BDF8] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#38BDF8]"}`}>
             <Waves size={15} /> waves
@@ -349,6 +367,11 @@ export default function ExploreMap() {
         {!secret && me && <CircleMarker center={me} radius={7} pathOptions={{ color: "#FFFFFF", weight: 2, fillColor: "#38BDF8", fillOpacity: 1 }}><Tooltip direction="top" offset={[0, -8]} className="tide-tip">you are here</Tooltip></CircleMarker>}
         {!secret && rainOn && radar.frames && <RainLayer frames={radar.frames} i={radar.i} />}
         {!secret && sharksOn && sharks && <SharkLayer spots={sharks} onPick={(x) => x.beaches[0]?.slug ? navigate(`/beach/${x.beaches[0].slug}`) : api<{ beach: NearBeach | null }>(`/nearest-beach?lat=${x.lat.toFixed(2)}&lon=${x.lon.toFixed(2)}`).then((r) => r.beach?.slug ? navigate(`/beach/${r.beach.slug}`) : setShark(x)).catch(() => setShark(x))} />}
+        {!secret && warmOn && Object.entries(temps.temps).map(([k, t]) => {
+          const [la, lo] = k.split(",").map(Number);
+          return <Rectangle key={`t${k}`} bounds={[[la, lo], [la + temps.grid, lo + temps.grid]]} interactive={false}
+            pathOptions={{ renderer: CANVAS, stroke: false, fillColor: tempColour(t), fillOpacity: 0.5 }} />;
+        })}
         {!secret && wavesOn && waves?.map(([la, lo, h]) => (
           <CircleMarker key={`w${la},${lo}`} center={[la, lo]} radius={zoom <= 4 ? 7 : zoom <= 6 ? 13 : zoom <= 8 ? 22 : 32} interactive={false}
             pathOptions={{ stroke: false, fillColor: waveColour(h), fillOpacity: zoom <= 6 ? 0.55 : 0.3 }} />
@@ -374,7 +397,7 @@ export default function ExploreMap() {
           const sc = scores.scores[gridKey(b.lat, b.lon, scores.grid)]?.score;
           const c = colourBy === "temp" ? tempColour(t) : sc === undefined ? "#577390" : scoreColour(sc);
           return (
-            <Marker key={b.slug} position={[b.lat, b.lon]} icon={pinIcon(b, c, spillsNear(sewage, b.lat, b.lon) > 0)} eventHandlers={{ click: () => navigate(`/beach/${b.slug}`), contextmenu: (e) => e.target.openPopup() }}>
+            <Marker key={b.slug} position={[b.lat, b.lon]} icon={pinIcon(b, c, !!sewage?.has(b.slug))} eventHandlers={{ click: () => navigate(`/beach/${b.slug}`), contextmenu: (e) => e.target.openPopup() }}>
               <Tooltip direction="top" offset={[0, -20]} className="tide-tip"><PinTip b={b} t={t} sc={sc} /><span className="block font-mono text-[9px] text-[#8BA2B9]">right-click or long-press for directions</span></Tooltip>
               <Popup className="tide-pop" closeButton={false} offset={[0, -16]}>
                 <span className="flex flex-col gap-1.5 p-1">
@@ -394,6 +417,7 @@ export default function ExploreMap() {
       </div>}
       {!secret && pins.beaches && <TempLegend colourBy={colourBy} setColourBy={setColourBy} />}
       {!secret && wavesOn && <WaveLegend />}
+      {!secret && warmOn && <WarmLegend />}
       {!secret && (pins.dogs || pins.accessible) && (accCount.dogs || accCount.accessible) && <p data-testid="map-access-hint" className="absolute bottom-20 left-1/2 z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#0B1724]/90 px-3 py-1.5 font-mono text-[10px] text-[#C9DCEC]">
         {[pins.dogs && accCount.dogs && `${accCount.dogs.shown} dog friendly`, pins.accessible && accCount.accessible && `${accCount.accessible.shown} accessible`].filter(Boolean).join(" · ")} beaches in view · {Math.max(accCount.dogs?.checked ?? 0, accCount.accessible?.checked ?? 0).toLocaleString()} beaches checked so far, more added every hour</p>}
       {naturist && <p data-testid="map-naturist-hint" className="absolute bottom-36 left-1/2 z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full border border-[#FDBA74]/50 bg-[#0B1724]/95 px-3 py-1.5 font-mono text-[10px] text-[#FDBA74]">

@@ -4,7 +4,7 @@ import { api } from "../lib/api";
 
 interface Spill { company: string; water: string | null; km: number; start: string | null; end: string | null }
 interface Water {
-  level: "danger" | "caution" | "ok" | "rated" | "clear" | "unknown"; year: number; km: number; spills_year: number; overflows: number; offline: number; monitored: boolean; spilling: Spill[]; recent: Spill[];
+  level: "danger" | "caution" | "ok" | "rated" | "clear" | "unknown"; year: number; km: number; spills_year: number; overflows: number; offline: number; rain: { flagged: boolean; warn: boolean; mm24: number | null; mm48: number | null; forecast: string | null } | null; monitored: boolean; spilling: Spill[]; recent: Spill[];
   bathing: { name: string; cls: string | null; year: number | null; hist: [number, string][]; url: string | null; source: string; advice: string | null; latest_sample?: boolean } | null;
 }
 interface News { items: { title: string; url: string; source: string; date: string | null }[] }
@@ -25,6 +25,7 @@ function headline(w: Water) {
   if (w.bathing?.advice) return `official advice: ${w.bathing.advice}`;
   if (w.bathing?.cls === "Poor") return "officially rated poor water quality, bathing is advised against";
   if (w.recent.length) return `sewage spilled nearby in the last 48 hours`;
+  if (w.rain?.warn) return "heavy rain recently: this beach is officially flagged as affected by rain, so avoid swimming for a day or two";
   if (w.bathing?.cls === "Sufficient") return "water quality is only rated sufficient";
   if (w.level === "ok") return "rated good or better, with no live sewage spills reported nearby";
   if (w.level === "rated") return "rated good or better. no live sewage monitoring here, so check local signs";
@@ -63,6 +64,12 @@ export function BeachWater({ slug, name }: { slug: string; name: string }) {
           {bw.hist.slice(1).map(([y, k]) => <span key={y} className="font-mono text-[11px]" style={{ color: CLS[k] }}>{y} {k.toLowerCase()}</span>)}
           <span className="w-full text-[11px] text-[#577390]">{bw.name} · {bw.url ? <a href={bw.url} target="_blank" rel="noreferrer" data-testid="beach-water-source" className="hover:text-white hover:underline">{bw.source}</a> : bw.source}</span>
         </div>
+      )}
+      {w.rain && (
+        <p data-testid="beach-water-rain" className={`mt-3 text-xs ${w.rain.warn ? "text-[#FCD34D]" : "text-[#8BA2B9]"}`}>
+          officially flagged as affected by rain · {w.rain.mm48 != null ? `${w.rain.mm24} mm in the last 24 h, ${w.rain.mm48} mm in 48 h` : "rainfall unavailable"}{w.rain.forecast ? ` · official forecast: ${w.rain.forecast.toLowerCase()}` : ""}
+          <span className="block text-[10px] text-[#577390]">rain flag from SEPA and EPA Ireland, rainfall from Open-Meteo (CC BY 4.0). rain can wash sewage and farm run-off into the sea</span>
+        </p>
       )}
       {(w.spilling.length > 0 || w.recent.length > 0) && <ul className="mt-4 space-y-1">{w.spilling.map((s, i) => <SpillRow key={`n${i}`} s={s} now i={i} />)}{w.recent.map((s, i) => <SpillRow key={`r${i}`} s={s} now={false} i={i} />)}</ul>}
       {w.monitored && (
