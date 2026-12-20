@@ -2308,6 +2308,9 @@ async def beach_sitemap(page: int = Query(default=1, ge=1, le=200)):
         async for p in db.beach_photos.find({"slug": {"$gte": docs[0]["slug"], "$lte": docs[-1]["slug"]}, "photos.0": {"$exists": True}},
                                             {"_id": 0, "slug": 1, "photos.url": 1, "photos.lat": 1, "photos.lon": 1, "photos.title": 1, "photos.artist": 1, "photos.license": 1}):
             pics[p["slug"]] = p["photos"]
+    curated: dict = {}
+    for x in LOCATED:
+        curated.setdefault((int(x["lat"] * 20), int(x["lon"] * 20)), []).append(x)
     urls = []
     if page == 1:
         rows = await db.beaches.aggregate([{"$group": {"_id": {"c": "$country_slug", "r": "$region_slug"}}}]).to_list(20000)
@@ -2316,7 +2319,12 @@ async def beach_sitemap(page: int = Query(default=1, ge=1, le=200)):
         urls = [f"<url><loc>{site}/beaches/{c}</loc><changefreq>daily</changefreq><priority>0.6</priority></url>" for c in countries + regions]
     for d in docs:
         imgs = [x for x in pics.get(d["slug"], []) if x.get("url", "").startswith("http") and
-                (x.get("lat") is None or km_between((d["lat"], d["lon"]), (x["lat"], x["lon"])) <= 5)][:1000]
+                (x.get("lat") is None or km_between((d["lat"], d["lon"]), (x["lat"], x["lon"])) <= 5)]
+        have = {x["url"] for x in imgs}
+        ci, cj = int(d["lat"] * 20), int(d["lon"] * 20)
+        imgs += [x for di in (-1, 0, 1) for dj in (-2, -1, 0, 1, 2) for x in curated.get((ci + di, cj + dj), [])
+                 if x["url"] not in have and km_between((d["lat"], d["lon"]), (x["lat"], x["lon"])) <= 5]
+        imgs = imgs[:1000]
         tags = "".join(f"<image:image><image:loc>{xml_escape(x['url'])}</image:loc><image:title>{xml_escape(sitemap_title(x, d))}</image:title>"
                        f"<image:caption>{xml_escape(sitemap_credit(x))}</image:caption>{sitemap_license(x)}</image:image>" for x in imgs)
         urls.append(f"<url><loc>{site}/beach/{d['slug']}</loc><changefreq>daily</changefreq><priority>0.7</priority>{tags}</url>")
