@@ -54,7 +54,7 @@ export function WaterLeague({ className = "" }: { className?: string }) {
       )}
       {d && d.items.length > 10 && <button data-testid="water-league-toggle" onClick={() => setAll(!all)} className="mt-1 font-mono text-[11px] text-[#FCA5A5] hover:underline">{all ? "show top 10" : `show all ${d.items.length}`}</button>}
       <p className="mt-2 text-[10px] text-[#577390]">{kind === "ratings"
-        ? `official bathing water ratings from the European Environment Agency, SEPA, DAERA and EPA Ireland${d?.total_poor ? `, ${d.total_poor} waters rated poor` : ""}. England and Wales ratings are not yet included`
+        ? `official bathing water ratings from the European Environment Agency, Environment Agency, Natural Resources Wales, SEPA, DAERA and EPA Ireland${d?.total_poor ? `, ${d.total_poor} waters rated poor` : ""}`
         : `spills from storm overflows within ${d?.km || 3} km of UK beaches, from live water company data. counts each overflow's latest spills since Tide began tracking${d?.since ? ` on ${d.since}` : ""}`}</p>
     </section>
   );

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Anchor, ArrowLeft, ArrowRight, CalendarDays, CloudRain, Coffee, Crosshair, Info, Loader2, MapPin, Shuffle, TreePalm, Video, Waves, X } from "lucide-react";
 import L from "leaflet";
+import { spillsNear, useSewage } from "../lib/sewage";
 import { RouteChip, RouteLines, useWalkRoute } from "../components/MapRoute";
 import { CircleMarker, MapContainer, Marker, Popup, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import { directionsUrl } from "../lib/directions";
@@ -121,12 +122,12 @@ const camIcon = (i: number) => L.divIcon({
   html: `<span data-testid="map-cam-${i}" class="tide-cam"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 13 5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4L16 11"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg></span>`,
 });
 
-const pinIcon = (b: BeachPin, c: string) => L.divIcon({
+const pinIcon = (b: BeachPin, c: string, sewage = false) => L.divIcon({
   className: "",
   iconSize: [22, 22],
   iconAnchor: [11, 22],
   popupAnchor: [0, -20],
-  html: `<span data-testid="map-beach-pin-${b.slug}" class="tide-pin" style="background:${c};box-shadow:0 0 10px ${c}99">${b.n > 1 ? `<b>${b.n > 99 ? "99+" : b.n}</b>` : ""}</span>`,
+  html: `<span data-testid="map-beach-pin-${b.slug}" class="tide-pin" style="background:${c};box-shadow:0 0 10px ${c}99">${b.n > 1 ? `<b>${b.n > 99 ? "99+" : b.n}</b>` : ""}</span>${sewage ? `<span data-testid="map-sewage-${b.slug}" title="sewage spilling nearby right now" style="position:absolute;top:-7px;right:-9px;display:flex;height:15px;width:15px;align-items:center;justify-content:center;border-radius:9999px;background:#DC2626;border:2px solid #070F18;color:#fff;font:800 9px/1 monospace;box-shadow:0 0 8px rgba(220,38,38,.8)">!</span>` : ""}`,
 });
 
 function Viewport({ onView }: { onView: (m: L.Map) => void }) {
@@ -156,6 +157,7 @@ type PinKind = (typeof PIN_KINDS)[number];
 
 export default function ExploreMap() {
   usePageMeta("Coastal photo map · Tide", "Explore thousands of beaches and coastal photos on a map you can pan and zoom, each with its own tide times and swim conditions.", "/map");
+  const sewage = useSewage();
   const [list, setList] = useState<Bg[]>([]);
   const [active, setActive] = useState<Placed | null>(null);
   const [pins, setPins] = useState<Record<PinKind, boolean>>({ beaches: true, photos: false, dogs: false, accessible: false, lifeguards: false });
@@ -372,7 +374,7 @@ export default function ExploreMap() {
           const sc = scores.scores[gridKey(b.lat, b.lon, scores.grid)]?.score;
           const c = colourBy === "temp" ? tempColour(t) : sc === undefined ? "#577390" : scoreColour(sc);
           return (
-            <Marker key={b.slug} position={[b.lat, b.lon]} icon={pinIcon(b, c)} eventHandlers={{ click: () => navigate(`/beach/${b.slug}`), contextmenu: (e) => e.target.openPopup() }}>
+            <Marker key={b.slug} position={[b.lat, b.lon]} icon={pinIcon(b, c, spillsNear(sewage, b.lat, b.lon) > 0)} eventHandlers={{ click: () => navigate(`/beach/${b.slug}`), contextmenu: (e) => e.target.openPopup() }}>
               <Tooltip direction="top" offset={[0, -20]} className="tide-tip"><PinTip b={b} t={t} sc={sc} /><span className="block font-mono text-[9px] text-[#8BA2B9]">right-click or long-press for directions</span></Tooltip>
               <Popup className="tide-pop" closeButton={false} offset={[0, -16]}>
                 <span className="flex flex-col gap-1.5 p-1">

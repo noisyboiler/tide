@@ -1,5 +1,6 @@
 import html
 import asyncio
+import io
 from xml.sax.saxutils import escape as xml_escape
 import hashlib
 import hmac
@@ -6383,6 +6384,65 @@ async def overflow_sync_once() -> int:
     return len(ops)
 
 
+EA_CLASS_ODS = "https://assets.publishing.service.gov.uk/media/69205a9da0e0fb4c2936ab72/EMBARGOED_EA_National_Bathing_Waters_Classification_Results_2025.ods"
+EA_CLASS_PAGE = "https://www.gov.uk/government/publications/bathing-waters-in-england-compliance-reports/bathing-water-classifications-2025"
+NRW_CLASS_PDF = "https://northwalestourism.com/wp-content/uploads/2025/11/2025-bathing-water-classifications.pdf"
+NRW_CLASS_PAGE = "https://www.gov.wales/bathing-water-classifications"
+EEA_UK_2019 = "https://water.discomap.eea.europa.eu/arcgis/rest/services/BathingWater/BathingWater_Dyna_WM_2019/MapServer/3/query"
+
+
+def bw_norm(t: str) -> str:
+    t = fold(str(t or "")).replace("’", "'")
+    t = re.sub(r"[^a-z0-9 ]", " ", re.sub(r"\*+|\(.*?\)", " ", t))
+    return " ".join(w for w in t.split() if w not in ("beach", "bay", "the", "sands", "sand"))
+
+
+async def uk_name_place(name: str, country: str) -> Optional[dict]:
+    k = bw_norm(name)
+    if not k:
+        return None
+    hits = [d async for d in db.beaches.find({"country_slug": "united-kingdom", "area": {"$regex": country}, "name": {"$regex": re.escape(name.split(",")[0].split("(")[0].strip()[:30]), "$options": "i"}},
+                                             {"_id": 0, "lat": 1, "lon": 1, "name": 1}).limit(5)]
+    hits = [h for h in hits if bw_norm(h["name"]) == k]
+    return hits[0] if len(hits) == 1 else None
+
+
+async def england_wales_ratings(client: httpx.AsyncClient) -> list:
+    import pandas as pd
+    import pypdf
+    eea = [f["attributes"] for f in (await client.get(EEA_UK_2019, params={"where": "countryCode='UK'", "outFields": "bathingWaterName,bathingWaterIdentifier,latitude,longitude",
+                                                                         "f": "json", "resultRecordCount": 2000})).json().get("features") or []]
+    byid = {a["bathingWaterIdentifier"]: a for a in eea}
+    docs = []
+    r = await client.get(EA_CLASS_ODS)
+    r.raise_for_status()
+    sheet = await asyncio.to_thread(pd.read_excel, io.BytesIO(r.content), engine="odf", sheet_name="Class_Comms", header=None)
+    for row in sheet.itertuples(index=False):
+        ref = str(row[2]).strip()
+        if not re.fullmatch(r"\d{5}", ref):
+            continue
+        hist = [[y, c] for y, v in ((2025, row[5]), (2024, row[4])) if (c := water_class(v))]
+        at = byid.get(f"UK{ref}") or await uk_name_place(str(row[3]), "England")
+        if at:
+            docs.append({"_id": f"ea:{ref}", "name": str(row[3]).strip(), "lat": at["latitude"] if "latitude" in at else at["lat"], "lon": at["longitude"] if "longitude" in at else at["lon"],
+                         "country": "England", "cls": hist[0][1] if hist and hist[0][0] == 2025 else None, "year": 2025, "hist": hist, "url": EA_CLASS_PAGE, "source": "Environment Agency"})
+    r = await client.get(NRW_CLASS_PDF)
+    r.raise_for_status()
+    text = "\n".join(pg.extract_text() or "" for pg in pypdf.PdfReader(io.BytesIO(r.content)).pages)
+    wales = [a for a in eea if 51.3 < a["latitude"] < 53.5 and -5.5 < a["longitude"] < -2.6]
+    for line in text.splitlines():
+        m = re.match(r"(.+?)\s+(Excellent|Good|Sufficient|Poor)\s*$", line.strip())
+        if not m or line.startswith("Description"):
+            continue
+        name, k = re.sub(r"\s*\*+\s*", " ", m.group(1)).strip(), bw_norm(m.group(1))
+        cands = [a for a in wales if bw_norm(a["bathingWaterName"]) == k] or [a for a in wales if k and (k in bw_norm(a["bathingWaterName"]) or bw_norm(a["bathingWaterName"]) in k)]
+        at = cands[0] if cands else await uk_name_place(name, "Wales")
+        if at:
+            docs.append({"_id": f"nrw:{slugify(name)}", "name": name, "lat": at["latitude"] if "latitude" in at else at["lat"], "lon": at["longitude"] if "longitude" in at else at["lon"],
+                         "country": "Wales", "cls": m.group(2), "year": 2025, "hist": [[2025, m.group(2)]], "url": NRW_CLASS_PAGE, "source": "Natural Resources Wales"})
+    return docs
+
+
 async def bathing_sync_once() -> int:
     docs = []
     async with httpx.AsyncClient(timeout=120, headers=OSM_HEADERS) as client:
@@ -6403,6 +6463,10 @@ async def bathing_sync_once() -> int:
                 docs.append({"_id": f"eea:{a['bathingWaterIdentifier']}", "name": a.get("bathingWaterName") or "", "lat": a["latitude"], "lon": a["longitude"], "country": a.get("countryName") or "",
                              "cls": hist[0][1] if hist and hist[0][0] == y else None, "year": y, "hist": hist, "url": a.get("bwProfileLink"), "source": "European Environment Agency", "kind": a.get("bwWaterCategory")})
             break
+        try:
+            docs += await england_wales_ratings(client)
+        except Exception as exc:
+            logger.info("bathing england/wales: %s", exc)
         try:
             for f in await arcgis_rows(client, SEPA_BW):
                 a, g = f.get("attributes") or {}, f.get("geometry") or {}
@@ -6577,15 +6641,57 @@ async def build_spill_league() -> None:
     WATER_LEAGUE.pop("spills", None)
 
 
+async def clean_league() -> dict:
+    cells: dict = {}
+    total = 0
+    async for d in db.bathing_waters.find({"cls": "Excellent", "hist.3": {"$exists": True}}, {"_id": 0}):
+        if all(c == "Excellent" for _, c in d["hist"][:4]):
+            total += 1
+            cells.setdefault((int(d["lat"] * 50), int(d["lon"] * 50)), []).append(d)
+    items, per, used = [], {}, set()
+    async for b in db.beaches.find({"unnamed": {"$ne": True}, "naturist": {"$ne": True}, "photo_count": {"$gt": 0}}, {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1}).sort([("views", -1), ("photo_count", -1)]).limit(30000):
+        ci, cj = int(b["lat"] * 50), int(b["lon"] * 50)
+        near = [d for di in (-1, 0, 1) for dj in (-1, 0, 1) for d in cells.get((ci + di, cj + dj), []) if km_between((b["lat"], b["lon"]), (d["lat"], d["lon"])) <= 1]
+        if not near:
+            continue
+        d = near[0]
+        key = (d["name"], d.get("country"))
+        if key in used or per.get(d.get("country"), 0) >= 3:
+            continue
+        used.add(key)
+        per[d.get("country")] = per.get(d.get("country"), 0) + 1
+        items.append({"slug": b["slug"], "name": b["name"], "area": b.get("area") or "", "official": d["name"] if not d["name"].isupper() else d["name"].title(), "country": d.get("country"),
+                      "years": [y for y, _ in d["hist"][:4]], "source": d.get("source"), "url": d.get("url")})
+        if len(items) == 20:
+            break
+    return {"items": items, "total_clean": total}
+
+
+SEWAGE_NOW: dict = {}
+
+
+@api.get("/sewage-now")
+async def sewage_now():
+    if SEWAGE_NOW.get("at", 0) > time.time() - 600:
+        return SEWAGE_NOW["data"]
+    fresh = datetime.now(timezone.utc) - timedelta(hours=6)
+    pts = [[round(o["lat"], 4), round(o["lon"], 4)] async for o in db.overflows.find({"status": 1, "at": {"$gte": fresh}}, {"_id": 0, "lat": 1, "lon": 1})]
+    data = {"points": pts, "km": SPILL_KM}
+    SEWAGE_NOW.update(at=time.time(), data=data)
+    return data
+
+
 WATER_LEAGUE: dict = {}
 
 
 @api.get("/water-league")
-async def water_league(kind: str = Query(default="ratings", pattern="^(ratings|spills)$")):
+async def water_league(kind: str = Query(default="ratings", pattern="^(ratings|spills|clean)$")):
     hit = WATER_LEAGUE.get(kind)
     if hit and hit[0] > time.time() - 1800:
         return hit[1]
-    if kind == "spills":
+    if kind == "clean":
+        data = await clean_league()
+    elif kind == "spills":
         data = (await db.cache.find_one({"_id": "spill-league"}) or {}).get("data") or {"items": [], "pending": True}
     else:
         poor = await db.bathing_waters.find({"cls": "Poor"}).to_list(2000)

@@ -32,6 +32,7 @@ import { WreckOfTheDay } from "../components/WreckOfTheDay";
 import { LovedLakeBeaches } from "../components/LovedLakeBeaches";
 import { WaterLeague } from "../components/WaterLeague";
 import { CoastlineLeague } from "../components/CoastlineLeague";
+import { CleanWaterLeague } from "../components/CleanWaterLeague";
 import { IceSwimClub } from "../components/IceSwimClub";
 import { SnorkelPicks } from "../components/SnorkelPicks";
 import { SurfClassics } from "../components/SurfClassics";
@@ -86,6 +87,8 @@ const SOURCES: [string, string, string][] = [
   ["travel times", "FOSSGIS OSRM routing", "https://routing.openstreetmap.de/"],
   ["place names", "Nominatim, GeoNames and BigDataCloud", "https://nominatim.org/"],
   ["bathing water ratings, Europe (CC BY 4.0)", "European Environment Agency", "https://www.eea.europa.eu/en/topics/in-depth/bathing-water"],
+  ["bathing water ratings, England (OGL)", "Environment Agency", "https://www.gov.uk/government/publications/bathing-waters-in-england-compliance-reports"],
+  ["bathing water ratings, Wales (OGL)", "Natural Resources Wales", "https://www.gov.wales/bathing-water-classifications"],
   ["bathing water ratings, Scotland and Northern Ireland (OGL)", "SEPA and DAERA", "https://www.sepa.org.uk/environment/water/bathing-waters/"],
   ["bathing water ratings, Ireland (CC BY 4.0)", "EPA Ireland, beaches.ie", "https://www.beaches.ie/"],
   ["live sewage overflows, England (CC BY 4.0)", "water companies via Stream", "https://www.streamwaterdata.co.uk/"],
@@ -193,6 +196,7 @@ export default function Landing() {
           {!focus && <SwimLeague className="mt-3" />}
           {!focus && <VisitLeague className="mt-3" />}
           {!focus && <WaterLeague className="mt-3" />}
+          {!focus && <CleanWaterLeague className="mt-3" />}
           {!focus && <CoastlineLeague className="mt-3" />}
           {!focus && <FunFactsGrid className="mt-3" />}
           {!focus && <LongestBeach className="mt-3" />}
