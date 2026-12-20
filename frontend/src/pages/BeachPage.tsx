@@ -9,6 +9,7 @@ import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Droplets, MapPin, Waves } from "lucide-react";
 import { api, mediaUrl, Scene } from "../lib/api";
 import { BeachWater } from "../components/BeachWater";
+import { BeachNature } from "../components/BeachNature";
 import { useAuth } from "../lib/auth";
 import { usePageMeta } from "../lib/seo";
 import { tidesFor } from "../lib/tides";
@@ -304,6 +305,7 @@ export default function BeachPage() {
         <NearbyTowns slug={b.slug} name={b.name} />
         <VisitorTips slug={b.slug} name={b.name} />
         <BeachHistory slug={b.slug} name={b.name} />
+        <BeachNature slug={b.slug} name={b.name} />
         <BeachWrecks slug={b.slug} lat={b.lat} lon={b.lon} />
         <BeachNews slug={b.slug} name={b.name} />
         <BeachSocial slug={b.slug} />

@@ -96,6 +96,7 @@ const SOURCES: [string, string, string][] = [
   ["live sewage overflows, England (CC BY 4.0)", "water companies via Stream", "https://www.streamwaterdata.co.uk/"],
   ["live sewage overflows, Wales and Scotland (OGL)", "Welsh Water and Scottish Water", "https://www.scottishwater.co.uk/"],
   ["pollution and beach headlines, © each publisher", "Google News", "https://news.google.com/"],
+  ["wildlife and plant sightings, photos © each observer", "iNaturalist", "https://www.inaturalist.org/"],
   ["coastline lengths (public domain)", "CIA World Factbook", "https://www.cia.gov/the-world-factbook/"],
 ];
 

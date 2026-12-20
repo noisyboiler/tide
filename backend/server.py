@@ -2319,6 +2319,11 @@ async def html_beach(slug: str):
     parts.append("<h2>Water quality and sewage</h2><p>" + escape(
         (f"Official rating {bw.get('year') or ''}: {bw['cls']} ({bw['name']}, {bw['source']}). " if bw and bw.get("cls") else "No official water-quality rating nearby. ")
         + (f"{len(water['spilling'])} storm overflows within {water['km']} km were spilling when this page was made." if water["spilling"] else "")) + "</p>")
+    nat = await db.beach_nature.find_one({"slug": slug}, {"_id": 0}) or {}
+    for key, head in (("animals", "Wildlife"), ("plants", "Plants")):
+        if nat.get(key):
+            parts.append(f"<h2>{head} seen at {escape(b['name'])}</h2><ul>" + "".join(
+                f'<li><a href="{escape(x["url"])}">{escape(x["name"])}</a> <i>{escape(x["latin"])}</i> · {x["count"]} sightings</li>' for x in nat[key]) + "</ul>")
     if stories:
         parts.append("<h2>Stories</h2>" + "".join(f"<h3>{escape(x.get('title') or '')}{' (' + escape(str(x['year'])) + ')' if x.get('year') else ''}</h3><p>{escape(x.get('text') or '')}"
                                                + (f' <a href="{escape(x["url"])}">source</a>' if x.get("url") else "") + "</p>" for x in stories[:6]))
@@ -2913,6 +2918,8 @@ def strip_html(t: str) -> str:
 def fixed_credit(u: str) -> Optional[dict]:
     if re.search(r"windy\.com|webcams\.travel", u):
         return {"credit": "Windy.com webcam", "copyright": "© webcam owner, via Windy.com", "page": "https://www.windy.com/webcams"}
+    if "inaturalist" in u:
+        return {"credit": "iNaturalist observer", "copyright": "© iNaturalist observer, some rights reserved", "page": "https://www.inaturalist.org/"}
     if "images.unsplash.com" in u:
         return {"credit": "Unsplash", "copyright": "Photo via Unsplash, Unsplash License", "license": "Unsplash License", "license_url": "https://unsplash.com/license", "page": "https://unsplash.com/"}
     if "images.pexels.com" in u:
@@ -6619,7 +6626,7 @@ async def bathing_sync_once() -> int:
                 if g.get("y") is not None:
                     loc = (re.search(r"location=(\d+)", a.get("bw_url") or "") or [None, None])[1]
                     docs.append({"_id": f"sepa:{a.get('objectid')}", "name": a.get("description") or "", "lat": g["y"], "lon": g["x"], "country": "Scotland", "cls": water_class(a.get("class_description")),
-                                 "year": a.get("year"), "hist": [], "url": a.get("bw_url"), "source": "SEPA", "rain_flag": loc in sepa_now, "forecast": sepa_now.get(loc)})
+                                 "year": a.get("year"), "hist": [], "url": a.get("bw_url"), "source": "SEPA", **({"rain_flag": loc in sepa_now, "forecast": sepa_now.get(loc)} if sepa_now else {})})
         except (httpx.HTTPError, ValueError) as exc:
             logger.info("bathing sepa: %s", exc)
         try:
@@ -6719,8 +6726,9 @@ async def recent_rain(lat: float, lon: float) -> dict:
             r = await client.get("https://api.open-meteo.com/v1/forecast", params={"latitude": key[0], "longitude": key[1], "hourly": "precipitation", "past_days": 2, "forecast_days": 1, "timezone": "UTC"})
         h = r.json()["hourly"]
         now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:00")
-        vals = [v or 0 for t, v in zip(h["time"], h["precipitation"]) if t <= now]
-        data = {"mm24": round(sum(vals[-24:]), 1), "mm48": round(sum(vals[-48:]), 1)}
+        vals = [v for t, v in zip(h["time"], h["precipitation"]) if t <= now]
+        tot = lambda xs: None if len(xs) < 24 or any(v is None for v in xs) else round(sum(xs), 1)
+        data = {"mm24": tot(vals[-24:]), "mm48": tot(vals[-48:])}
     except (httpx.HTTPError, ValueError, KeyError):
         return {"mm24": None, "mm48": None}
     if len(RAIN_CACHE) > 3000:
@@ -6858,7 +6866,7 @@ async def sewage_now():
         async for b in db.beaches.find({**near_box(o["lat"], o["lon"], SPILL_KM), "naturist": {"$ne": True}}, {"_id": 0, "slug": 1, "lat": 1, "lon": 1, "inland": 1, "name": 1, "area": 1}):
             if km_between((o["lat"], o["lon"]), (b["lat"], b["lon"])) > SPILL_KM:
                 continue
-            if b.get("inland") and not (words and all(w in fold(f"{b['name']} {b.get('area') or ''}") for w in words)):
+            if b.get("inland") and not (words and all(re.search(rf"\b{re.escape(w)}\b", fold(f"{b['name']} {b.get('area') or ''}")) for w in words)):
                 continue
             slugs.add(b["slug"])
     data = {"slugs": sorted(slugs), "km": SPILL_KM}
@@ -6897,6 +6905,48 @@ async def party_beaches():
                       "photo": {k: cover[k] for k in ("url", "title", "artist", "license") if cover.get(k)} if cover else None})
     data = {"items": items}
     PARTY_CACHE.update(at=time.time(), data=data)
+    return data
+
+
+INAT_LOCK = asyncio.Lock()
+INAT_LAST = [0.0]
+PLANT_TAXA = {"Plantae", "Fungi", "Chromista"}
+
+
+def inat_item(r: dict) -> Optional[dict]:
+    t = r.get("taxon") or {}
+    ph = t.get("default_photo") or {}
+    if not t.get("name"):
+        return None
+    return {"name": t.get("preferred_common_name") or t["name"], "latin": t["name"], "group": t.get("iconic_taxon_name"), "count": r.get("count", 0),
+            "url": f"https://www.inaturalist.org/taxa/{t.get('id')}", "wiki": t.get("wikipedia_url"),
+            "photo": {"url": ph.get("medium_url") or ph.get("square_url"), "credit": ph.get("attribution"), "license": (ph.get("license_code") or "").upper() or None}
+            if ph.get("license_code") and (ph.get("medium_url") or ph.get("square_url")) else None}
+
+
+@api.get("/beach-pages/{slug}/nature")
+async def beach_nature(slug: str):
+    saved = await db.beach_nature.find_one({"slug": slug}, {"_id": 0})
+    if saved and saved.get("at", 0) > time.time() - 30 * 86400:
+        return saved
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "lat": 1, "lon": 1})
+    if not b:
+        raise HTTPException(404, "We couldn't find that beach")
+    try:
+        async with INAT_LOCK:
+            await asyncio.sleep(max(0.0, INAT_LAST[0] + 1.1 - time.time()))
+            INAT_LAST[0] = time.time()
+            async with httpx.AsyncClient(timeout=15, headers=OSM_HEADERS) as client:
+                r = await client.get("https://api.inaturalist.org/v1/observations/species_counts", params={
+                    "lat": round(b["lat"], 4), "lng": round(b["lon"], 4), "radius": 2, "quality_grade": "research", "per_page": 80, "locale": "en"})
+        r.raise_for_status()
+        rows = [x for x in (inat_item(r) for r in r.json().get("results") or []) if x and x["group"] != "Homo"]
+    except (httpx.HTTPError, ValueError) as exc:
+        logger.info("nature %s: %s", slug, exc)
+        return saved or {"animals": [], "plants": [], "error": "wildlife sightings are out of reach right now"}
+    data = {"slug": slug, "animals": [x for x in rows if x["group"] not in PLANT_TAXA][:12], "plants": [x for x in rows if x["group"] in PLANT_TAXA][:12],
+            "km": 2, "at": time.time()}
+    await db.beach_nature.update_one({"slug": slug}, {"$set": data}, upsert=True)
     return data
 
 

@@ -7,8 +7,8 @@ const known = new Map<string, Credit | null>();
 const SKIP = /tile\.openstreetmap|basemaps|\/world-map\.png|data:image|\.svg(\?|$)/;
 
 function label(img: HTMLImageElement, c: Credit) {
-  img.dataset.copyright = c.copyright;
-  if (c.license) img.dataset.license = c.license;
+  if (!img.dataset.copyright) img.dataset.copyright = c.copyright;
+  if (c.license && !img.dataset.license) img.dataset.license = c.license;
   if (!img.title) img.title = c.copyright;
 }
 
@@ -19,7 +19,7 @@ function writeLd() {
     const c = known.get(i.currentSrc || i.src) || known.get(i.src);
     if (!c || seen.has(i.src)) return [];
     seen.add(i.src);
-    return [{ "@type": "ImageObject", contentUrl: i.src, name: c.title || i.alt || undefined, creditText: c.credit, copyrightNotice: c.copyright,
+    return [{ "@type": "ImageObject", contentUrl: i.src, name: c.title || i.alt || undefined, creditText: c.credit, copyrightNotice: i.dataset.copyright || c.copyright,
       ...(c.artist ? { creator: { "@type": "Person", name: c.artist } } : {}), ...(c.license_url ? { license: c.license_url } : {}), ...(c.page ? { acquireLicensePage: c.page } : {}) }];
   });
   let el = document.getElementById("image-credits-ld") as HTMLScriptElement | null;

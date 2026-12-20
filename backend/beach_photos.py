@@ -81,7 +81,7 @@ async def rank_photos(client: httpx.AsyncClient, photos: list[dict], keep: int =
         imgs.append(ImageContent(image_base64=base64.b64encode(r.content).decode()))
         ok.append(p)
     if not ok:
-        return []
+        raise httpx.HTTPError("no photo could be downloaded")
     chat = LlmChat(api_key=os.environ["EMERGENT_LLM_KEY"], session_id=f"rank-{abs(hash(ok[0]['url']))}",
                    system_message=RANK_PROMPT).with_model("anthropic", "claude-sonnet-5-5")
     reply = await chat.send_message(UserMessage(text=f"{len(ok)} photos, numbered 1 to {len(ok)} in the order attached.", file_contents=imgs))
