@@ -9,6 +9,7 @@ import { MapHit, MapSearch } from "../components/MapSearch";
 import { Cam, WebcamViewer } from "../components/BeachWebcams";
 import { RainChip, RainLayer, useRadar } from "../components/RainRadar";
 import { AccessKind, AccessLayer } from "../components/MapAccess";
+import { NaturistLayer } from "../components/MapNaturist";
 import { FoodLayer } from "../components/MapFood";
 import { SharkLayer, SharkPanel, SharkSpot, useSharks } from "../components/MapSharks";
 import { EventSpot, EventsLayer, EventsPanel, EventsSearching } from "../components/MapEvents";
@@ -173,6 +174,8 @@ export default function ExploreMap() {
   const [hit, setHit] = useState<MapHit | null>(null);
   const [camsOn, setCamsOn] = useState(false);
   const [liveOnly, setLiveOnly] = useState(false);
+  const [secret, setSecret] = useState(false);
+  const [nudeCount, setNudeCount] = useState<number | null>(null);
   const [cams, setCams] = useState<Cam[]>([]);
   const [cam, setCam] = useState<Cam | null>(null);
   const [eventsOn, setEventsOn] = useState(false);
@@ -334,6 +337,7 @@ export default function ExploreMap() {
         <Viewport onView={onView} />
         {pins.dogs && <AccessLayer kind="dogs" onCount={(n) => setAccCount((c) => ({ ...c, dogs: n }))} />}
         {pins.accessible && <AccessLayer kind="accessible" onCount={(n) => setAccCount((c) => ({ ...c, accessible: n }))} />}
+        {secret && <NaturistLayer onCount={setNudeCount} />}
         {pins.lifeguards && <AccessLayer kind="lifeguards" onCount={(n) => setAccCount((c) => ({ ...c, lifeguards: n }))} />}
         {walk && <RouteLines route={walk} />}
         {me && <CircleMarker center={me} radius={7} pathOptions={{ color: "#FFFFFF", weight: 2, fillColor: "#38BDF8", fillOpacity: 1 }}><Tooltip direction="top" offset={[0, -8]} className="tide-tip">you are here</Tooltip></CircleMarker>}
@@ -385,6 +389,8 @@ export default function ExploreMap() {
       {wavesOn && <WaveLegend />}
       {(pins.dogs || pins.accessible) && (accCount.dogs || accCount.accessible) && <p data-testid="map-access-hint" className="absolute bottom-20 left-1/2 z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#0B1724]/90 px-3 py-1.5 font-mono text-[10px] text-[#C9DCEC]">
         {[pins.dogs && accCount.dogs && `${accCount.dogs.shown} dog-friendly`, pins.accessible && accCount.accessible && `${accCount.accessible.shown} accessible`].filter(Boolean).join(" · ")} beaches in view · {Math.max(accCount.dogs?.checked ?? 0, accCount.accessible?.checked ?? 0).toLocaleString()} beaches checked so far, more added every hour</p>}
+      {secret && <p data-testid="map-naturist-hint" className="absolute bottom-36 left-1/2 z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full border border-[#FDBA74]/50 bg-[#0B1724]/95 px-3 py-1.5 font-mono text-[10px] text-[#FDBA74]">
+        secret mode · {nudeCount == null ? "finding naturist beaches…" : `${nudeCount} naturist beaches within 150 km of the map centre`}</p>}
       {pins.lifeguards && accCount.lifeguards && <p data-testid="map-lifeguard-hint" className="absolute bottom-28 left-1/2 z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#0B1724]/90 px-3 py-1.5 font-mono text-[10px] text-[#FECACA]">
         {accCount.lifeguards.checked < 0 ? "zoom in to see beaches with lifeguards" : `${accCount.lifeguards.shown} beaches with a mapped lifeguard post in view · most are only staffed in summer`}</p>}
       {rainOn && <RainChip frames={radar.frames} i={radar.i} />}
@@ -407,7 +413,7 @@ export default function ExploreMap() {
       {cam && <WebcamViewer cam={cam} onClose={() => setCam(null)} />}
       {camsOn && <p data-testid="map-cams-credit" className="absolute bottom-1 left-1/2 z-[1000] -translate-x-1/2 font-mono text-[9px] text-[#577390]">webcams by <a href="https://www.windy.com/" target="_blank" rel="noreferrer" className="underline">windy.com</a></p>}
       {wavesOn && waves?.length === 0 && <p data-testid="map-wave-empty" className="absolute left-1/2 top-24 z-[1000] -translate-x-1/2 rounded-full bg-[#0B1724]/90 px-4 py-2 font-mono text-[11px] text-[#8BA2B9]">wave readings are out of reach right now</p>}
-      <div className="absolute bottom-5 left-1/2 z-[1000] -translate-x-1/2"><MapSearch onPick={fly} /></div>
+      <div className="absolute bottom-5 left-1/2 z-[1000] -translate-x-1/2"><MapSearch onSecret={setSecret} onPick={fly} /></div>
       {active && <PhotoPanel p={active} onClose={() => setActive(null)} onFull={(c) => {
         const list = placed.filter((x) => x.i === active.i || kmBetween(c, [x.lat, x.lon]) <= BEACH_KM);
         setFull({ list, start: list.findIndex((x) => x.i === active.i) });

@@ -4,7 +4,7 @@ import { api } from "../lib/api";
 
 export interface MapHit { kind: "beach" | "place"; name: string; area: string; lat: number; lon: number; zoom: number; slug?: string }
 
-export function MapSearch({ onPick }: { onPick: (h: MapHit) => void }) {
+export function MapSearch({ onPick, onSecret }: { onPick: (h: MapHit) => void; onSecret?: (on: boolean) => void }) {
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<MapHit[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -12,6 +12,8 @@ export function MapSearch({ onPick }: { onPick: (h: MapHit) => void }) {
   const picked = useRef(false);
   useEffect(() => {
     const term = q.trim();
+    onSecret?.(term.toLowerCase() === "nude");
+    if (term.toLowerCase() === "nude") { setHits(null); return; }
     if (picked.current) { picked.current = false; return; }
     const id = ++seq.current;
     if (term.length < 2) { setHits(null); setBusy(false); return; }

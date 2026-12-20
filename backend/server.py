@@ -1752,7 +1752,7 @@ async def bulk_worker(n: int, places: Places, every: bool = False) -> None:
                 seen.add((name.lower(), round(lat, 3), round(lon, 3)))
                 row = {"name": name[:120], "lat": lat, "lon": lon}
                 if every and (e["type"], e["id"]) not in sea:
-                    row["inland"] = True
+                    continue
                 rows.append(row)
             fresh = [r for r in rows if not await is_known_beach(r)]
             if fresh:
@@ -5072,6 +5072,27 @@ async def indexnow_sync() -> None:
         await asyncio.sleep(86400 if ok else 6 * 3600)
 
 
+FAKE_BEACH = r"(?i)volley|sand ?pit|sandkasten|^bunker$|hole \d+ bunker|swimming pool|playground|spielplatz|aquapark|\bwaterpark\b|^water ?park"
+
+
+async def hide_non_beaches() -> None:
+    q = {"$or": [{"inland": True}, {"name": {"$regex": FAKE_BEACH}}]}
+    moved = 0
+    while True:
+        docs = await db.beaches.find(q).limit(2000).to_list(2000)
+        if not docs:
+            break
+        for d in docs:
+            d["hidden_reason"] = "inland" if d.get("inland") else "not a beach"
+            d["hidden_at"] = now_iso()
+        await db.beaches_hidden.insert_many(docs, ordered=False)
+        await db.beaches.delete_many({"_id": {"$in": [d["_id"] for d in docs]}})
+        moved += len(docs)
+    if moved:
+        logger.info("hid %d non-sea beaches", moved)
+        BEACH_COUNT.clear()
+
+
 AREA_FIXES = [(r"^Territórios? d[aeo]s? [^,]+, ", ""), (r"Noordelijk Territorium", "Northern Territory")]
 
 
@@ -5089,6 +5110,7 @@ async def fix_areas() -> None:
 @app.on_event("startup")
 async def startup():
     spawn(fix_areas())
+    spawn(hide_non_beaches())
     spawn(indexnow_sync())
     app.state.index_task = asyncio.create_task(ensure_indexes())
     try:
