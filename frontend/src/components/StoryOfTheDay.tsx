@@ -20,6 +20,7 @@ export function StoryOfTheDay({ className = "" }: { className?: string }) {
           <p className="mt-2 flex flex-wrap gap-x-4 font-mono text-[11px]">
             <Link to={`/beach/${p.slug}`} data-testid="story-of-the-day-beach" className="text-[#7DD3FC] hover:underline">{p.name}{p.area ? ` · ${p.area.split(",").slice(-1)[0].trim()}` : ""} →</Link>
             <a href={p.story.url} target="_blank" rel="noreferrer" data-testid="story-of-the-day-source" className="text-[#8BA2B9] hover:text-white">source</a>
+            <Link to="/stories" data-testid="story-archive-link" className="text-[#E7D3A6] hover:underline">past stories</Link>
           </p>
         </div>
       </div>

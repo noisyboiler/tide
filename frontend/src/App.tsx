@@ -1,3 +1,4 @@
+import StoryArchive from "./pages/StoryArchive";
 import { SecretWords } from "./lib/secret";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { SeaSoundsPlayer } from "./components/SeaSounds";
@@ -40,6 +41,7 @@ function Gate() {
   if (location.pathname === "/cams") return <ExploreCams />;
   if (location.pathname === "/naturist") return <NaturistBeaches />;
   if (location.pathname === "/secret-beaches") return <SecretBeachesMap />;
+  if (location.pathname === "/stories") return <StoryArchive />;
   if (location.pathname === "/sunset-cams") return <SunsetCams key="sunset" phase="sunset" />;
   if (location.pathname === "/sunrise-cams") return <SunsetCams key="sunrise" phase="sunrise" />;
   if (location.pathname.startsWith("/collections/")) return <Routes><Route path="/collections/:key" element={<CollectionPage />} /></Routes>;

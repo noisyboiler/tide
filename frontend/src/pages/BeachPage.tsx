@@ -1,3 +1,4 @@
+import { BeachWrecks, BeautyNominate } from "../components/BeachWrecks";
 import { BeachHistory } from "../components/BeachHistory";
 import { BeachNews, BeachSocial } from "../components/BeachSocialNews";
 import { NaturistCam } from "../components/NaturistCam";
@@ -287,8 +288,10 @@ export default function BeachPage() {
         <NearbyTowns slug={b.slug} name={b.name} />
         <VisitorTips slug={b.slug} name={b.name} />
         <BeachHistory slug={b.slug} name={b.name} />
+        <BeachWrecks slug={b.slug} lat={b.lat} lon={b.lon} />
         <BeachNews slug={b.slug} name={b.name} />
         <BeachSocial slug={b.slug} />
+        {!nudeMode() && <BeautyNominate slug={b.slug} name={b.name} />}
         <p className="mt-14 font-mono text-[10px] text-[#577390]">tides, weather and sea data: Open-Meteo · beach data © OpenStreetMap contributors</p>
       </div>
     </div>

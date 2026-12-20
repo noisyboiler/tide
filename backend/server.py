@@ -4813,6 +4813,50 @@ async def map_wrecks(s: float = Query(ge=-90, le=90), n: float = Query(ge=-90, l
     return data
 
 
+@api.get("/story-archive")
+async def story_archive():
+    return {"items": await db.story_of_day.find({"story": {"$ne": None}}, {"_id": 0}).sort("date", -1).limit(400).to_list(400)}
+
+
+@api.get("/beach-pages/{slug}/wrecks")
+async def beach_wrecks(slug: str):
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "lat": 1, "lon": 1, "wrecks": 1})
+    if not b:
+        raise HTTPException(404, "We couldn't find that beach")
+    if b.get("wrecks") and b["wrecks"].get("at", 0) > time.time() - 30 * 86400:
+        return b["wrecks"]
+    els = await overpass_json(f'[out:json][timeout:25];nwr["historic"="wreck"]["name"](around:20000,{b["lat"]},{b["lon"]});out tags center 60;')
+    if els is None:
+        return {"items": [], "error": "shipwrecks are out of reach right now"}
+    rows = []
+    for el in els:
+        t = el.get("tags", {})
+        c = (el.get("lat"), el.get("lon")) if el["type"] == "node" else ((el.get("center") or {}).get("lat"), (el.get("center") or {}).get("lon"))
+        if c[0] is None:
+            continue
+        rows.append({"name": t.get("name:en") or t["name"], "lat": c[0], "lon": c[1], "km": round(km_between((b["lat"], b["lon"]), c), 1),
+                     **{k: t[src][:160] for k, src in (("date", "wreck:date_sunk"), ("kind", "wreck:type"), ("depth", "wreck:depth"), ("wiki", "wikipedia"), ("about", "description")) if t.get(src)}})
+    rows.sort(key=lambda r: (not r.get("wiki"), not r.get("date"), r["km"]))
+    rows = rows[:5]
+    async with httpx.AsyncClient(timeout=10, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool)"}) as client:
+        for r in rows:
+            if not r.get("wiki") or ":" not in r["wiki"]:
+                continue
+            lang, title = r["wiki"].split(":", 1)
+            try:
+                j = (await client.get(f"https://{lang}.wikipedia.org/api/rest_v1/page/summary/{quote(title.replace(' ', '_'))}")).json()
+                if j.get("extract"):
+                    r["story"] = re.split(r"(?<=\.)\s", j["extract"], maxsplit=2)[:2]
+                    r["story"] = " ".join(r["story"])[:360]
+                r["url"] = (j.get("content_urls") or {}).get("desktop", {}).get("page")
+            except (httpx.HTTPError, ValueError):
+                continue
+    rows.sort(key=lambda r: r["km"])
+    data = {"items": rows, "at": time.time()}
+    await db.beaches.update_one({"slug": slug}, {"$set": {"wrecks": data}})
+    return data
+
+
 @api.get("/story-of-the-day")
 async def story_of_the_day():
     today = datetime.now(timezone.utc).date().isoformat()
@@ -4834,6 +4878,13 @@ BEAUTIFUL = ("anse-source-d-argent-l-union", "whitehaven-beach-queensland", "pra
              "rabbit-beach-lampedusa-e-linosa", "elafonisi-beach-greece", "praia-da-marinha-lagoa", "railay-beach-ao-nang", "matira-beach-anau", "lucky-bay-beach-esperance")
 
 
+async def beauty_extra() -> list:
+    counts = await beauty_counts()
+    top = [k for k, _ in sorted(counts.items(), key=lambda kv: -kv[1]) if k not in BEAUTIFUL][:10]
+    docs = {d["slug"]: d async for d in db.beaches.find({"slug": {"$in": top}}, {"_id": 0, "slug": 1, "name": 1, "area": 1})}
+    return [{"slug": k, "name": docs[k]["name"], "area": docs[k].get("area") or ""} for k in top if k in docs]
+
+
 async def beauty_counts() -> dict:
     return {d["_id"]: d["n"] async for d in db.beauty_votes.aggregate([{"$group": {"_id": "$slug", "n": {"$sum": 1}}}])}
 
@@ -4841,7 +4892,7 @@ async def beauty_counts() -> dict:
 @api.get("/beautiful-votes")
 async def beautiful_votes(device: Optional[str] = Query(default=None, max_length=64)):
     mine = await db.beauty_votes.find_one({"device": device}, {"_id": 0, "slug": 1}) if device else None
-    return {"counts": await beauty_counts(), "mine": (mine or {}).get("slug")}
+    return {"counts": await beauty_counts(), "mine": (mine or {}).get("slug"), "extra": await beauty_extra()}
 
 
 class BeautyVoteIn(BaseModel):
@@ -4851,10 +4902,10 @@ class BeautyVoteIn(BaseModel):
 
 @api.post("/beautiful-votes")
 async def vote_beautiful(body: BeautyVoteIn):
-    if body.slug not in BEAUTIFUL:
-        raise HTTPException(400, "That beach isn't on the list")
+    if body.slug not in BEAUTIFUL and not await db.beaches.find_one({"slug": body.slug, "naturist": {"$ne": True}}, {"_id": 1}):
+        raise HTTPException(404, "We couldn't find that beach")
     await db.beauty_votes.update_one({"device": body.device}, {"$set": {"device": body.device, "slug": body.slug, "at": now_iso()}}, upsert=True)
-    return {"counts": await beauty_counts(), "mine": body.slug}
+    return {"counts": await beauty_counts(), "mine": body.slug, "extra": await beauty_extra()}
 
 
 BEACH_NEWS: dict = {}
