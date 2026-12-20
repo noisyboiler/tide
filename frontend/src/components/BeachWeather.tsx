@@ -24,7 +24,7 @@ function Now({ w }: { w: Weather }) {
 
 function Hours({ w }: { w: Weather }) {
   return (
-    <div data-testid="weather-hours" className="mt-5 flex gap-1 overflow-x-auto pb-1">
+    <div data-testid="weather-hours" className="no-scrollbar mt-5 flex max-w-full gap-1 overflow-x-auto pb-1">
       {w.hours.map((h, i) => {
         const look = weatherLook(h.code, h.day);
         return (
@@ -63,7 +63,7 @@ export function BeachWeather({ lat, lon, name }: { lat: number; lon: number; nam
   const w = useWeather(lat, lon);
   if (w === null) return <p data-testid="beach-weather-error" className="mt-10 text-sm text-[#8BA2B9]">the weather forecast is out of reach right now</p>;
   return (
-    <section data-testid="beach-weather" className="mt-10 rounded-3xl border border-[#1E3A57] bg-[#0B1724]/80 p-5">
+    <section data-testid="beach-weather" className="mt-10 min-w-0 max-w-full overflow-hidden rounded-3xl border border-[#1E3A57] bg-[#0B1724]/80 p-5">
       <h2 className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.25em] text-[#7DD3FC]"><CloudSun size={13} /> weather at {name}</h2>
       {w === undefined ? <p className="mt-4 text-sm text-[#8BA2B9]">checking the sky…</p> : (
         <div className="mt-4"><Now w={w} /><Hours w={w} /><Days w={w} /></div>

@@ -299,3 +299,6 @@ body {
 .tide-food-plate { border-color: #F9A8D4; color: #F9A8D4; }
 
 @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }

@@ -224,12 +224,12 @@ export default function BeachPage() {
       <div className="relative mx-auto max-w-5xl px-6 pb-16 pt-8">
         <div className="flex items-center justify-between">
           <Link to="/" aria-label="Back to Tide" data-testid="beach-page-home"><Logo /></Link>
-          <nav className="flex items-center gap-4">
+          <nav className="flex items-center gap-3 whitespace-nowrap sm:gap-4">
             <Link to={`/map?lat=${b.lat.toFixed(4)}&lon=${b.lon.toFixed(4)}&z=12`} data-testid="beach-page-coast-map" className="flex items-center gap-1.5 font-mono text-xs text-[#C9DCEC] hover:text-white"><ArrowLeft size={13} /> explore coastlines</Link>
-            <Link to="/beaches" data-testid="beach-page-all" className="flex items-center gap-1.5 font-mono text-xs text-[#C9DCEC] hover:text-white"><ArrowLeft size={13} /> all beaches</Link>
+            <Link to="/beaches" data-testid="beach-page-all" className="flex items-center gap-1.5 font-mono text-[11px] text-[#C9DCEC] hover:text-white sm:text-xs"><ArrowLeft size={13} /> all beaches</Link>
           </nav>
         </div>
-        <div className="relative z-20 mt-24 flex flex-wrap items-end justify-between gap-6">
+        <div className="relative z-20 mt-12 flex flex-wrap items-end justify-between gap-6 sm:mt-24">
           <div className="tide-rise">
             <Breadcrumbs area={b.area} />
             <h1 data-testid="beach-page-name" className="mt-2 font-display text-4xl font-bold tracking-tight sm:text-5xl lg:text-6xl">{b.name}</h1>
@@ -242,9 +242,9 @@ export default function BeachPage() {
             {b.safety?.level === "danger" && !b.safety.kind && <CalmerNearby slug={b.slug} />}
             <WeatherWarning lat={b.lat} lon={b.lon} />
           </div>
-          <div className="flex items-end gap-3">
+          <div className="flex flex-wrap items-end gap-3">
             <Link to={`/map?lat=${b.lat.toFixed(4)}&lon=${b.lon.toFixed(4)}&z=12`} data-testid="beach-page-map-link" aria-label={`Show ${b.name} on the coastal map`} title="open the coastal map here"
-              className="block transition-transform hover:scale-105"><PhotoMap lat={b.lat} lon={b.lon} className="w-40 hover:border-[#38BDF8]" testId="beach-page-map" /></Link>
+              className="hidden transition-transform hover:scale-105 sm:block"><PhotoMap lat={b.lat} lon={b.lon} className="w-40 hover:border-[#38BDF8]" testId="beach-page-map" /></Link>
             <BeachDirections name={b.name} lat={b.lat} lon={b.lon} slug={b.slug} />
             <ShareBeachButton name={b.name} area={b.area} slug={b.slug} />
           </div>

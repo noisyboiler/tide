@@ -67,7 +67,7 @@ export function EventCard({ e, i, where, tz }: { e: Ev; i: number; where: string
   const d = fmtDay(e.date).split(" ");
   const k = eventKind(e);
   return (
-    <div data-testid={`beach-event-${i}`} className="group flex gap-3 rounded-2xl border border-[#1E3A57] bg-[#0B1724] p-3 transition-colors hover:border-[#F472B6]">
+    <div data-testid={`beach-event-${i}`} className="group flex min-w-0 gap-3 rounded-2xl border border-[#1E3A57] bg-[#0B1724] p-3 transition-colors hover:border-[#F472B6]">
       <span className="flex w-14 shrink-0 flex-col items-center justify-center rounded-xl bg-[#F472B6]/10 py-2 text-center">
         <span className="font-mono text-[10px] uppercase text-[#F9A8D4]">{d[0]}</span>
         <span className="font-display text-xl font-bold leading-none">{e.date.slice(8)}</span>

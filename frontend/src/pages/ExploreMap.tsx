@@ -51,7 +51,7 @@ function WaveLegend() {
 function TempLegend({ colourBy, setColourBy }: { colourBy: "temp" | "score"; setColourBy: (v: "temp" | "score") => void }) {
   const scaleItems: [string, string][] = colourBy === "temp" ? TEMP_SCALE.map(([, c, l]) => [c, l]) : SCORE_SCALE;
   return (
-    <div data-testid="map-temp-legend" className="fixed bottom-24 left-4 z-[1000] rounded-xl sm:bottom-4 border border-[#1E3A57] bg-[#0B1724]/90 px-3 py-2 backdrop-blur-md">
+    <div data-testid="map-temp-legend" className="fixed bottom-24 left-4 z-[1000] max-w-[calc(100vw-5.5rem)] rounded-xl border border-[#1E3A57] bg-[#0B1724]/90 px-2 py-1.5 text-[10px] backdrop-blur-md sm:bottom-4 sm:px-3 sm:py-2 sm:text-xs">
       <div role="radiogroup" aria-label="Colour pins by" data-testid="map-colour-toggle" className="flex gap-1 font-mono text-[9px] uppercase tracking-[0.2em]">
         {([["temp", "sea temperature"], ["score", "swim score"]] as const).map(([v, label]) => (
           <button key={v} role="radio" aria-checked={colourBy === v} data-testid={`map-colour-${v}`} onClick={() => setColourBy(v)}
@@ -289,8 +289,8 @@ export default function ExploreMap() {
             <p className="truncate font-mono text-[10px] text-[#8BA2B9]" data-testid="map-count">{inView.toLocaleString()} beaches in view{shown < inView ? " · zoom in for every pin" : ""}<span className="hidden sm:inline"> · drag, scroll or pinch to explore</span></p>
           </div>
         </div>
-        <div className="pointer-events-auto flex items-center gap-2">
-          <div role="group" aria-label="Pins on map" data-testid="map-filter" className="flex rounded-full border border-[#1E3A57] bg-[#0B1724] p-0.5 font-mono text-[11px]">
+        <div data-testid="map-toolbar" className="no-scrollbar pointer-events-auto [&>*]:shrink-0 -mx-4 flex max-w-[100vw] items-center gap-2 overflow-x-auto px-4 sm:mx-0 sm:max-w-none sm:flex-wrap sm:overflow-visible sm:px-0">
+          <div role="group" aria-label="Pins on map" data-testid="map-filter" className="flex shrink-0 rounded-full border border-[#1E3A57] bg-[#0B1724] p-0.5 font-mono text-[11px]">
             {PIN_KINDS.map((v) => (
               <button key={v} aria-pressed={pins[v]} data-testid={`map-filter-${v}`} onClick={() => togglePin(v)}
                 className={`rounded-full px-3 py-1.5 transition-colors ${pins[v] ? "bg-[#38BDF8] text-[#070F18]" : "text-[#8BA2B9] hover:text-[#F0F9FF]"}`}>{v}</button>

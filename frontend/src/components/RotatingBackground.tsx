@@ -116,8 +116,14 @@ interface Controls {
 }
 
 export function NextViewButton({ onNext, bg, total }: Controls) {
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const on = () => setScrolled(window.scrollY > 240);
+    window.addEventListener("scroll", on, { passive: true });
+    return () => window.removeEventListener("scroll", on);
+  }, []);
   return (
-    <div className="fixed bottom-6 right-6 z-20 flex flex-col items-end gap-2 sm:bottom-8 sm:right-10">
+    <div className={`fixed bottom-6 right-6 z-20 flex flex-col items-end gap-2 transition-opacity duration-300 sm:bottom-8 sm:right-10 sm:opacity-100 ${scrolled ? "pointer-events-none opacity-0 sm:pointer-events-auto" : ""}`}>
       <div className="flex items-end gap-3">
         <FocusMap className="hidden sm:block" tideClassName="w-36">
         {bg.page && (
