@@ -1808,6 +1808,8 @@ class Places:
                 c = pycountry.countries.get(alpha_2=g["cc"])
                 country = (getattr(c, "common_name", None) or c.name) if c else g["cc"]
             region = self.region.get((g["cc"], self.region_key(g))) or self.region_key(g)
+            if g["cc"] == "RU" and region and "alask" in region.lower():
+                region = "Chukotka"
             out.append(", ".join(x for x in dict.fromkeys([g["name"], region, country]) if x))
         return out
 
