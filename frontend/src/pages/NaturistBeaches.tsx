@@ -5,7 +5,7 @@ import { api } from "../lib/api";
 import { directionsUrl } from "../lib/directions";
 import { Logo } from "../components/Logo";
 
-interface Spot { name: string; lat: number; lon: number; nudism: string; km: number | null }
+interface Spot { name: string; lat: number; lon: number; nudism: string; km: number | null; photo?: string; artist?: string; license?: string; slug?: string }
 
 const LABEL: Record<string, string> = { designated: "official naturist beach", yes: "naturism allowed", customary: "naturism customary" };
 
@@ -41,9 +41,13 @@ export default function NaturistBeaches() {
           : items === null ? <p data-testid="naturist-error" className="mt-8 text-sm text-[#8BA2B9]">out of reach right now · try again later</p>
           : !items.length ? <p data-testid="naturist-empty" className="mt-8 text-sm text-[#8BA2B9]">no naturist beaches mapped near you</p>
           : <ul className="mt-8 space-y-2">{items.map((s, i) => (
-            <li key={`${s.lat}${s.lon}`} data-testid={`naturist-beach-${i}`} className="flex items-center gap-3 rounded-2xl border border-[#1E3A57] bg-[#0B1724] px-4 py-3">
+            <li key={`${s.lat}${s.lon}`} data-testid={`naturist-beach-${i}`} className="flex items-center gap-3 rounded-2xl border border-[#1E3A57] bg-[#0B1724] px-3 py-3">
+              {s.photo ? <figure className="shrink-0"><img src={s.photo} alt={`${s.name}${s.artist ? `, photo by ${s.artist}` : ""}`} loading="lazy" data-testid={`naturist-photo-${i}`} className="h-20 w-28 rounded-xl object-cover sm:h-24 sm:w-36" />
+                {s.artist && <figcaption className="mt-1 max-w-28 truncate font-mono text-[9px] text-[#5C7690] sm:max-w-36">© {s.artist}</figcaption>}</figure>
+                : <span className="h-20 w-28 shrink-0 rounded-xl bg-[#0E1E2E] sm:h-24 sm:w-36" />}
               <span className="min-w-0 flex-1">
-                <span className="block truncate font-semibold">{s.name}</span>
+                {s.slug ? <Link to={`/beach/${s.slug}`} data-testid={`naturist-beach-link-${i}`} className="block truncate font-semibold hover:text-[#FDBA74]">{s.name}</Link>
+                  : <span className="block truncate font-semibold">{s.name}</span>}
                 <span className="block font-mono text-[10px] text-[#8BA2B9]">{LABEL[s.nudism] || "naturism allowed"}{s.km != null ? ` · ${s.km} km` : ""}</span>
               </span>
               <a href={directionsUrl(s.lat, s.lon, s.name)} target="_blank" rel="noreferrer" data-testid={`naturist-directions-${i}`} className="flex items-center gap-1 rounded-full border border-[#1E3A57] px-3 py-1.5 font-mono text-[11px] text-[#7DD3FC] hover:border-[#38BDF8]"><Navigation size={11} /> directions</a>

@@ -174,8 +174,7 @@ export default function ExploreMap() {
   const [hit, setHit] = useState<MapHit | null>(null);
   const [camsOn, setCamsOn] = useState(false);
   const [secret, setSecret] = useState(false);
-  const [nudeOn, setNudeOn] = useState(false);
-  const naturist = secret || nudeOn;
+  const naturist = secret;
   const [nudeCount, setNudeCount] = useState<number | null>(null);
   const [cams, setCams] = useState<Cam[]>([]);
   const [cam, setCam] = useState<Cam | null>(null);
@@ -316,10 +315,6 @@ export default function ExploreMap() {
           <button data-testid="map-events-toggle" onClick={() => { setEventsOn((v) => !v); setSpot(null); setEvSearch(null); }} aria-pressed={eventsOn} aria-label="Show upcoming local events"
             className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${eventsOn ? "border-[#F472B6] bg-[#F472B6] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#F472B6]"}`}>
             <CalendarDays size={15} /> events
-          </button>
-          <button data-testid="map-naturist-toggle" onClick={() => setNudeOn((v) => !v)} aria-pressed={nudeOn} aria-label="Show naturist beaches"
-            className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${nudeOn ? "border-[#FDBA74] bg-[#FDBA74] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#FDBA74]"}`}>
-            <span className="font-bold">N</span> naturist
           </button>
           <button data-testid="map-food-toggle" onClick={() => setFoodOn((v) => !v)} aria-pressed={foodOn} aria-label="Show cafés, pubs and restaurants near beaches"
             className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${foodOn ? "border-[#FDBA74] bg-[#FDBA74] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#FDBA74]"}`}>

@@ -276,3 +276,9 @@ Sailors, surfers, divers, beach-goers, marine-life fans and coastal communities.
 
 ## 2026-12-20 — Image copyrightNotice
 - Every beach-page ImageObject (structured data) has copyrightNotice: "© artist, licence", or "Public domain…" for PD/CC0 images. The site-wide share image in index.html has an ImageObject with an Unsplash notice. Preview only.
+
+## 2026-12-20 — Naturist hidden by default
+- Map naturist toggle removed; naturist content appears only when "nude" is typed (home search dropdown, map search secret mode, /naturist page).
+- Naturist-named beaches (NUDE_NAME regex) are tagged naturist:true at startup and on insert, and excluded from /api/beaches search and /api/beach-pins.
+- /api/naturist-beaches attaches the matched Tide beach slug and its first Commons photo (500px; 640px thumbnails return 400) plus credit. The dropdown, page and map tooltips show the photos.
+- Preview only.

@@ -1429,7 +1429,7 @@ async def remember_beaches(rows: list[dict], auto_photos: bool = True, fetch: bo
                 n += 1
                 slug = f"{base}-{n}"
             doc = {"slug": slug, "name": row["name"], "area": row.get("area", ""), "lat": lat, "lon": lon, "created_at": now_iso(),
-                   **place_slugs(row.get("area", "")), "auto_photos": auto_photos, **{k: True for k in ("inland", "unnamed") if row.get(k)}}
+                   **place_slugs(row.get("area", "")), "auto_photos": auto_photos, **{k: True for k in ("inland", "unnamed") if row.get(k)}, **({"naturist": True} if re.search(NUDE_NAME, row["name"]) else {})}
             try:
                 await db.beaches.insert_one(doc.copy())
                 if fetch:
@@ -2116,7 +2116,7 @@ async def beach_pins(grid: float = Query(default=1.0, ge=0.001, le=5), s: float 
         wrap = None if lon else {"$or": [{"lon": {"$gte": w}}, {"lon": {"$lte": e}}]}
     else:
         wrap = None
-    match = {"lat": {"$gte": s, "$lte": n}, **({"lon": lon} if lon else {}), **(wrap or {})}
+    match = {"lat": {"$gte": s, "$lte": n}, **({"lon": lon} if lon else {}), **(wrap or {}), "naturist": {"$ne": True}}
     pins = await db.beaches.aggregate([
         {"$match": match},
         {"$sort": {"unnamed": 1, "views": -1}},
@@ -2608,7 +2608,21 @@ async def naturist_beaches(lat: Optional[float] = Query(None, ge=-90, le=90), lo
         rows.append({"name": t.get("name:en") or t.get("name") or "naturist beach", "lat": c[0], "lon": c[1], "nudism": t.get("nudism"),
                      "km": round(km_between((lat, lon), c), 1) if key else None})
     rows.sort(key=lambda r: (r["km"] if r["km"] is not None else 0, r["name"]))
-    data = {"items": rows[:40], "near": bool(key)}
+    rows = rows[:40]
+    fetches = 0
+    for r in rows:
+        b = await db.beaches.find_one({"lat": {"$gte": r["lat"] - 0.01, "$lte": r["lat"] + 0.01}, "lon": {"$gte": r["lon"] - 0.015, "$lte": r["lon"] + 0.015}},
+                                      {"_id": 0, "slug": 1, "photo_count": 1}, sort=[("photo_count", -1)])
+        if not b:
+            continue
+        r["slug"] = b["slug"]
+        photo = ((await db.beach_photos.find_one({"slug": b["slug"]}, {"_id": 0, "photos": 1}) or {}).get("photos") or [None])[0]
+        if photo:
+            r.update(photo=re.sub(r"/\d+px-", "/500px-", photo["url"]), artist=photo.get("artist"), license=photo.get("license"))
+        elif "photo_count" not in b and fetches < 6:
+            fetches += 1
+            spawn(fetch_photos_for(b["slug"]))
+    data = {"items": rows, "near": bool(key)}
     NUDIST_CACHE[key] = (time.time(), data)
     return data
 
@@ -4889,6 +4903,7 @@ async def search_beaches(q: str = Query(min_length=2, max_length=80), lat: Optio
             seen.add((row["name"], row["area"]))
             out.append(row)
     out = list({r["slug"]: r for r in reversed(known + await remember_beaches(out[:10 - len(known)]))}.values())[::-1]
+    out = [r for r in out if not re.search(NUDE_NAME, r["name"])]
     for r in out:
         r["photos"] = [p["url"] for p in (await beach_gallery(r))[:4]]
         r["photo"] = r["photos"][0] if r["photos"] else None
@@ -5179,6 +5194,15 @@ async def indexnow_sync() -> None:
         await asyncio.sleep(86400 if ok else 6 * 3600)
 
 
+NUDE_NAME = r"(?i)naturis|naturyst|nudis|nudy|\bnude|\bfkk\b|nackt|textilfrei|clothing.optional|plage nue"
+
+
+async def tag_naturist_names() -> None:
+    r = await db.beaches.update_many({"name": {"$regex": NUDE_NAME}, "naturist": {"$ne": True}}, {"$set": {"naturist": True}})
+    if r.modified_count:
+        logger.info("tagged %d naturist-named beaches", r.modified_count)
+
+
 FAKE_BEACH = r"(?i)volley|sand ?pit|sandkasten|^bunker$|hole \d+ bunker|swimming pool|playground|spielplatz|aquapark|\bwaterpark\b|^water ?park"
 
 
@@ -5220,6 +5244,7 @@ async def startup():
     spawn(hide_non_beaches())
     await db.beaches_hidden.create_index([("lat", 1), ("lon", 1)])
     spawn(tide_check_sweep())
+    spawn(tag_naturist_names())
     spawn(indexnow_sync())
     app.state.index_task = asyncio.create_task(ensure_indexes())
     try:
