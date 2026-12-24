@@ -1,3 +1,5 @@
+import base64
+from PIL import Image
 import secrets
 import contextvars
 import html
@@ -28,7 +30,7 @@ from urllib.parse import unquote, quote, urlparse
 import httpx
 import requests
 from dotenv import load_dotenv
-from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, Query, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
 from motor.motor_asyncio import AsyncIOMotorClient
 from pydantic import BaseModel, Field
@@ -2320,7 +2322,8 @@ async def beach_page(slug: str):
     best = [p for p in own if p.get("quality")]
     photos = (await no_people(best + sorted([p for p in own if not p.get("quality")] + picked, key=lambda p: p["km"])))[:12]
     return {**{k: b[k] for k in ("slug", "name", "area", "lat", "lon")}, "inland": bool(b.get("inland")), "unnamed": bool(b.get("unnamed")), "naturist": bool(b.get("naturist")), "conditions": conditions, "safety": swim_safety(conditions, b["lat"]),
-            "photos": [coastal_out(p, owners.get(p["owner_id"])) for p in ups] + photos}
+            "photos": [visitor_out(v) async for v in db.visitor_photos.find({"slug": slug, "status": "approved"}, {"_id": 0}).sort("created_at", -1).limit(12)]
+                      + [coastal_out(p, owners.get(p["owner_id"])) for p in ups] + photos}
 
 
 async def beach_gallery(b: dict) -> list[dict]:
@@ -6652,6 +6655,179 @@ async def seed_samples() -> None:
 
 
 from instagram import build_router as instagram_router  # noqa: E402
+
+
+@api.get("/big-swells")
+async def big_swells():
+    saved = await db.cache.find_one({"_id": "big-swells"})
+    if saved and saved.get("at", 0) > time.time() - 6 * 3600:
+        return saved["data"]
+    pool, cells = [], set()
+    async for b in db.beaches.find({"photo_count": {"$gt": 0}, "naturist": {"$ne": True}, "inland": {"$ne": True}, "unnamed": {"$ne": True}},
+                                   {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1}).sort("views", -1).limit(40000):
+        cell = (round(b["lat"]), round(b["lon"]))
+        if cell not in cells:
+            cells.add(cell)
+            pool.append(b)
+        if len(pool) >= 600:
+            break
+    rows = []
+    async with httpx.AsyncClient(timeout=30) as client:
+        for i in range(0, len(pool), 100):
+            chunk = pool[i:i + 100]
+            try:
+                r = await client.get("https://marine-api.open-meteo.com/v1/marine", params={
+                    "latitude": ",".join(f"{b['lat']:.3f}" for b in chunk), "longitude": ",".join(f"{b['lon']:.3f}" for b in chunk),
+                    "daily": "wave_height_max,wave_period_max", "forecast_days": 7, "timezone": "auto"})
+                r.raise_for_status()
+                res = r.json()
+            except (httpx.HTTPError, ValueError):
+                continue
+            for b, f in zip(chunk, res if isinstance(res, list) else [res]):
+                d = f.get("daily") or {}
+                hs = [(h, t, per) for h, t, per in zip(d.get("wave_height_max") or [], d.get("time") or [], d.get("wave_period_max") or [None] * 7) if h is not None]
+                if hs:
+                    h, t, per = max(hs)
+                    rows.append({**b, "wave": round(h, 1), "date": t, "period": round(per) if per else None})
+    rows.sort(key=lambda r: -r["wave"])
+    data = {"items": [r for r in rows if r["wave"] >= 4][:12], "checked": len(rows), "threshold": 4}
+    if rows:
+        await db.cache.update_one({"_id": "big-swells"}, {"$set": {"data": data, "at": time.time()}}, upsert=True)
+    elif saved:
+        return saved["data"]
+    return data
+
+
+
+# ---------- visitor beach photos (AI check, then owner approval) ----------
+OWNER_EMAIL = "noisyboiler@googlemail.com"
+VISIT_AI_LOCK = asyncio.Lock()
+VISITOR_CHECK = ("You review photos visitors upload to a public beach website. Look at the photo and reply with only JSON: "
+                 '{"beach": true/false (a real outdoor photo of a beach, sea, lake shore or coastline), "nudity": true/false (any nudity or underwear-like exposure), '
+                 '"children": true/false (any child is visible), "faces": true/false (a person\'s face is close-up and clearly identifiable), '
+                 '"unsafe": true/false (violence, hate, text ads, logos, screenshots, memes), "reason": "one short sentence"}')
+
+
+class VisitorDecision(BaseModel):
+    token: str = Field(min_length=10, max_length=100)
+    approve: bool
+
+
+def visitor_ip(request: Request) -> str:
+    raw = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip() or (request.client.host if request.client else "")
+    return hashlib.sha256(f"tide-{raw}".encode()).hexdigest()[:24]
+
+
+def visitor_out(p: dict) -> dict:
+    return {"url": f"/api/visitor-photos/{p['id']}/image", "title": p.get("caption") or f"{p['beach']} by {p['credit']}", "artist": p["credit"],
+            "license": "shared on Tide by the photographer", "page": "", "uploaded": True, "visitor": True}
+
+
+async def visitor_ai_check(pid: str, data: bytes) -> None:
+    p = await db.visitor_photos.find_one({"id": pid}, {"_id": 0})
+    verdict: dict = {}
+    try:
+        from emergentintegrations.llm.chat import ImageContent as _Img, LlmChat as _Chat, UserMessage as _Msg
+        img = Image.open(io.BytesIO(data))
+        img.thumbnail((1024, 1024))
+        buf = io.BytesIO()
+        img.convert("RGB").save(buf, "JPEG", quality=80)
+        async with VISIT_AI_LOCK:
+            chat = _Chat(api_key=os.environ["EMERGENT_LLM_KEY"], session_id=f"visitor-{pid}", system_message=VISITOR_CHECK).with_model("anthropic", "claude-sonnet-5-5")
+            reply = await chat.send_message(_Msg(text=f"Photo uploaded for {p['beach']} ({p['area']}).", file_contents=[_Img(image_base64=base64.b64encode(buf.getvalue()).decode())]))
+        verdict = json.loads(re.search(r"\{.*\}", str(reply), re.S).group(0))
+    except Exception as exc:
+        logger.info("visitor photo check %s: %s", pid, exc)
+        verdict = {"error": True, "reason": "the AI check could not run, so please look carefully"}
+    bad = [k for k in ("nudity", "children", "faces", "unsafe") if verdict.get(k)] + ([] if verdict.get("beach", True) else ["not a beach"])
+    status = "rejected_ai" if bad else "pending"
+    await db.visitor_photos.update_one({"id": pid}, {"$set": {"ai": verdict, "ai_flags": bad, "status": status}})
+    if status != "pending":
+        return
+    base = p.get("origin") or SITE
+    link = f"{base}/review-photo/{pid}?token={p['token']}"
+    html_ = (f'<table role="presentation" width="100%"><tr><td style="padding:24px;font-family:Arial,sans-serif;color:#0B1724">'
+             f'<p style="font-size:16px"><strong>{html.escape(p["credit"])}</strong> shared a photo of <strong>{html.escape(p["beach"])}</strong>.</p>'
+             f'<p>The AI check passed it: {html.escape(str(verdict.get("reason") or ""))}</p>'
+             f'<p><a href="{html.escape(link)}" style="display:inline-block;background:#38BDF8;color:#070F18;padding:12px 18px;border-radius:999px;text-decoration:none;font-weight:bold">Look at the photo and approve or reject it</a></p>'
+             f'<p style="font-size:12px;color:#888">Sent by Tide because a visitor uploaded a beach photo. Nothing shows on the beach page until you approve it.</p></td></tr></table>')
+    try:
+        await send_email(to=[OWNER_EMAIL], subject=f"New photo of {p['beach']} waiting for you", html=html_, idempotency_key=f"visitor-photo-{pid}")
+        await db.visitor_photos.update_one({"id": pid}, {"$set": {"emailed": now_iso()}})
+    except Exception as exc:
+        logger.info("visitor photo email %s: %s", pid, exc)
+        await db.visitor_photos.update_one({"id": pid}, {"$set": {"email_error": str(exc)[:200]}})
+
+
+@api.post("/beach-pages/{slug}/visitor-photos")
+async def add_visitor_photo(slug: str, request: Request, file: UploadFile = File(...), credit: str = Form(min_length=2, max_length=40),
+                            caption: str = Form(default="", max_length=120), consent: bool = Form(...)):
+    if not consent:
+        raise HTTPException(400, "Please confirm you took this photo")
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "slug": 1, "name": 1, "area": 1})
+    if not b:
+        raise HTTPException(404, "We couldn't find that beach")
+    who = visitor_ip(request)
+    if await db.visitor_photos.count_documents({"who": who, "created_at": {"$gt": (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()}}) >= 5:
+        raise HTTPException(429, "You've shared 5 photos today, thank you! Try again tomorrow")
+    data = await file.read()
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, "Photo is too large (max 8 MB)")
+    ext = (file.filename or "").rsplit(".", 1)[-1].lower() if "." in (file.filename or "") else ""
+    if ext not in ("jpg", "jpeg", "png", "webp"):
+        raise HTTPException(400, "Only JPG, PNG or WebP photos")
+    try:
+        Image.open(io.BytesIO(data)).verify()
+    except Exception:
+        raise HTTPException(400, "That file isn't a photo we can read")
+    pid = uuid.uuid4().hex
+    path = f"{APP_NAME}/visitor/{slug}/{pid}.{ext}"
+    try:
+        await run_in_threadpool(put_object, path, data, MIME_TYPES[ext])
+    except requests.HTTPError as exc:
+        code = exc.response.status_code if exc.response is not None else 0
+        raise HTTPException(402 if code == 402 else 502, "Could not store the photo, please try again")
+    except RuntimeError:
+        raise HTTPException(503, "Photo storage is not ready yet")
+    clean = lambda t: re.sub(r"[<>\x00-\x1f]", "", t).strip()
+    doc = {"id": pid, "slug": slug, "beach": b["name"], "area": b.get("area", ""), "storage_path": path, "content_type": MIME_TYPES[ext],
+           "credit": clean(credit), "caption": clean(caption), "status": "checking", "token": secrets.token_urlsafe(24), "who": who,
+           "origin": app_origin(request), "created_at": now_iso()}
+    await db.visitor_photos.insert_one(doc.copy())
+    spawn(visitor_ai_check(pid, data))
+    return {"id": pid, "status": "checking"}
+
+
+@api.get("/visitor-photos/{pid}/image")
+async def visitor_photo_image(pid: str, token: str = ""):
+    p = await db.visitor_photos.find_one({"id": pid}, {"_id": 0})
+    if not p or (p["status"] != "approved" and not hmac.compare_digest(token, p["token"])):
+        raise HTTPException(404, "Photo not found")
+    try:
+        data, ctype = await run_in_threadpool(get_object, p["storage_path"])
+    except requests.HTTPError:
+        raise HTTPException(502, "Could not load the photo")
+    return Response(content=data, media_type=p.get("content_type") or ctype,
+                    headers={"Cache-Control": "public, max-age=86400" if p["status"] == "approved" else "private, no-store"})
+
+
+@api.get("/visitor-photos/{pid}")
+async def visitor_photo_review(pid: str, token: str = Query(min_length=10, max_length=100)):
+    p = await db.visitor_photos.find_one({"id": pid}, {"_id": 0})
+    if not p or not hmac.compare_digest(token, p["token"]):
+        raise HTTPException(404, "Photo not found")
+    return {k: p.get(k) for k in ("id", "slug", "beach", "area", "credit", "caption", "status", "ai", "ai_flags", "created_at")}
+
+
+@api.post("/visitor-photos/{pid}/decision")
+async def visitor_photo_decide(pid: str, body: VisitorDecision):
+    p = await db.visitor_photos.find_one({"id": pid}, {"_id": 0})
+    if not p or not hmac.compare_digest(body.token, p["token"]):
+        raise HTTPException(404, "Photo not found")
+    status = "approved" if body.approve else "rejected"
+    await db.visitor_photos.update_one({"id": pid}, {"$set": {"status": status, "decided_at": now_iso()}})
+    return {"status": status}
+
 
 api.include_router(instagram_router(db, member, publish_image_wave))
 app.include_router(api)

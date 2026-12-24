@@ -1,3 +1,4 @@
+import { VisitorPhotoUpload } from "../components/VisitorPhotoUpload";
 import { SavedLabel } from "../components/SavedLabel";
 import { BeachWrecks, BeautyNominate } from "../components/BeachWrecks";
 import { BeachHistory } from "../components/BeachHistory";
@@ -296,7 +297,7 @@ export default function BeachPage() {
         <LifeguardSeason slug={b.slug} />
         <BeachFood slug={b.slug} name={b.name} area={b.area} lat={b.lat} lon={b.lon} />
         <BeachWalks slug={b.slug} name={b.name} lat={b.lat} lon={b.lon} />
-        <div className="mt-10"><Photos b={b} /></div>
+        <div className="mt-10"><Photos b={b} /><VisitorPhotoUpload slug={b.slug} name={b.name} /></div>
         {walksNear(b.lat, b.lon).map((w) => <div key={w.id} className="mt-6"><TidalWalkCard w={w} /></div>)}
         <div className="mt-6"><LowTideWalks slug={b.slug} lat={b.lat} lon={b.lon} /></div>
         <SunTimes slug={b.slug} />
