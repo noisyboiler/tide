@@ -1,3 +1,4 @@
+import { CAM_CATEGORIES } from "../lib/camCategories";
 import { setNudeMode } from "../lib/secret";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -194,6 +195,7 @@ export default function ExploreMap() {
   const [waves, setWaves] = useState<[number, number, number][] | null>(null);
   const [hit] = useState<MapHit | null>(null);
   const [camsOn, setCamsOn] = useState(false);
+  const [camCat, setCamCat] = useState("");
   const [params, setParams] = useSearchParams();
   const secret = params.get("nude") === "1";
   useEffect(() => { if (secret) setNudeMode(true); }, [secret]);
@@ -225,10 +227,10 @@ export default function ExploreMap() {
   const camReq = useRef(0);
   const loadCams = (m: L.Map) => {
     const b = m.getBounds(), id = ++camReq.current, clamp = (v: number, a: number) => Math.max(-a, Math.min(a, v));
-    api<{ items: Cam[] }>(`/webcams-map?s=${clamp(b.getSouth(), 90).toFixed(3)}&n=${clamp(b.getNorth(), 90).toFixed(3)}&w=${clamp(b.getWest(), 180).toFixed(3)}&e=${clamp(b.getEast(), 180).toFixed(3)}&z=${m.getZoom()}`)
+    api<{ items: Cam[] }>(`/webcams-map?s=${clamp(b.getSouth(), 90).toFixed(3)}&n=${clamp(b.getNorth(), 90).toFixed(3)}&w=${clamp(b.getWest(), 180).toFixed(3)}&e=${clamp(b.getEast(), 180).toFixed(3)}&z=${m.getZoom()}${camCat ? `&category=${camCat}` : ""}`)
       .then((r) => id === camReq.current && setCams(r.items)).catch(() => {});
   };
-  useEffect(() => { if (camsOn && map) loadCams(map); else setCams([]); }, [camsOn, map]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (camsOn && map) loadCams(map); else setCams([]); }, [camsOn, map, camCat]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const t = setInterval(() => setOwn({}), 30 * 60 * 1000); return () => clearInterval(t); }, []);
   useEffect(() => {
     const want = beaches.filter((b) => b.n === 1 && !own[b.slug]).map((b) => b.slug);
@@ -338,6 +340,11 @@ export default function ExploreMap() {
             className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${camsOn ? "border-[#FBBF24] bg-[#FBBF24] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#FBBF24]"}`}>
             <Video size={15} /> cams
           </button>
+          {camsOn && <select data-testid="map-cams-category" value={camCat} onChange={(e) => setCamCat(e.target.value)} aria-label="Webcam category"
+            className="h-10 rounded-full border border-[#FBBF24]/60 bg-[#0B1724]/90 px-3 font-mono text-[11px] text-[#FCD34D] outline-none backdrop-blur-md">
+            <option value="">all cams</option>
+            {CAM_CATEGORIES.map(([id, l]) => <option key={id} value={id}>{l}</option>)}
+          </select>}
           <button data-testid="map-rain-toggle" onClick={() => setRainOn((v) => !v)} aria-pressed={rainOn} aria-label="Show live rain radar"
             className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${rainOn ? "border-[#60A5FA] bg-[#60A5FA] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#60A5FA]"}`}>
             <CloudRain size={15} /> rain

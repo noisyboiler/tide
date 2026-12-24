@@ -4119,13 +4119,13 @@ async def photo_of_the_day():
 
 @api.get("/webcams-map")
 async def webcams_map(s: float = Query(ge=-90, le=90), n: float = Query(ge=-90, le=90), w: float = Query(ge=-180, le=180), e: float = Query(ge=-180, le=180),
-                      z: int = Query(default=6, ge=1, le=18)):
-    key = ("map", round(s, 1), round(n, 1), round(w, 1), round(e, 1), z)
+                      z: int = Query(default=6, ge=1, le=18), category: Optional[str] = Query(None, pattern="^[a-zA-Z]{2,20}$")):
+    key = ("map", round(s, 1), round(n, 1), round(w, 1), round(e, 1), z, category)
     hit = WEBCAM_CACHE.get(key)
     if hit and hit[0] > time.time() - 480:
         return hit[1]
-    rows = await windy({"bbox": f"{n:.4f},{e:.4f},{s:.4f},{w:.4f}", "zoom": min(z, 18), "limit": 50, "categories": "beach,coast",
-                        "include": "images,location,player,urls,categories"})
+    rows = await windy({"bbox": f"{n:.4f},{e:.4f},{s:.4f},{w:.4f}", "zoom": min(z, 18), "limit": 50,
+                        **({"categories": category} if category else {}), "include": "images,location,player,urls,categories"})
     result = {"items": [c for c in (cam_row(x) for x in rows) if c and c["lat"] is not None]}
     WEBCAM_CACHE[key] = (time.time(), result)
     return result
@@ -4133,7 +4133,8 @@ async def webcams_map(s: float = Query(ge=-90, le=90), n: float = Query(ge=-90, 
 
 @api.get("/beach-cams")
 async def beach_cams(offset: int = Query(0, ge=0, le=950), country: Optional[str] = Query(None, max_length=60), live: bool = False,
-                     lat: Optional[float] = Query(None, ge=-90, le=90), lon: Optional[float] = Query(None, ge=-180, le=180)):
+                     lat: Optional[float] = Query(None, ge=-90, le=90), lon: Optional[float] = Query(None, ge=-180, le=180),
+                     category: Optional[str] = Query(None, pattern="^[a-zA-Z]{2,20}$")):
     here = (round(lat, 2), round(lon, 2)) if lat is not None and lon is not None and not country else None
     cc = None
     if country:
@@ -4142,11 +4143,11 @@ async def beach_cams(offset: int = Query(0, ge=0, le=950), country: Optional[str
             cc = pycountry.countries.search_fuzzy(country)[0].alpha_2
         except LookupError:
             return {"items": [], "more": False}
-    key = ("list", offset, cc, live, here)
+    key = ("list", offset, cc, live, here, category)
     hit = WEBCAM_CACHE.get(key)
     if hit and hit[0] > time.time() - 600:
         return hit[1]
-    params = {"categories": "beach", "sortKey": "popularity", "sortDirection": "desc", "limit": 48, "offset": offset, "include": "images,location,player,urls,categories"}
+    params = {**({"categories": category} if category else {}), "sortKey": "popularity", "sortDirection": "desc", "limit": 48, "offset": offset, "include": "images,location,player,urls,categories"}
     if cc:
         params["countries"] = cc
     if here:

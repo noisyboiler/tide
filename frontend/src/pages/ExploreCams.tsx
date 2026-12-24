@@ -1,3 +1,4 @@
+import { CAM_CATEGORIES } from "../lib/camCategories";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, Loader2, Video } from "lucide-react";
@@ -36,6 +37,7 @@ export default function ExploreCams() {
   const [next, setNext] = useState(0);
   const [loading, setLoading] = useState(false);
   const [country, setCountry] = useState("");
+  const [category, setCategory] = useState("");
   const live = true;
   const [countries, setCountries] = useState<string[]>([]);
   const [open, setOpen] = useState<BeachCam | null>(null);
@@ -49,12 +51,12 @@ export default function ExploreCams() {
   useEffect(() => { api<{ countries: { name: string }[] }>("/beach-pages").then((r) => setCountries(r.countries.map((c) => c.name).sort())).catch(() => {}); }, []);
   const load = (offset: number) => {
     setLoading(true);
-    api<{ items: BeachCam[]; more: boolean }>(`/beach-cams?offset=${offset}${country ? `&country=${encodeURIComponent(country)}` : ""}${live ? "&live=true" : ""}${byDistance && me ? `&lat=${me[0].toFixed(2)}&lon=${me[1].toFixed(2)}` : ""}`)
+    api<{ items: BeachCam[]; more: boolean }>(`/beach-cams?offset=${offset}${country ? `&country=${encodeURIComponent(country)}` : ""}${live ? "&live=true" : ""}${category ? `&category=${category}` : ""}${byDistance && me ? `&lat=${me[0].toFixed(2)}&lon=${me[1].toFixed(2)}` : ""}`)
       .then((r) => {
         if (byDistance && !offset && !r.items.length && !live) { setNear(false); return; } setCams((c) => (offset ? [...(c || []), ...r.items.filter((x) => !(c || []).some((y) => y.id === x.id))] : r.items)); setMore(r.more); setNext(offset + 48); })
       .catch(() => setCams((c) => (offset ? c : null))).finally(() => setLoading(false));
   };
-  useEffect(() => { if (me === undefined) return; setCams(undefined); load(0); }, [country, live, byDistance, me]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (me === undefined) return; setCams(undefined); load(0); }, [country, live, byDistance, me, category]); // eslint-disable-line react-hooks/exhaustive-deps
   const chip = (on: boolean) => `rounded-full border px-3 py-1.5 font-mono text-[11px] transition-colors ${on ? "border-[#38BDF8] bg-[#38BDF8] text-[#070F18]" : "border-[#1E3A57] text-[#C9DCEC] hover:border-[#38BDF8]"}`;
   return (
     <div data-testid="explore-cams-page" className="min-h-screen bg-[#070F18] px-6 py-10 text-[#F0F9FF]">
@@ -65,7 +67,7 @@ export default function ExploreCams() {
         </div>
         <p className="mt-12 flex items-center gap-2 font-mono text-xs uppercase tracking-[0.25em] text-[#7DD3FC]"><Video size={13} /> explore beach live feeds</p>
         <h1 data-testid="explore-cams-title" className="mt-2 font-display text-4xl font-bold tracking-tight sm:text-5xl">beach webcams</h1>
-        <p className="mt-3 max-w-2xl text-sm text-[#C9DCEC]">webcams looking at beaches around the world{byDistance ? ", closest to you first" : ", most watched first"}. tap one to watch, or jump to the tides for the beach in view</p>
+        <p className="mt-3 max-w-2xl text-sm text-[#C9DCEC]">live webcams around the world{byDistance ? ", closest to you first" : ", most watched first"}. tap one to watch, or jump to the tides for the beach in view</p>
         <div className="mt-6 flex flex-wrap items-center gap-2">
           {me && !country && (
             <span className="flex rounded-full border border-[#1E3A57] p-0.5">
@@ -78,11 +80,16 @@ export default function ExploreCams() {
             <option value="">all countries</option>
             {countries.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
+          <select data-testid="explore-cams-category" value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Webcam category"
+            className="rounded-full border border-[#1E3A57] bg-[#0B1724] px-3 py-1.5 font-mono text-[11px] text-[#C9DCEC] outline-none focus:border-[#38BDF8]">
+            <option value="">all cams</option>
+            {CAM_CATEGORIES.map(([id, l]) => <option key={id} value={id}>{l}</option>)}
+          </select>
           <Link to="/sunset-cams" className={chip(false)}>sunset cams</Link>
         </div>
         {cams === undefined ? <p className="mt-10 flex items-center gap-2 font-mono text-xs text-[#8BA2B9]"><Loader2 size={13} className="animate-spin" /> finding beach cams…</p>
           : cams === null ? <p data-testid="explore-cams-error" className="mt-10 text-sm text-[#8BA2B9]">webcams are out of reach right now · try again later</p>
-          : cams.length === 0 ? <p data-testid="explore-cams-empty" className="mt-10 text-sm text-[#8BA2B9]">no beach webcams found{country ? ` in ${country}` : ""}. try another filter</p>
+          : cams.length === 0 ? <p data-testid="explore-cams-empty" className="mt-10 text-sm text-[#8BA2B9]">no webcams found{country ? ` in ${country}` : ""}. try another filter</p>
           : <div data-testid="explore-cams-grid" className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">{cams.map((c, i) => <CamCard key={c.id} c={c} i={i} onOpen={() => setOpen(c)} />)}</div>}
         {cams && more && (
           <button data-testid="explore-cams-more" onClick={() => load(next)} disabled={loading}
