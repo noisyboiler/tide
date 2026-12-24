@@ -8,7 +8,7 @@ import { FocusPlace, setFocusPlace, useFocusPlace } from "../lib/focusPlace";
 import { useMyLocation } from "../lib/location";
 import { track } from "../lib/track";
 
-export function BeachSearch({ className = "", go = false, small = false }: { className?: string; go?: boolean; small?: boolean }) {
+export function BeachSearch({ className = "", go = false, small = false, onPick }: { className?: string; go?: boolean; small?: boolean; onPick?: (b: FocusPlace) => void }) {
   const navigate = useNavigate();
   const [q, setQ] = useState("");
   const [results, setResults] = useState<FocusPlace[] | null>(null);
@@ -34,7 +34,8 @@ export function BeachSearch({ className = "", go = false, small = false }: { cla
   const pick = (b: FocusPlace) => {
     track("beach_select", { beach_name: b.name, beach_area: b.area });
     setQ("");
-    if (go && b.slug) navigate(`/beach/${b.slug}`);
+    if (onPick) onPick(b);
+    else if (go && b.slug) navigate(`/beach/${b.slug}`);
     else setFocusPlace(b);
   };
 
@@ -71,7 +72,7 @@ export function BeachSearch({ className = "", go = false, small = false }: { cla
           ))}
         </ul>
       )}
-      {!go && focus && !results && (
+      {!go && !onPick && focus && !results && (
         <p data-testid="beach-focus-chip" className="mx-auto mt-2 flex w-fit items-center gap-2 rounded-full bg-[#070F18]/60 px-3 py-1 font-mono text-[10px] text-[#C9DCEC] backdrop-blur-md">
           showing tides for {focus.slug
             ? <Link to={`/beach/${focus.slug}`} data-testid="beach-focus-page-link" title="open the beach page" className="text-[#7DD3FC] underline-offset-2 hover:underline">{focus.name}</Link>
