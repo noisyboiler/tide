@@ -4134,7 +4134,7 @@ async def webcams_map(s: float = Query(ge=-90, le=90), n: float = Query(ge=-90, 
 @api.get("/beach-cams")
 async def beach_cams(offset: int = Query(0, ge=0, le=950), country: Optional[str] = Query(None, max_length=60), live: bool = False,
                      lat: Optional[float] = Query(None, ge=-90, le=90), lon: Optional[float] = Query(None, ge=-180, le=180),
-                     category: Optional[str] = Query(None, pattern="^[a-zA-Z]{2,20}$")):
+                     category: Optional[str] = Query(None, pattern="^[a-zA-Z]{2,20}$"), daylight: bool = False):
     here = (round(lat, 2), round(lon, 2)) if lat is not None and lon is not None and not country else None
     cc = None
     if country:
@@ -4143,7 +4143,7 @@ async def beach_cams(offset: int = Query(0, ge=0, le=950), country: Optional[str
             cc = pycountry.countries.search_fuzzy(country)[0].alpha_2
         except LookupError:
             return {"items": [], "more": False}
-    key = ("list", offset, cc, live, here, category)
+    key = ("list", offset, cc, live, here, category, daylight and datetime.now(timezone.utc).strftime("%H%M")[:3])
     hit = WEBCAM_CACHE.get(key)
     if hit and hit[0] > time.time() - 600:
         return hit[1]
@@ -4155,6 +4155,9 @@ async def beach_cams(offset: int = Query(0, ge=0, le=950), country: Optional[str
         params["nearby"] = f"{here[0]},{here[1]},250"
     rows = await windy(params)
     cams = [c for c in (cam_row(x, here) for x in rows) if c and c["lat"] is not None and (c["live"] or not live)]
+    if daylight:
+        now = datetime.now(timezone.utc)
+        cams = [c for c in cams if c["lon"] is not None and sun_position(c["lat"], c["lon"], now)[0] > 0]
     if here:
         cams.sort(key=lambda c: c["km"])
     for c in cams:

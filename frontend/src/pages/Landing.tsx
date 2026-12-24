@@ -6,7 +6,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { Map, Search, Shuffle, TreePalm, Video } from "lucide-react";
 import { Logo } from "../components/Logo";
 import { useAuth } from "../lib/auth";
-import { Dismissible, ShowHiddenLink } from "../components/Dismissible";
+import { Dismissible } from "../components/Dismissible";
 import { BeachOfTheDay } from "../components/BeachOfTheDay";
 import { CalmestNearMe } from "../components/CalmestNearMe";
 import { FocusPlace, useFocusPlace } from "../lib/focusPlace";
@@ -240,7 +240,6 @@ function LandingFooter() {
         <Link to="/data-deletion" data-testid="landing-data-deletion-link" className="hover:text-[#F0F9FF]">data deletion</Link>
         <Link to="/sitemap" data-testid="landing-sitemap-link" className="hover:text-[#F0F9FF]">beach list</Link>
         <a href="mailto:noisyboiler@googlemail.com" data-testid="landing-contact-link" className="hover:text-[#F0F9FF]">contact: noisyboiler@googlemail.com</a>
-        <ShowHiddenLink className="hover:text-[#F0F9FF]" />
       </nav>
       <DataSources />
     </footer>

@@ -1,5 +1,5 @@
 import { CAM_CATEGORIES } from "../lib/camCategories";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, Loader2, Video } from "lucide-react";
 import { api } from "../lib/api";
@@ -39,6 +39,7 @@ export default function ExploreCams() {
   const [country, setCountry] = useState("");
   const [category, setCategory] = useState("");
   const live = true;
+  const [daylight, setDaylight] = useState(false);
   const [countries, setCountries] = useState<string[]>([]);
   const [open, setOpen] = useState<BeachCam | null>(null);
   const [me, setMe] = useState<[number, number] | null | undefined>(undefined);
@@ -49,14 +50,18 @@ export default function ExploreCams() {
   }, []);
   const byDistance = near && !!me && !country;
   useEffect(() => { api<{ countries: { name: string }[] }>("/beach-pages").then((r) => setCountries(r.countries.map((c) => c.name).sort())).catch(() => {}); }, []);
-  const load = (offset: number) => {
+  const req = useRef(0);
+  const load = (offset: number, id = ++req.current, got = 0, start = offset) => {
     setLoading(true);
-    api<{ items: BeachCam[]; more: boolean }>(`/beach-cams?offset=${offset}${country ? `&country=${encodeURIComponent(country)}` : ""}${live ? "&live=true" : ""}${category ? `&category=${category}` : ""}${byDistance && me ? `&lat=${me[0].toFixed(2)}&lon=${me[1].toFixed(2)}` : ""}`)
+    api<{ items: BeachCam[]; more: boolean }>(`/beach-cams?offset=${offset}${country ? `&country=${encodeURIComponent(country)}` : ""}${live ? "&live=true" : ""}${category ? `&category=${category}` : ""}${daylight ? "&daylight=true" : ""}${byDistance && me ? `&lat=${me[0].toFixed(2)}&lon=${me[1].toFixed(2)}` : ""}`)
       .then((r) => {
-        if (byDistance && !offset && !r.items.length && !live) { setNear(false); return; } setCams((c) => (offset ? [...(c || []), ...r.items.filter((x) => !(c || []).some((y) => y.id === x.id))] : r.items)); setMore(r.more); setNext(offset + 48); })
+        if (id !== req.current) return;
+        if (byDistance && !offset && !r.items.length && !live) { setNear(false); return; }
+        setCams((c) => (offset ? [...(c || []), ...r.items.filter((x) => !(c || []).some((y) => y.id === x.id))] : r.items)); setMore(r.more); setNext(offset + 48);
+        if (daylight && r.more && got + r.items.length < 12 && offset - start < 480) load(offset + 48, id, got + r.items.length, start); })
       .catch(() => setCams((c) => (offset ? c : null))).finally(() => setLoading(false));
   };
-  useEffect(() => { if (me === undefined) return; setCams(undefined); load(0); }, [country, live, byDistance, me, category]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (me === undefined) return; setCams(undefined); load(0); }, [country, live, byDistance, me, category, daylight]); // eslint-disable-line react-hooks/exhaustive-deps
   const chip = (on: boolean) => `rounded-full border px-3 py-1.5 font-mono text-[11px] transition-colors ${on ? "border-[#38BDF8] bg-[#38BDF8] text-[#070F18]" : "border-[#1E3A57] text-[#C9DCEC] hover:border-[#38BDF8]"}`;
   return (
     <div data-testid="explore-cams-page" className="min-h-screen bg-[#070F18] px-6 py-10 text-[#F0F9FF]">
@@ -85,6 +90,7 @@ export default function ExploreCams() {
             <option value="">all cams</option>
             {CAM_CATEGORIES.map(([id, l]) => <option key={id} value={id}>{l}</option>)}
           </select>
+          <button data-testid="explore-cams-daylight" aria-pressed={daylight} onClick={() => setDaylight(!daylight)} className={chip(daylight)}>daylight now</button>
           <Link to="/sunset-cams" className={chip(false)}>sunset cams</Link>
         </div>
         {cams === undefined ? <p className="mt-10 flex items-center gap-2 font-mono text-xs text-[#8BA2B9]"><Loader2 size={13} className="animate-spin" /> finding beach cams…</p>
