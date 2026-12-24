@@ -1,6 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronLeft, ChevronRight, ExternalLink, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, ExternalLink, Pause, Play, X } from "lucide-react";
 
 export interface ViewPic { url: string; title?: string; artist?: string | null; license?: string | null; page?: string | null; source?: string | null }
 
@@ -9,10 +9,16 @@ const big = (u: string) => u.replace(/\/\d+px-/, "/1600px-");
 
 export function PhotoViewer({ pics, index, onIndex, onClose }: { pics: ViewPic[]; index: number; onIndex: (i: number) => void; onClose: () => void }) {
   const touch = useRef<number | null>(null);
+  const [playing, setPlaying] = useState(false);
   const n = pics.length;
   const go = (d: number) => onIndex((index + d + n) % n);
   useEffect(() => {
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); if (e.key === "ArrowRight") go(1); if (e.key === "ArrowLeft") go(-1); };
+    if (!playing || n < 2) return;
+    const t = setTimeout(() => onIndex((index + 1) % n), 4000);
+    return () => clearTimeout(t);
+  }, [playing, index, n, onIndex]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); if (e.key === "ArrowRight") go(1); if (e.key === "ArrowLeft") go(-1); if (e.key === " " && n > 1) { e.preventDefault(); setPlaying((x) => !x); } };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   });
@@ -23,10 +29,15 @@ export function PhotoViewer({ pics, index, onIndex, onClose }: { pics: ViewPic[]
       onTouchStart={(e) => { touch.current = e.touches[0].clientX; }}
       onTouchEnd={(e) => { const s = touch.current; touch.current = null; if (s == null) return; const dx = e.changedTouches[0].clientX - s; if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1); }}>
       <div className="flex items-center justify-between px-4 py-3 font-mono text-xs text-[#C9DCEC]">
-        <span data-testid="photo-viewer-count">{index + 1} / {n}</span>
+        <span className="flex items-center gap-3">
+          <span data-testid="photo-viewer-count">{index + 1} / {n}</span>
+          {n > 1 && <button data-testid="photo-viewer-play" onClick={() => setPlaying(!playing)} aria-label={playing ? "Pause slideshow" : "Play slideshow"}
+            className="flex items-center gap-1.5 rounded-full border border-white/20 px-3 py-1.5 text-[11px] hover:bg-white/10">{playing ? <Pause size={12} /> : <Play size={12} />} {playing ? "pause" : "slideshow"}</button>}
+        </span>
         <button data-testid="photo-viewer-close" onClick={onClose} aria-label="Close" className="rounded-full p-2 hover:bg-white/10"><X size={20} /></button>
       </div>
       <div className="relative flex min-h-0 flex-1 items-center justify-center" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+        {playing && <span key={`bar-${index}`} className="tide-progress absolute left-0 top-0 h-0.5 bg-[#FDBA74]" />}
         <img key={p.url} src={big(p.url)} onError={(e) => { if (e.currentTarget.src !== p.url) e.currentTarget.src = p.url; }} alt={p.title || "naturist beach photo"}
           data-testid="photo-viewer-image" data-copyright={picCredit(p)} className="tide-rise h-full w-full select-none object-contain" draggable={false} />
         {n > 1 && <>

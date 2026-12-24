@@ -1,3 +1,4 @@
+import { SavedLabel } from "../components/SavedLabel";
 import { BeachWrecks, BeautyNominate } from "../components/BeachWrecks";
 import { BeachHistory } from "../components/BeachHistory";
 import { BeachNews, BeachSocial } from "../components/BeachSocialNews";
@@ -61,7 +62,7 @@ interface BeachData {
   inland?: boolean;
   naturist?: boolean;
   unnamed?: boolean;
-  conditions: { water_temp?: number | null; wave_height?: number | null; wave_period?: number | null } | null;
+  conditions: { water_temp?: number | null; wave_height?: number | null; wave_period?: number | null; saved_at?: string } | null;
   safety?: { level: "danger" | "warn" | "ok" | "unknown"; text: string; kind?: string } | null;
   photos: (Scene & { km?: number })[];
 }
@@ -118,8 +119,9 @@ function NoIndex() {
 
 function DayTides({ b }: { b: BeachData }) {
   const [dates, setDates] = useState<string[]>([]);
+  const [saved, setSaved] = useState<string | undefined>();
   const [day, setDay] = useState(0);
-  useEffect(() => { if (!b.inland) tidesFor(b.lat, b.lon, 0).then((t) => setDates(t?.dates || [])); }, [b.lat, b.lon, b.inland]);
+  useEffect(() => { if (!b.inland) tidesFor(b.lat, b.lon, 0).then((t) => { setDates(t?.dates || []); setSaved(t?.saved_at); }); }, [b.lat, b.lon, b.inland]);
   if (b.inland) return (
     <section data-testid="beach-page-inland" className="rounded-3xl border border-[#1E3A57] bg-[#0B1724]/80 p-5 backdrop-blur-xl">
       <p className="font-mono text-xs uppercase tracking-[0.25em] text-[#7DD3FC]">lake or river beach</p>
@@ -128,7 +130,7 @@ function DayTides({ b }: { b: BeachData }) {
   );
   return (
     <section data-testid="beach-page-tides" className="rounded-3xl border border-[#1E3A57] bg-[#0B1724]/80 p-5 backdrop-blur-xl">
-      <h2 className="font-display text-lg font-semibold">tide times</h2>
+      <h2 className="font-display text-lg font-semibold">tide times<SavedLabel at={saved} testId="beach-page-tides-saved" /></h2>
       <div className="mt-3 flex flex-wrap gap-1.5">
         {dates.map((d, i) => (
           <button key={d} data-testid={`beach-page-day-${i}`} onClick={() => setDay(i)}
@@ -158,7 +160,7 @@ function Conditions({ b }: { b: BeachData }) {
   const c = b.conditions;
   return (
     <section data-testid="beach-page-conditions" className="rounded-3xl border border-[#1E3A57] bg-[#0B1724]/80 p-5 backdrop-blur-xl">
-      <h2 className="font-display text-lg font-semibold">swimming</h2>
+      <h2 className="font-display text-lg font-semibold">swimming<SavedLabel at={b.conditions?.saved_at} testId="beach-page-conditions-saved" /></h2>
       <BestSwimTime lat={b.lat} lon={b.lon} testId="beach-page-best-swim" className="mt-3 !text-xs text-[#C9DCEC]" />
       <BeachSwimScore slug={b.slug} />
       <div className="mt-4 grid grid-cols-2 gap-2 text-sm">

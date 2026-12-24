@@ -1,6 +1,7 @@
 import { api } from "./api";
 
 export interface Tides {
+  saved_at?: string;
   timezone: string;
   utc_offset_seconds: number;
   levels: { time: string; height: number }[];

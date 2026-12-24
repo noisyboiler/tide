@@ -1,3 +1,4 @@
+import secrets
 import contextvars
 import html
 import asyncio
@@ -1077,11 +1078,11 @@ async def week_tides_cached(lat: float, lon: float, today: str) -> dict:
     except HTTPException:
         if not doc:
             raise
-        week = {**doc["week"], "days": [d for d in doc["week"]["days"] if d["date"] >= today]}
+        week = {**doc["week"], "days": [d for d in doc["week"]["days"] if d["date"] >= today], "saved_at": doc.get("saved") or f"{doc['date']}T00:00:00+00:00"}
         if not week["days"]:
             raise
         return week
-    await db.tide_cache.update_one({"cid": cid}, {"$set": {"cid": cid, "date": today, "week": week}}, upsert=True)
+    await db.tide_cache.update_one({"cid": cid}, {"$set": {"cid": cid, "date": today, "week": week, "saved": now_iso()}}, upsert=True)
     return week
 
 
@@ -1105,9 +1106,13 @@ async def sea_conditions(client: httpx.AsyncClient, lat: float, lon: float) -> O
         r.raise_for_status()
         c = r.json().get("current") or {}
     except (httpx.HTTPError, ValueError):
-        return None
+        old = await db.cond_cache.find_one({"cid": f"{lat:.2f},{lon:.2f}"}, {"_id": 0})
+        return {**old["c"], "saved_at": old["at"]} if old and old["at"] > (datetime.now(timezone.utc) - timedelta(days=2)).isoformat() else None
     out = {"water_temp": c.get("sea_surface_temperature"), "wave_height": c.get("wave_height"), "wave_period": c.get("wave_period")}
-    return out if any(v is not None for v in out.values()) else None
+    if not any(v is not None for v in out.values()):
+        return None
+    await db.cond_cache.update_one({"cid": f"{lat:.2f},{lon:.2f}"}, {"$set": {"cid": f"{lat:.2f},{lon:.2f}", "c": out, "at": now_iso()}}, upsert=True)
+    return out
 
 
 @api.get("/tides")
@@ -1117,11 +1122,14 @@ async def tides(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, l
         week = await once(("tides", *key), lambda: week_tides_cached(key[0], key[1], key[2]))
         if len(TIDE_CACHE) > 2000:
             TIDE_CACHE.clear()
-        TIDE_CACHE[key] = week
-    week = TIDE_CACHE[key]
+        if "saved_at" not in week:
+            TIDE_CACHE[key] = week
+    else:
+        week = TIDE_CACHE[key]
     days = week["days"]
     picked = days[day] if day < len(days) else {"date": None, "levels": [], "events": [], "sunrise": None, "sunset": None}
-    return {"timezone": week["timezone"], "utc_offset_seconds": week["utc_offset_seconds"], "dates": [d["date"] for d in days], **picked}
+    return {"timezone": week["timezone"], "utc_offset_seconds": week["utc_offset_seconds"], "dates": [d["date"] for d in days], **picked,
+            **({"saved_at": week["saved_at"]} if week.get("saved_at") else {})}
 
 
 def solar_times(lat: float, lon: float, iso: str, offset_s: int) -> tuple:
@@ -2646,8 +2654,8 @@ async def cached_conditions(client: httpx.AsyncClient, lat: float, lon: float) -
     key = (*sea_cell(lat, lon), slot())
     if key not in CONDITIONS_CACHE:
         found = await once(("cond", *key), lambda: sea_conditions(client, key[0], key[1]))
-        if found is None:
-            return None
+        if found is None or "saved_at" in found:
+            return found
         if len(CONDITIONS_CACHE) > 5000:
             CONDITIONS_CACHE.clear()
         CONDITIONS_CACHE[key] = found
@@ -3194,7 +3202,7 @@ PEOPLE_CATS = re.compile(r"(?i)nud|naked|nackt|desnud|topless|naturis|nudis|fkk|
 async def safe_photo_pages(pages: list) -> dict:
     """Commons file page -> True when its categories show no people or nudity."""
     titles = {p: unquote(p.split("/wiki/", 1)[1]).replace("_", " ") for p in set(pages) if "/wiki/File:" in p}
-    known = {d["page"]: d["safe"] async for d in db.photo_safety.find({"page": {"$in": list(titles)}}, {"_id": 0})}
+    known = {d["page"]: d["safe"] async for d in db.photo_safety.find({"page": {"$in": list(titles)}, "safe": {"$exists": True}}, {"_id": 0})}
     todo = [p for p in titles if p not in known]
     async with httpx.AsyncClient(timeout=20, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool)"}) as client:
         for i in range(0, len(todo), 40):
@@ -3305,13 +3313,30 @@ async def naturist_people_pages(pages: list) -> dict:
 
 
 OPENVERSE = {"token": None, "exp": 0.0, "until": 0.0}
+OPENVERSE_EMAIL = "noisyboiler@googlemail.com"
+OPENVERSE_LOCK = asyncio.Lock()
+
+
+async def openverse_creds(client: httpx.AsyncClient) -> dict:
+    async with OPENVERSE_LOCK:
+        saved = await db.cache.find_one({"_id": "openverse_creds"}) or {}
+        if saved.get("client_id") or saved.get("tried", 0) > time.time() - 86400:
+            return saved
+        r = await client.post("https://api.openverse.org/v1/auth_tokens/register/", json={
+            "name": f"tide.cool beach photos {secrets.token_hex(3)}", "description": "Tide (tide.cool) finds openly licensed photos of beaches for its beach pages", "email": OPENVERSE_EMAIL})
+        d = r.json() if r.status_code in (200, 201) else {}
+        doc = {"client_id": d.get("client_id"), "client_secret": d.get("client_secret"), "tried": time.time()}
+        await db.cache.update_one({"_id": "openverse_creds"}, {"$set": doc}, upsert=True)
+        logger.info("openverse registration: %s", "ok" if d.get("client_id") else r.status_code)
+        return doc
 
 
 async def openverse_nude(client: httpx.AsyncClient, places: list) -> list:
     if OPENVERSE["until"] > time.time() or not places:
         return []
     headers = {}
-    cid, sec = os.environ.get("OPENVERSE_CLIENT_ID"), os.environ.get("OPENVERSE_CLIENT_SECRET")
+    creds = await openverse_creds(client)
+    cid, sec = creds.get("client_id"), creds.get("client_secret")
     if cid and sec:
         if OPENVERSE["exp"] < time.time():
             t = (await client.post("https://api.openverse.org/v1/auth_tokens/token/", data={"grant_type": "client_credentials", "client_id": cid, "client_secret": sec})).json()
@@ -3491,7 +3516,7 @@ async def no_people(photos: list) -> list:
     try:
         safe = await asyncio.wait_for(safe_photo_pages([p.get("page") or "" for p in photos]), 6)
     except asyncio.TimeoutError:
-        safe = {d["page"]: d["safe"] async for d in db.photo_safety.find({"page": {"$in": [p.get("page") for p in photos if p.get("page")]}}, {"_id": 0})}
+        safe = {d["page"]: d["safe"] async for d in db.photo_safety.find({"page": {"$in": [p.get("page") for p in photos if p.get("page")]}, "safe": {"$exists": True}}, {"_id": 0})}
     return [p for p in photos if safe.get(p.get("page") or "") is not False]
 
 
@@ -3518,7 +3543,10 @@ async def naturist_beaches(lat: Optional[float] = Query(None, ge=-90, le=90), lo
     if not els:
         els = await overpass_json('[out:json][timeout:90];nwr["natural"="beach"]["nudism"="designated"]["name"](35,-10,60,30);out tags center 40;')
     if els is None:
-        raise HTTPException(503, "Naturist beaches are out of reach right now")
+        old = await db.cache.find_one({"_id": f"nudist:{key}"})
+        if not old:
+            raise HTTPException(503, "Naturist beaches are out of reach right now")
+        return {"items": await naturist_extras([dict(r) for r in old["rows"]]), "near": bool(key), "saved_at": old["saved"]}
     rows = []
     for e in els:
         t = e.get("tags", {})
@@ -3532,6 +3560,7 @@ async def naturist_beaches(lat: Optional[float] = Query(None, ge=-90, le=90), lo
     rows = rows[:40]
     NUDE_KNOWN.update(nude_key(r["lat"], r["lon"]) for r in rows)
     NUDIST_CACHE[key] = (time.time(), rows)
+    await db.cache.update_one({"_id": f"nudist:{key}"}, {"$set": {"rows": rows, "saved": now_iso()}}, upsert=True)
     return {"items": await naturist_extras([dict(r) for r in rows]), "near": bool(key)}
 
 
@@ -4435,13 +4464,17 @@ async def get_weather(lat: float, lon: float) -> dict:
             d = r.json()
     except (httpx.HTTPError, ValueError):
         if hit:
-            return weather_view(hit[1])
+            return {**weather_view(hit[1]), "saved_at": datetime.fromtimestamp(hit[0], timezone.utc).isoformat()}
+        old = await db.weather_cache.find_one({"cid": f"{key[0]},{key[1]}"}, {"_id": 0})
+        if old and old["at"] > time.time() - 2 * 86400:
+            return {**weather_view(old["d"]), "saved_at": datetime.fromtimestamp(old["at"], timezone.utc).isoformat()}
         raise HTTPException(503, "The weather forecast is out of reach right now")
     if not (d.get("hourly") or {}).get("time") or not (d.get("daily") or {}).get("time"):
         raise HTTPException(503, "The weather forecast is out of reach right now")
     if len(WEATHER_CACHE) > 3000:
         WEATHER_CACHE.clear()
     WEATHER_CACHE[key] = (time.time(), d)
+    await db.weather_cache.update_one({"cid": f"{key[0]},{key[1]}"}, {"$set": {"cid": f"{key[0]},{key[1]}", "d": d, "at": time.time()}}, upsert=True)
     return weather_view(d)
 
 
@@ -7437,7 +7470,7 @@ async def commons_gallery(cache_id: str, cats: tuple, keep: str, drop: str) -> d
         for cat in cats:
             try:
                 r = await client.get("https://commons.wikimedia.org/w/api.php", params={"action": "query", "format": "json", "generator": "categorymembers", "gcmtitle": cat,
-                                                                                      "gcmtype": "file", "gcmlimit": 50, "prop": "imageinfo|categories", "cllimit": "max",
+                                                                                      "gcmtype": "file", "gcmlimit": 50, "prop": "imageinfo|categories|coordinates", "cllimit": "max", "colimit": "max",
                                                                                       "iiprop": "url|extmetadata|mime|size", "iiurlwidth": 1600})
                 pages = ((r.json().get("query") or {}).get("pages") or {}).values()
             except (httpx.HTTPError, ValueError):
@@ -7452,7 +7485,26 @@ async def commons_gallery(cache_id: str, cats: tuple, keep: str, drop: str) -> d
                 seen.add(pg["title"])
                 items.append({"url": info.get("thumburl") or info.get("url"), "title": pg["title"].removeprefix("File:").rsplit(".", 1)[0].replace("_", " "),
                               "artist": strip_html((meta.get("Artist") or {}).get("value", ""))[:120] or None, "license": (meta.get("LicenseShortName") or {}).get("value"),
-                              "page": info.get("descriptionurl")})
+                              "page": info.get("descriptionurl"), "_co": (pg.get("coordinates") or [None])[0],
+                              "_cats": [c["title"].removeprefix("Category:") for c in pg.get("categories") or []] + [cat.removeprefix("Category:")]})
+    names = {n for x in items for n in x["_cats"]}
+    by_name = {}
+    async for b in db.beaches.find({"name": {"$in": list(names)}, "naturist": {"$ne": True}}, {"_id": 0, "slug": 1, "name": 1, "views": 1}):
+        if b["name"] not in by_name or (b.get("views") or 0) > (by_name[b["name"]].get("views") or 0):
+            by_name[b["name"]] = b
+    for x in items:
+        co, b = x.pop("_co"), None
+        if co:
+            d = 0.08
+            near = await db.beaches.find({"lat": {"$gte": co["lat"] - d, "$lte": co["lat"] + d}, "lon": {"$gte": co["lon"] - d * 2, "$lte": co["lon"] + d * 2},
+                                          "naturist": {"$ne": True}}, {"_id": 0, "slug": 1, "name": 1, "lat": 1, "lon": 1, "unnamed": 1}).to_list(300)
+            near = [(km_between((co["lat"], co["lon"]), (n["lat"], n["lon"])) + (3 if n.get("unnamed") else 0), n) for n in near]
+            b = min(near, key=lambda t: t[0])[1] if near else None
+        b = b or next((by_name[n] for n in x["_cats"] if n in by_name), None)
+        x.pop("_cats")
+        if b:
+            x.update(slug=b["slug"], beach=b["name"])
+    items = [x for x in items if x.get("slug")] or items
     random.Random(7).shuffle(items)
     data = {"items": items[:40]}
     if items:
@@ -7466,7 +7518,7 @@ GALLERIES: dict = {}
 
 @api.get("/huge-waves")
 async def huge_waves():
-    return await commons_gallery("huge-waves", HUGE_WAVE_CATS, r"(?i)^File:.*(wave|swell|storm|nazar|maverick|jaws|breaker|vague|onda|\bola)", r"(?i)lifesav|beach\b|calm")
+    return await commons_gallery("huge-waves-v2", HUGE_WAVE_CATS, r"(?i)^File:.*(wave|swell|storm|nazar|maverick|jaws|breaker|vague|onda|\bola)", r"(?i)lifesav|beach\b|calm")
 
 
 SURF_CATS = ("Category:Surfing in Hawaii", "Category:Surfing in Australia", "Category:Surfing in California", "Category:Surfing in Portugal",
@@ -7475,7 +7527,7 @@ SURF_CATS = ("Category:Surfing in Hawaii", "Category:Surfing in Australia", "Cat
 
 @api.get("/surf-images")
 async def surf_images():
-    return await commons_gallery("surf-images", SURF_CATS, r"(?i)surf|wave|board", r"(?i)shop|museum|sign|logo|map|poster|results|portrait|nipper|junior|club")
+    return await commons_gallery("surf-images-v2", SURF_CATS, r"(?i)surf|wave|board", r"(?i)shop|museum|sign|logo|map|poster|results|portrait|nipper|junior|club")
 
 WATER_LEAGUE: dict = {}
 

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { api } from "./api";
 
 export interface Weather {
+  saved_at?: string;
   current: { temp: number | null; feels: number | null; code: number | null; day: number | null; wind: number | null; gusts: number | null; wind_dir: number | null; rain_mm: number | null };
   hours: { time: string; temp: number; code: number; rain: number | null; day: number }[];
   days: { date: string; code: number; max: number; min: number; rain: number | null; wind: number; gusts: number; uv: number | null }[];

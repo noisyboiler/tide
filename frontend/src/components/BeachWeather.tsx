@@ -1,3 +1,4 @@
+import { SavedLabel } from "./SavedLabel";
 import { CloudSun, Droplets, Wind } from "lucide-react";
 import { compass, round, useWeather, Weather, weatherLook } from "../lib/weather";
 
@@ -64,7 +65,7 @@ export function BeachWeather({ lat, lon, name }: { lat: number; lon: number; nam
   if (w === null) return <p data-testid="beach-weather-error" className="mt-10 text-sm text-[#8BA2B9]">the weather forecast is out of reach right now</p>;
   return (
     <section data-testid="beach-weather" className="mt-10 min-w-0 max-w-full overflow-hidden rounded-3xl border border-[#1E3A57] bg-[#0B1724]/80 p-5">
-      <h2 className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.25em] text-[#7DD3FC]"><CloudSun size={13} /> weather at {name}</h2>
+      <h2 className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.25em] text-[#7DD3FC]"><CloudSun size={13} /> weather at {name}<SavedLabel at={w?.saved_at} testId="beach-weather-saved" /></h2>
       {w === undefined ? <p className="mt-4 text-sm text-[#8BA2B9]">checking the sky…</p> : (
         <div className="mt-4"><Now w={w} /><Hours w={w} /><Days w={w} /></div>
       )}
