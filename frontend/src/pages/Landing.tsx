@@ -169,10 +169,10 @@ export default function Landing() {
                 <TreePalm size={13} className="text-[#0EA5E9]" /> explore beaches
               </Link>
               <Link to="/cams" data-testid="landing-explore-cams-btn" className="tide-btn flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-[#7DD3FC]/40 bg-[#070F18]/50 px-2 py-2 text-[11px] font-semibold text-[#E0F2FE] backdrop-blur-md hover:bg-[#070F18]/80">
-                <Video size={13} className="text-[#7DD3FC]" /> explore beach live feeds
+                <Video size={13} className="text-[#7DD3FC]" /> beach cams
               </Link>
               <Link to="/map" data-testid="landing-coast-map-btn" className="tide-btn flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-[#7DD3FC]/40 bg-[#070F18]/50 px-2 py-2 text-[11px] font-semibold text-[#E0F2FE] backdrop-blur-md hover:bg-[#070F18]/80">
-                <Map size={13} className="text-[#7DD3FC]" /> explore coastlines
+                <Map size={13} className="text-[#7DD3FC]" /> world map
               </Link>
               <CalmestNearMe />
             </div>
@@ -234,7 +234,7 @@ function LandingFooter() {
     <footer className="mt-4 flex flex-col items-start gap-5" data-testid="landing-footer">
       <div className="flex flex-wrap gap-2"><SeaSoundsToggle pill /><InstallApp pill /></div>
       <nav className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-[10px] text-[#8BA2B9] opacity-40 transition-opacity duration-300 hover:opacity-100 focus-within:opacity-100" data-testid="landing-footer-links">
-        <Link to="/map" data-testid="landing-map-link" className="hover:text-[#F0F9FF]">explore coastlines</Link>
+        <Link to="/map" data-testid="landing-map-link" className="hover:text-[#F0F9FF]">world map</Link>
         <Link to="/beaches" data-testid="landing-beaches-link" className="hover:text-[#F0F9FF]">beaches</Link>
         <Link to="/privacy" data-testid="landing-privacy-link" className="hover:text-[#F0F9FF]">privacy</Link>
         <Link to="/data-deletion" data-testid="landing-data-deletion-link" className="hover:text-[#F0F9FF]">data deletion</Link>

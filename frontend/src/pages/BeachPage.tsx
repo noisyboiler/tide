@@ -256,7 +256,7 @@ export default function BeachPage() {
         <div className="flex items-center justify-between">
           <Link to="/" aria-label="Back to Tide" data-testid="beach-page-home"><Logo /></Link>
           <nav className="flex items-center gap-3 whitespace-nowrap sm:gap-4">
-            <Link to={`/map?lat=${b.lat.toFixed(4)}&lon=${b.lon.toFixed(4)}&z=12`} data-testid="beach-page-coast-map" className="flex items-center gap-1.5 font-mono text-xs text-[#C9DCEC] hover:text-white"><ArrowLeft size={13} /> explore coastlines</Link>
+            <Link to={`/map?lat=${b.lat.toFixed(4)}&lon=${b.lon.toFixed(4)}&z=12`} data-testid="beach-page-coast-map" className="flex items-center gap-1.5 font-mono text-xs text-[#C9DCEC] hover:text-white"><ArrowLeft size={13} /> world map</Link>
             <Link to="/beaches" data-testid="beach-page-all" className="flex items-center gap-1.5 font-mono text-[11px] text-[#C9DCEC] hover:text-white sm:text-xs"><ArrowLeft size={13} /> all beaches</Link>
           </nav>
         </div>
