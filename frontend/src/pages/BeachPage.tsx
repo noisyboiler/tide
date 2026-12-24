@@ -28,7 +28,7 @@ import { NaturistNearby } from "../components/NaturistNearby";
 import { BeachNameStory } from "../components/BeachNameStory";
 import { NearbyBeaches } from "../components/NearbyBeaches";
 import { CalmerNearby } from "../components/CalmerNearby";
-import { BeachWebcams } from "../components/BeachWebcams";
+import { BeachWebcams, NearestCam } from "../components/BeachWebcams";
 import { SunTimes } from "../components/SunTimes";
 import { MoonTides } from "../components/MoonTides";
 import { AuroraCard } from "../components/AuroraCard";
@@ -281,6 +281,7 @@ export default function BeachPage() {
             <ShareBeachButton name={b.name} area={b.area} slug={b.slug} />
           </div>
         </div>
+        <NearestCam slug={b.slug} name={b.name} />
         {(nudeMode() || b.naturist) && <section data-testid="beach-page-naturist" className="relative z-20 mt-8 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[#FDBA74]/30 bg-[#0B1724]/80 px-5 py-4">
           <p className="font-mono text-[10px] uppercase tracking-[0.25em] text-[#FDBA74]">naturist mode</p>
           <NaturistCam lat={b.lat} lon={b.lon} testId="beach-page-naturist-cam" />

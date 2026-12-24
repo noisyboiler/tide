@@ -81,3 +81,34 @@ export function WebcamViewer({ cam, onClose }: { cam: Cam; onClose: () => void }
         </div>
   );
 }
+
+export function NearestCam({ slug, name }: { slug: string; name: string }) {
+  const [cam, setCam] = useState<Cam | null>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    setCam(null);
+    api<{ items: Cam[] }>(`/beach-pages/${slug}/webcams`).then((r) => {
+      const near = r.items.filter((c) => c.live && c.km != null && c.km <= 5).sort((a, b) => (a.km ?? 9) - (b.km ?? 9));
+      setCam(near[0] || null);
+    }).catch(() => {});
+  }, [slug]);
+  if (!cam) return null;
+  return (
+    <>
+      <button data-testid="beach-page-nearest-cam" onClick={() => { setOpen(true); track("webcam_open", { beach_slug: slug, top: true }); }}
+        className="group mt-6 flex w-full items-center gap-4 overflow-hidden rounded-2xl border border-[#FF6B6B]/40 bg-[#0B1724]/80 p-2 pr-4 text-left backdrop-blur-xl transition-colors hover:border-[#FF6B6B]">
+        <span className="relative aspect-video w-36 shrink-0 overflow-hidden rounded-xl bg-[#102235] sm:w-48">
+          <img src={cam.preview} alt={`Live webcam near ${name}`} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
+          <span className="absolute left-1.5 top-1.5 flex items-center gap-1 rounded-full bg-[#070F18]/80 px-2 py-0.5 font-mono text-[10px]"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#FF6B6B]" />live</span>
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-mono text-[10px] uppercase tracking-[0.25em] text-[#FCA5A5]">live cam {cam.km! < 0.3 ? "at the beach" : `${cam.km!.toFixed(1)} km away`}</span>
+          <span data-testid="beach-page-nearest-cam-title" className="mt-1 block truncate text-sm font-semibold group-hover:text-[#FCA5A5]">{cam.title}</span>
+          <span className="mt-0.5 block font-mono text-[10px] text-[#8BA2B9]">tap to watch · via windy.com</span>
+        </span>
+        <Video size={18} className="shrink-0 text-[#FCA5A5]" />
+      </button>
+      {open && <WebcamViewer cam={cam} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
