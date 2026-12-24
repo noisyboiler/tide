@@ -10,11 +10,12 @@ export function NaturistPeople({ lat, lon, name, town, testId }: { lat: number; 
   const [adult, setAdult] = useState(() => nudeMode() || sessionStorage.getItem("tide-adult") === "1");
   const [pics, setPics] = useState<Pic[] | null>(null);
   const [open, setOpen] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!adult) return;
     setPics(null);
-    api<{ photos: Pic[] }>(`/naturist-people?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&name=${encodeURIComponent(name)}&town=${encodeURIComponent(town)}`)
-      .then((r) => setPics(r.photos || [])).catch(() => setPics([]));
+    api<{ photos: Pic[]; error?: boolean }>(`/naturist-people?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&name=${encodeURIComponent(name)}&town=${encodeURIComponent(town)}`)
+      .then((r) => { setPics(r.photos || []); setBusy(!!r.error); }).catch(() => setPics([]));
   }, [adult, lat, lon, name, town]);
   if (!adult) return (
     <button data-testid={`${testId}-adult`} onClick={() => { sessionStorage.setItem("tide-adult", "1"); setAdult(true); }}
@@ -23,6 +24,7 @@ export function NaturistPeople({ lat, lon, name, town, testId }: { lat: number; 
     </button>
   );
   if (pics === null) return <p className="mt-3 font-mono text-[10px] text-[#8BA2B9]">looking for nude and naturist photos from this beach…</p>;
+  if (!pics.length && busy) return <p data-testid={`${testId}-limit`} className="mt-3 font-mono text-[10px] text-[#FDBA74]">the photo libraries' free limit has been reached for now · try again in a few minutes</p>;
   if (!pics.length) return <p data-testid={`${testId}-none`} className="mt-3 font-mono text-[10px] text-[#8BA2B9]">no freely licensed nude photos from this beach found yet</p>;
   return (
     <div data-testid={testId} className="no-scrollbar mt-3 flex gap-2 overflow-x-auto">

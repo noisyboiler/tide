@@ -1,3 +1,4 @@
+import { FeedLimits } from "./components/FeedLimits";
 import LakePage from "./pages/LakePage";
 import { SurfBanner } from "./components/SurfBanner";
 import { useEffect, useState } from "react";
@@ -113,6 +114,7 @@ export default function App() {
         <RandomBeachButton />
         <Gate />
         <SurfBanner />
+        <FeedLimits />
         <SeaSoundsPlayer />
         <Toaster
           theme="dark"

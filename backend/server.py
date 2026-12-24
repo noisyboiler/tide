@@ -1,3 +1,4 @@
+import contextvars
 import html
 import asyncio
 import io
@@ -126,6 +127,13 @@ async def ensure_indexes() -> None:
 
 
 app = FastAPI()
+IN_REQUEST = contextvars.ContextVar("in_request", default=False)
+
+
+@app.middleware("http")
+async def mark_request(request, call_next):
+    IN_REQUEST.set(True)
+    return await call_next(request)
 api = APIRouter(prefix="/api")
 
 HANDLE_RE = re.compile(r"^[a-zA-Z0-9_]{3,15}$")
@@ -1475,6 +1483,24 @@ async def photos_now(b: dict) -> None:
 
 PAGE_PHOTO_JOBS: dict = {}
 WIKIMEDIA_PAUSE = {"until": 0.0}
+FEED_LIMITS: dict = {}
+FEED_NAMES = (("open-meteo", "tides, sea and weather"), ("wikimedia", "beach photos"), ("wikipedia", "beach stories"), ("wikidata", "beach stories"),
+              ("overpass", "map data"), ("windy", "live webcams"), ("openverse", "extra naturist photos"), ("nominatim", "place names"), ("inaturalist", "wildlife sightings"), ("gbif", "wildlife sightings"))
+_httpx_send = httpx.AsyncClient.send
+
+
+async def _send_watch(self, request, *args, **kwargs):
+    r = await _httpx_send(self, request, *args, **kwargs)
+    if r.status_code == 429 and IN_REQUEST.get():
+        host = request.url.host or ""
+        feed = next((n for k, n in FEED_NAMES if k in host), None)
+        if feed:
+            ra = r.headers.get("retry-after", "")
+            FEED_LIMITS[feed] = time.time() + (min(int(ra), 86400) if ra.isdigit() else 300)
+    return r
+
+
+httpx.AsyncClient.send = _send_watch
 
 
 async def photos_for_visit(b: dict) -> None:
@@ -2932,6 +2958,14 @@ async def beach_story_line(slug: str):
         SECRET_JOBS.add(slug)
         spawn(secret_story(d))
     return {"status": "searching"}
+
+
+@api.get("/limits")
+async def feed_limits():
+    now = time.time()
+    if WIKIMEDIA_PAUSE["until"] > now:
+        FEED_LIMITS["beach photos"] = max(FEED_LIMITS.get("beach photos", 0), WIKIMEDIA_PAUSE["until"])
+    return {"items": [{"feed": f, "minutes": max(1, round((u - now) / 60))} for f, u in sorted(FEED_LIMITS.items()) if u > now]}
 
 
 @api.get("/random-beach")
