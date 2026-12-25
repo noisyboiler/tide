@@ -1,3 +1,4 @@
+import { Breadcrumbs, ScrollToTop } from "./components/Breadcrumbs";
 import ReviewPhoto from "./pages/ReviewPhoto";
 import { FeedLimits } from "./components/FeedLimits";
 import LakePage from "./pages/LakePage";
@@ -110,7 +111,9 @@ export default function App() {
         <span data-testid="for-juliette" className="pointer-events-none absolute right-3 top-1 z-[2147483647] sm:fixed select-none font-mono text-[10px] lowercase tracking-wider text-[#E0F2FE]/90 [text-shadow:0_0_6px_rgba(7,15,24,0.95),0_1px_2px_rgba(7,15,24,0.9)]">
           for juliette
         </span>
+        <ScrollToTop />
         <FloatingSearch />
+        <Breadcrumbs />
         <SecretWords />
         <ImageCredits />
         <RandomBeachButton />
