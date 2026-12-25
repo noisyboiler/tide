@@ -1,3 +1,4 @@
+import { rememberBeach } from "../components/RecentBeaches";
 import { VisitorPhotoUpload } from "../components/VisitorPhotoUpload";
 import { SavedLabel } from "../components/SavedLabel";
 import { BeachWrecks, BeautyNominate } from "../components/BeachWrecks";
@@ -220,7 +221,7 @@ export default function BeachPage() {
   useEffect(() => {
     let live = true;
     setB(undefined);
-    api<BeachData>(`/beach-pages/${slug}`).then((d) => live && setB(d)).catch(() => live && setB(null));
+    api<BeachData>(`/beach-pages/${slug}`).then((d) => { if (!live) return; setB(d); if (!d.naturist) rememberBeach(d); }).catch(() => live && setB(null));
     return () => { live = false; };
   }, [slug]);
   useEffect(() => { setSeaWave(b?.conditions?.wave_height ?? null); return () => setSeaWave(null); }, [b]);

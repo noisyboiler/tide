@@ -6766,10 +6766,12 @@ from instagram import build_router as instagram_router  # noqa: E402
 
 
 @api.get("/big-swells")
-async def big_swells():
-    saved = await db.cache.find_one({"_id": "big-swells"})
+async def big_swells(min_wave: float = Query(default=4, ge=1, le=10), limit: int = Query(default=12, ge=1, le=300)):
+    def view(d: dict) -> dict:
+        return {"items": [r for r in d.get("all") or d["items"] if r["wave"] >= min_wave][:limit], "checked": d["checked"], "threshold": min_wave}
+    saved = await db.cache.find_one({"_id": "big-swells-v2"})
     if saved and saved.get("at", 0) > time.time() - 6 * 3600:
-        return saved["data"]
+        return view(saved["data"])
     pool, cells = [], set()
     async for b in db.beaches.find({"photo_count": {"$gt": 0}, "naturist": {"$ne": True}, "inland": {"$ne": True}, "unnamed": {"$ne": True}},
                                    {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1}).sort("views", -1).limit(40000):
@@ -6798,12 +6800,12 @@ async def big_swells():
                     h, t, per = max(hs)
                     rows.append({**b, "wave": round(h, 1), "date": t, "period": round(per) if per else None})
     rows.sort(key=lambda r: -r["wave"])
-    data = {"items": [r for r in rows if r["wave"] >= 4][:12], "checked": len(rows), "threshold": 4}
+    data = {"items": [], "all": rows, "checked": len(rows)}
     if rows:
-        await db.cache.update_one({"_id": "big-swells"}, {"$set": {"data": data, "at": time.time()}}, upsert=True)
+        await db.cache.update_one({"_id": "big-swells-v2"}, {"$set": {"data": data, "at": time.time()}}, upsert=True)
     elif saved:
-        return saved["data"]
-    return data
+        return view(saved["data"])
+    return view(data)
 
 
 

@@ -1,3 +1,5 @@
+import { RecentBeaches } from "../components/RecentBeaches";
+import { GoldenHourCams } from "../components/GoldenHourCams";
 import { useEffect, useState } from "react";
 import { BeachSearch } from "../components/BeachSearch";
 import { CalmerNearby } from "../components/CalmerNearby";
@@ -185,10 +187,12 @@ export default function Landing() {
             </Link>
           </div>
           <div data-testid="home-column" className="flex w-full max-w-2xl flex-col [&>*]:w-full [&>*]:max-w-none">
+          {!focus && <RecentBeaches className="mt-8" />}
           <BeachOfTheDay className="mt-10" picked={focus} />
           <WeatherNow focus={focus} className="mt-3" />
           {!focus && <NearestBeaches className="mt-4" />}
           {!focus && <CamOfTheDay className="mt-3" />}
+          {!focus && <GoldenHourCams className="mt-3" />}
           {!focus && <PhotoOfTheDay className="mt-3" />}
           {!focus && <FactOfTheDay className="mt-3" />}
           {!focus && <WalkOfTheDay className="mt-3" />}
