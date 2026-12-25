@@ -1,3 +1,4 @@
+import { PageContents } from "./components/PageContents";
 import { Breadcrumbs, ScrollToTop } from "./components/Breadcrumbs";
 import ReviewPhoto from "./pages/ReviewPhoto";
 import { FeedLimits } from "./components/FeedLimits";
@@ -114,6 +115,7 @@ export default function App() {
         <ScrollToTop />
         <FloatingSearch />
         <Breadcrumbs />
+        <PageContents />
         <SecretWords />
         <ImageCredits />
         <RandomBeachButton />
