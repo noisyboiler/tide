@@ -1,3 +1,4 @@
+import { BeachSewageReports } from "../components/SewageReports";
 import { BookingLink } from "../components/BookingLink";
 import { SunsetCountdown } from "../components/SunsetCountdown";
 import { FavouriteButton, rememberBeach } from "../components/RecentBeaches";
@@ -288,6 +289,7 @@ export default function BeachPage() {
           <Conditions b={b} />
         </div>
         <BeachWater slug={b.slug} name={b.name} />
+        <BeachSewageReports slug={b.slug} name={b.name} />
         <BeachWeather lat={b.lat} lon={b.lon} name={b.name} />
         <BeachPlanner slug={b.slug} name={b.name} />
         <BeachAccess slug={b.slug} />

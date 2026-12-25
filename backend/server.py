@@ -1,3 +1,4 @@
+import payments
 from zoneinfo import ZoneInfo
 import base64
 from PIL import Image
@@ -7102,13 +7103,98 @@ async def visitor_photo_decide(pid: str, body: VisitorDecision):
     return {"status": status}
 
 
+SEWAGE_KINDS = ("sewage smell", "sewage or waste in the water", "discoloured water", "foam or scum", "litter or sanitary waste", "overflow pipe running")
+
+
+class SewageReportIn(BaseModel):
+    kind: str = Field(max_length=40)
+    note: str = Field(default="", max_length=280)
+    name: str = Field(default="", max_length=40)
+
+
+def sewage_out(r: dict) -> dict:
+    return {k: r.get(k) for k in ("id", "slug", "beach", "area", "kind", "note", "name", "created_at")}
+
+
+@api.post("/beach-pages/{slug}/sewage-reports")
+async def add_sewage_report(slug: str, body: SewageReportIn, request: Request):
+    if body.kind not in SEWAGE_KINDS:
+        raise HTTPException(400, "Please pick what you saw")
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "name": 1, "area": 1, "lat": 1, "lon": 1})
+    if not b:
+        raise HTTPException(404, "We couldn't find that beach")
+    who = visitor_ip(request)
+    if await db.sewage_reports.count_documents({"who": who, "created_at": {"$gt": (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()}}) >= 5:
+        raise HTTPException(429, "You've sent 5 reports today, thank you! Try again tomorrow")
+    clean = lambda t: re.sub(r"<[^>]*>|[\x00-\x1f]", "", t).strip()
+    doc = {"id": uuid.uuid4().hex, "slug": slug, "beach": b["name"], "area": b.get("area", ""), "lat": b["lat"], "lon": b["lon"], "kind": body.kind,
+           "note": clean(body.note), "name": clean(body.name) or "a visitor", "who": who, "flags": [], "hidden": False, "created_at": now_iso()}
+    await db.sewage_reports.insert_one(doc.copy())
+    return sewage_out(doc)
+
+
+@api.get("/beach-pages/{slug}/sewage-reports")
+async def beach_sewage_reports(slug: str):
+    since = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
+    return {"kinds": SEWAGE_KINDS, "items": [sewage_out(r) async for r in db.sewage_reports.find({"slug": slug, "hidden": False, "created_at": {"$gt": since}}, {"_id": 0}).sort("created_at", -1).limit(20)]}
+
+
+@api.get("/sewage-reports/recent")
+async def recent_sewage_reports():
+    return {"kinds": SEWAGE_KINDS, "items": [sewage_out(r) async for r in db.sewage_reports.find({"hidden": False}, {"_id": 0}).sort("created_at", -1).limit(10)]}
+
+
+@api.post("/sewage-reports/{rid}/flag")
+async def flag_sewage_report(rid: str, request: Request):
+    who = visitor_ip(request)
+    r = await db.sewage_reports.find_one_and_update({"id": rid}, {"$addToSet": {"flags": who}}, return_document=True)
+    if not r:
+        raise HTTPException(404, "Report not found")
+    if len(r["flags"]) >= 3 and not r["hidden"]:
+        await db.sewage_reports.update_one({"id": rid}, {"$set": {"hidden": True}})
+    return {"ok": True}
+
+
+SEWAGE_NEWS: dict = {}
+
+
+@api.get("/sewage-news")
+async def sewage_news():
+    if SEWAGE_NEWS.get("at", 0) > time.time() - 2 * 3600:
+        return SEWAGE_NEWS["data"]
+    items, seen = [], set()
+    try:
+        async with httpx.AsyncClient(timeout=12, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0 (compatible; tide.cool/1.0)"}) as client:
+            for q in ('sewage beach when:14d', '"sewage" "bathing water" when:14d', 'sewage spill sea swimmers when:14d'):
+                r = await client.get("https://news.google.com/rss/search", params={"q": q, "hl": "en", "gl": "GB", "ceid": "GB:en"})
+                for it in ET.fromstring(r.text).iter("item"):
+                    title, link, source = it.findtext("title") or "", it.findtext("link") or "", it.findtext("source") or ""
+                    key = fold(title)[:60]
+                    if not link.startswith("http") or key in seen or "sewage" not in fold(title):
+                        continue
+                    seen.add(key)
+                    try:
+                        when = parsedate_to_datetime(it.findtext("pubDate") or "").isoformat()
+                    except (TypeError, ValueError):
+                        when = None
+                    items.append({"title": re.sub(rf"\s+-\s+{re.escape(source)}$", "", title) if source else title, "url": link, "source": source, "date": when})
+    except (httpx.HTTPError, ET.ParseError) as exc:
+        logger.info("sewage news: %s", exc)
+        return SEWAGE_NEWS.get("data") or {"items": [], "error": "news is out of reach right now"}
+    items.sort(key=lambda x: x["date"] or "", reverse=True)
+    data = {"items": items[:8]}
+    SEWAGE_NEWS.update(at=time.time(), data=data)
+    return data
+
+
+api.include_router(payments.make_router(db))
 api.include_router(instagram_router(db, member, publish_image_wave))
 app.include_router(api)
 
 @app.middleware("http")
 async def require_app_header(request: Request, call_next):
     # Custom header forces a CORS preflight, blocking cross-site form posts that would ride the session cookie.
-    if request.method in ("POST", "PUT", "PATCH", "DELETE") and request.url.path.startswith("/api/") and not request.url.path.startswith("/api/cron/") and request.headers.get("x-tide-client") != "web":
+    if request.method in ("POST", "PUT", "PATCH", "DELETE") and request.url.path.startswith("/api/") and not request.url.path.startswith("/api/cron/") and request.url.path != "/api/stripe/webhook" and request.headers.get("x-tide-client") != "web":
         return JSONResponse({"detail": "Missing app header"}, status_code=403)
     return await call_next(request)
 
@@ -8016,6 +8102,7 @@ async def water_league(kind: str = Query(default="ratings", pattern="^(ratings|s
 
 @app.on_event("startup")
 async def startup():
+    spawn(payments.sync_catalog_on_startup())
     spawn(fix_areas())
     spawn(hide_non_beaches())
     spawn(restore_inland())

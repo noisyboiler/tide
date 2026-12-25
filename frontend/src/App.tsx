@@ -1,3 +1,5 @@
+import PaymentResult from "./pages/PaymentResult";
+import { DonateButton } from "./components/Donate";
 import { PageContents } from "./components/PageContents";
 import { Breadcrumbs, ScrollToTop } from "./components/Breadcrumbs";
 import ReviewPhoto from "./pages/ReviewPhoto";
@@ -47,6 +49,8 @@ function Gate() {
   if (location.pathname === "/map") return <ExploreMap />;
   if (location.pathname === "/beaches") return <BeachesIndex />;
   if (location.pathname === "/sitemap") return <SiteMap />;
+  if (location.pathname === "/payment/success") return <PaymentResult />;
+  if (location.pathname === "/payment/cancel") return <PaymentResult cancelled />;
   if (location.pathname === "/tidal-walks") return <TidalWalksPage />;
   if (location.pathname === "/cams") return <ExploreCams />;
   if (location.pathname === "/naturist") return <NaturistBeaches />;
@@ -119,6 +123,7 @@ export default function App() {
         <SecretWords />
         <ImageCredits />
         <RandomBeachButton />
+        <DonateButton />
         <Gate />
         <SurfBanner />
         <FeedLimits />
