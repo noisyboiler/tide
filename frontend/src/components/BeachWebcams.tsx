@@ -3,7 +3,7 @@ import { ExternalLink, Video, X } from "lucide-react";
 import { api } from "../lib/api";
 import { track } from "../lib/track";
 
-export interface Cam { id: number; title: string; preview: string; link: string; detail?: string | null; live: boolean; km: number | null; beach: boolean; updated?: string | null; lat?: number; lon?: number; place?: string }
+export interface Cam { source?: string; id: number | string; title: string; preview: string; link: string; detail?: string | null; live: boolean; km: number | null; beach: boolean; updated?: string | null; lat?: number; lon?: number; place?: string }
 
 const ago = (iso?: string | null) => {
   if (!iso) return "";
@@ -39,7 +39,7 @@ export function BeachWebcams({ slug, name }: { slug: string; name: string }) {
             <div className="relative aspect-video overflow-hidden bg-[#102235]">
               <img src={c.preview} alt={`Webcam view: ${c.title}`} loading="lazy" onError={expired} className="h-full w-full object-cover" />
               <span className="absolute left-2 top-2 flex items-center gap-1 rounded-full bg-[#070F18]/80 px-2 py-0.5 font-mono text-[10px] text-[#F0F9FF]">
-                <span className={`h-1.5 w-1.5 rounded-full ${c.live ? "animate-pulse bg-[#FF6B6B]" : "bg-[#34D399]"}`} />{c.live ? "live" : "timelapse"}
+                <span className={`h-1.5 w-1.5 rounded-full ${c.live ? "animate-pulse bg-[#FF6B6B]" : "bg-[#34D399]"}`} />{c.live ? "live" : "timelapse"}{c.source === "youtube" ? " · youtube" : ""}
               </span>
             </div>
             <div className="p-3">
@@ -70,7 +70,7 @@ export function WebcamViewer({ cam, onClose }: { cam: Cam; onClose: () => void }
             <div className="mb-2 flex items-center justify-between gap-3">
               <p className="truncate font-display font-semibold">{cam.title}</p>
               <div className="flex items-center gap-2">
-                {cam.detail && <a href={cam.detail} target="_blank" rel="noreferrer" data-testid="webcam-on-windy" className="flex items-center gap-1 font-mono text-[11px] text-[#C9DCEC] hover:text-white">on windy <ExternalLink size={12} /></a>}
+                {cam.detail && <a href={cam.detail} target="_blank" rel="noreferrer" data-testid="webcam-on-windy" className="flex items-center gap-1 font-mono text-[11px] text-[#C9DCEC] hover:text-white">on {cam.source === "youtube" ? "youtube" : "windy"} <ExternalLink size={12} /></a>}
                 <button data-testid="webcam-close" onClick={() => onClose()} aria-label="Close webcam" className="rounded-full border border-[#1E3A57] p-1.5 hover:border-[#38BDF8]"><X size={16} /></button>
               </div>
             </div>
@@ -104,7 +104,7 @@ export function NearestCam({ slug, name }: { slug: string; name: string }) {
         <span className="min-w-0 flex-1">
           <span className="block font-mono text-[10px] uppercase tracking-[0.25em] text-[#FCA5A5]">live cam {cam.km! < 0.3 ? "at the beach" : `${cam.km!.toFixed(1)} km away`}</span>
           <span data-testid="beach-page-nearest-cam-title" className="mt-1 block truncate text-sm font-semibold group-hover:text-[#FCA5A5]">{cam.title}</span>
-          <span className="mt-0.5 block font-mono text-[10px] text-[#8BA2B9]">tap to watch · via windy.com</span>
+          <span className="mt-0.5 block font-mono text-[10px] text-[#8BA2B9]">tap to watch · via {cam.source === "youtube" ? `YouTube · ${cam.place}` : "windy.com"}</span>
         </span>
         <Video size={18} className="shrink-0 text-[#FCA5A5]" />
       </button>

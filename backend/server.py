@@ -1,3 +1,4 @@
+from zoneinfo import ZoneInfo
 import base64
 from PIL import Image
 import secrets
@@ -4131,6 +4132,92 @@ async def webcams_map(s: float = Query(ge=-90, le=90), n: float = Query(ge=-90, 
     return result
 
 
+
+YT_QUERIES = ("beach live cam", "beach webcam live", "playa webcam en vivo", "surf cam live", "praia ao vivo webcam", "strand webcam live", "ocean live cam 24/7")
+YT_LOCK = asyncio.Lock()
+YT_FAIL = {"until": 0.0}
+
+
+async def yt_get(client: httpx.AsyncClient, path: str, params: dict, search: bool = False) -> dict:
+    key = os.environ.get("YOUTUBE_API_KEY")
+    if not key:
+        return {}
+    if search:
+        day = datetime.now(ZoneInfo("America/Los_Angeles")).date().isoformat()
+        q = await db.cache.find_one_and_update({"_id": f"yt-quota-{day}"}, {"$inc": {"n": 1}}, upsert=True, return_document=True)
+        if q["n"] > 90:
+            return {}
+    r = await client.get(f"https://www.googleapis.com/youtube/v3/{path}", params={**params, "key": key})
+    if r.status_code != 200:
+        logger.info("youtube %s: HTTP %s", path, r.status_code)
+        return {}
+    return r.json()
+
+
+async def yt_videos(client: httpx.AsyncClient, ids: list) -> list[dict]:
+    out = []
+    for i in range(0, len(ids), 50):
+        d = await yt_get(client, "videos", {"part": "snippet,recordingDetails,liveStreamingDetails,status", "id": ",".join(ids[i:i + 50])})
+        for v in d.get("items") or []:
+            sn, loc = v.get("snippet") or {}, (v.get("recordingDetails") or {}).get("location") or {}
+            if sn.get("liveBroadcastContent") != "live" or not (v.get("status") or {}).get("embeddable", True) or not re.fullmatch(r"[\w-]{6,20}", v["id"]):
+                continue
+            th = sn.get("thumbnails") or {}
+            out.append({"id": f"yt-{v['id']}", "title": sn.get("title") or "live stream", "preview": (th.get("high") or th.get("medium") or th.get("default") or {}).get("url"),
+                        "link": f"https://www.youtube-nocookie.com/embed/{v['id']}?autoplay=1&playsinline=1&rel=0", "detail": f"https://www.youtube.com/watch?v={v['id']}",
+                        "live": True, "lat": loc.get("latitude"), "lon": loc.get("longitude"), "place": sn.get("channelTitle") or "YouTube", "km": None, "beach": True,
+                        "updated": None, "source": "youtube", "viewers": int((v.get("liveStreamingDetails") or {}).get("concurrentViewers") or 0)})
+    return [c for c in out if c["preview"]]
+
+
+async def yt_pool() -> list[dict]:
+    saved = await db.cache.find_one({"_id": "yt-pool"})
+    if saved and saved.get("at", 0) > time.time() - 6 * 3600 or not os.environ.get("YOUTUBE_API_KEY"):
+        return (saved or {}).get("items") or []
+    if YT_FAIL["until"] > time.time():
+        return (saved or {}).get("items") or []
+    async with YT_LOCK:
+        saved = await db.cache.find_one({"_id": "yt-pool"})
+        if saved and saved.get("at", 0) > time.time() - 6 * 3600 or YT_FAIL["until"] > time.time():
+            return (saved or {}).get("items") or []
+        ids: list = []
+        async with httpx.AsyncClient(timeout=15) as client:
+            for q in YT_QUERIES:
+                d = await yt_get(client, "search", {"part": "id", "q": q, "type": "video", "eventType": "live", "videoEmbeddable": "true", "maxResults": 50}, search=True)
+                ids += [x["id"]["videoId"] for x in d.get("items") or [] if x.get("id", {}).get("videoId") not in ids]
+            items = await yt_videos(client, ids)
+        items.sort(key=lambda c: -c["viewers"])
+        if not items:
+            YT_FAIL["until"] = time.time() + 1800
+        if items:
+            await db.cache.update_one({"_id": "yt-pool"}, {"$set": {"items": items, "at": time.time()}}, upsert=True)
+        return items or (saved or {}).get("items") or []
+
+
+async def yt_near(lat: float, lon: float, search: bool = False) -> list[dict]:
+    pool = [c for c in await yt_pool() if c["lat"] is not None]
+    found = {c["id"]: c for c in pool}
+    if search and os.environ.get("YOUTUBE_API_KEY"):
+        cid = f"yt-near:{round(lat * 2) / 2},{round(lon * 2) / 2}"
+        saved = await db.cache.find_one({"_id": cid})
+        if saved and saved.get("at", 0) > time.time() - 86400:
+            near = saved["items"]
+        else:
+            async with httpx.AsyncClient(timeout=15) as client:
+                d = await yt_get(client, "search", {"part": "id", "type": "video", "eventType": "live", "videoEmbeddable": "true", "maxResults": 25,
+                                                    "location": f"{lat:.4f},{lon:.4f}", "locationRadius": "100km", "q": "live cam"}, search=True)
+                near = await yt_videos(client, [x["id"]["videoId"] for x in d.get("items") or [] if x.get("id", {}).get("videoId")])
+            if d:
+                await db.cache.update_one({"_id": cid}, {"$set": {"items": near, "at": time.time()}}, upsert=True)
+        found.update({c["id"]: c for c in near if c["lat"] is not None})
+    out = []
+    for c in found.values():
+        km = km_between((lat, lon), (c["lat"], c["lon"]))
+        if km <= 250:
+            out.append({**c, "km": round(km, 1)})
+    return sorted(out, key=lambda c: c["km"])
+
+
 @api.get("/beach-cams")
 async def beach_cams(offset: int = Query(0, ge=0, le=950), country: Optional[str] = Query(None, max_length=60), live: bool = False,
                      lat: Optional[float] = Query(None, ge=-90, le=90), lon: Optional[float] = Query(None, ge=-180, le=180),
@@ -4158,9 +4245,25 @@ async def beach_cams(offset: int = Query(0, ge=0, le=950), country: Optional[str
     if daylight:
         now = datetime.now(timezone.utc)
         cams = [c for c in cams if c["lon"] is not None and sun_position(c["lat"], c["lon"], now)[0] > 0]
+    if offset == 0 and not category:
+        if here:
+            cams += await yt_near(here[0], here[1], search=True)
+        else:
+            yt = [c for c in await yt_pool() if not cc or (country or "").lower() in f"{c['title']} {c['place']}".lower()]
+            if daylight:
+                yt = [c for c in yt if c["lat"] is not None and sun_position(c["lat"], c["lon"], datetime.now(timezone.utc))[0] > 0]
+            mixed = []
+            for i, c in enumerate(cams):
+                mixed.append(c)
+                if i % 3 == 2 and yt:
+                    mixed.append(yt.pop(0))
+            cams = mixed + yt[:12]
     if here:
         cams.sort(key=lambda c: c["km"])
     for c in cams:
+        if c["lat"] is None:
+            c["beach_link"] = None
+            continue
         near = await db.beaches.find({"lat": {"$gt": c["lat"] - 0.03, "$lt": c["lat"] + 0.03}, "lon": {"$gt": c["lon"] - 0.045, "$lt": c["lon"] + 0.045}},
                                      {"_id": 0, "slug": 1, "name": 1, "lat": 1, "lon": 1}).to_list(60)
         best = min(near, key=lambda b: km_between((c["lat"], c["lon"]), (b["lat"], b["lon"])), default=None)
@@ -4336,8 +4439,9 @@ async def beach_webcams(slug: str, refresh: bool = False):
         raise HTTPException(404, "Beach not found")
     rows = await windy({"nearby": f"{b['lat']:.4f},{b['lon']:.4f},40", "limit": 50, "include": "images,location,player,urls,categories"})
     cams = [c for c in (cam_row(x, (b["lat"], b["lon"])) for x in rows) if c]
+    cams += [c for c in await yt_near(b["lat"], b["lon"]) if c["km"] <= 40]
     cams.sort(key=lambda c: (not c["beach"], c["km"]))
-    result = {"items": cams[:6]}
+    result = {"items": cams[:8]}
     if len(WEBCAM_CACHE) > 3000:
         WEBCAM_CACHE.clear()
     WEBCAM_CACHE[slug] = (time.time(), result)

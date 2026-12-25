@@ -18,7 +18,7 @@ function CamCard({ c, i, onOpen }: { c: BeachCam; i: number; onOpen: () => void 
       <button data-testid={`explore-cam-${i}`} onClick={onOpen} className="relative block aspect-video w-full overflow-hidden bg-[#102235]">
         <img src={c.preview} alt={`Webcam view: ${c.title}`} loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
         <span className="absolute left-2 top-2 flex items-center gap-1 rounded-full bg-[#070F18]/80 px-2 py-0.5 font-mono text-[10px] text-[#C9DCEC]">
-          {c.live && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#FF6B6B]" />}{c.live ? "live" : "timelapse"}
+          {c.live && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#FF6B6B]" />}{c.live ? "live" : "timelapse"}{c.source === "youtube" ? " · youtube" : ""}
         </span>
       </button>
       <div className="p-3">
@@ -111,7 +111,7 @@ export default function ExploreCams() {
             {loading && <Loader2 size={12} className="animate-spin" />} more cams
           </button>
         )}
-        <p className="mt-4 font-mono text-[10px] text-[#577390]">webcams provided by <a href="https://www.windy.com/" target="_blank" rel="noreferrer" className="underline hover:text-[#C9DCEC]">windy.com</a></p>
+        <p className="mt-4 font-mono text-[10px] text-[#577390]">webcams provided by <a href="https://www.windy.com/" target="_blank" rel="noreferrer" className="underline hover:text-[#C9DCEC]">windy.com</a> and <a href="https://www.youtube.com/" target="_blank" rel="noreferrer" className="underline hover:text-[#C9DCEC]">YouTube</a> live streams</p>
       </div>
       {open && <WebcamViewer cam={open} onClose={() => setOpen(null)} />}
     </div>
