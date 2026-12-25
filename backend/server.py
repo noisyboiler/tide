@@ -7113,7 +7113,9 @@ class SewageReportIn(BaseModel):
 
 
 def sewage_out(r: dict) -> dict:
-    return {k: r.get(k) for k in ("id", "slug", "beach", "area", "kind", "note", "name", "created_at")}
+    return {**{k: r.get(k) for k in ("id", "slug", "beach", "area", "kind", "note", "name", "created_at")},
+            "photo": f"/api/sewage-reports/{r['id']}/photo" if r.get("photo_status") == "approved" else None,
+            "photo_status": r.get("photo_status")}
 
 
 @api.post("/beach-pages/{slug}/sewage-reports")
@@ -7166,7 +7168,8 @@ def sport_rate(wind: float, gusts: float, wave: Optional[float], period: Optiona
     out = {}
     if wave is not None:
         p = period or 0
-        out["surfing"] = 1 if wave < 0.4 else 2 if wave < 0.7 else 5 if wave <= 2.5 and p >= 9 else 4 if wave <= 3 and p >= 7 else 3 if wave <= 3.5 else 2
+        out["surfing"] = (1 if wave < 0.4 else 2 if wave < 0.7 else (4 if p >= 10 else 3) if wave < 1 else 5 if wave <= 2.5 and p >= 9
+                          else 4 if wave <= 3 and p >= 7 else 3 if wave <= 3.5 else 2)
         if wind > 30 and out["surfing"] > 2:
             out["surfing"] -= 1
     out["kitesurfing"] = max(1, (5 if 20 <= wind <= 38 else 3 if 15 <= wind < 20 or 38 < wind <= 48 else 1) - (1 if gusty else 0))
@@ -7198,6 +7201,117 @@ async def beach_watersports(slug: str):
     suit = None if temp is None else "no wetsuit needed" if temp >= 22 else "shorty or 3/2 wetsuit" if temp >= 17 else "full 4/3 wetsuit" if temp >= 12 else "5/4 wetsuit, boots and gloves"
     return {"ratings": sport_rate(wind, gusts, wave, period), "wind": wind, "gusts": gusts, "wind_dir": cur.get("wind_dir"), "wave": wave, "period": period,
             "water_temp": temp, "wetsuit": suit, "saved_at": w.get("saved_at")}
+
+
+@api.get("/watersports-league")
+async def watersports_league():
+    saved = await db.cache.find_one({"_id": "ws-league"})
+    if saved and saved.get("at", 0) > time.time() - 3 * 3600:
+        return saved["data"]
+    pool, cells = [], set()
+    async for b in db.beaches.find({"photo_count": {"$gt": 0}, "naturist": {"$ne": True}, "inland": {"$ne": True}, "unnamed": {"$ne": True}},
+                                   {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1}).sort("views", -1).limit(40000):
+        cell = (round(b["lat"]), round(b["lon"]))
+        if cell not in cells:
+            cells.add(cell)
+            pool.append(b)
+        if len(pool) >= 500:
+            break
+    now = datetime.now(timezone.utc)
+    rows = []
+    async with httpx.AsyncClient(timeout=30) as client:
+        for i in range(0, len(pool), 100):
+            chunk = pool[i:i + 100]
+            lat, lon = ",".join(f"{b['lat']:.3f}" for b in chunk), ",".join(f"{b['lon']:.3f}" for b in chunk)
+            try:
+                m = (await client.get("https://marine-api.open-meteo.com/v1/marine", params={"latitude": lat, "longitude": lon, "current": "wave_height,wave_period"})).json()
+                w = (await client.get("https://api.open-meteo.com/v1/forecast", params={"latitude": lat, "longitude": lon, "current": "wind_speed_10m,wind_gusts_10m,is_day"})).json()
+            except (httpx.HTTPError, ValueError):
+                continue
+            if not isinstance(m, list) or not isinstance(w, list):
+                continue
+            for b, mm, ww in zip(chunk, m, w):
+                mc, wc = mm.get("current") or {}, ww.get("current") or {}
+                if wc.get("wind_speed_10m") is None or not wc.get("is_day"):
+                    continue
+                r = sport_rate(wc["wind_speed_10m"], wc.get("wind_gusts_10m") or 0, mc.get("wave_height"), mc.get("wave_period"))
+                rows.append({**b, "wind": round(wc["wind_speed_10m"]), "gusts": round(wc.get("wind_gusts_10m") or 0), "wave": mc.get("wave_height"),
+                             "period": mc.get("wave_period"), "surf": r.get("surfing", 0), "kite": r["kitesurfing"]})
+    def top(key: str, order) -> list:
+        return sorted([r for r in rows if r[key] >= 4], key=order)[:8]
+    data = {"surfing": top("surf", lambda r: (-r["surf"], -(r["period"] or 0))), "kitesurfing": top("kite", lambda r: (-r["kite"], abs(r["wind"] - 28))),
+            "checked": len(rows), "at": now.isoformat()}
+    if rows:
+        await db.cache.update_one({"_id": "ws-league"}, {"$set": {"data": data, "at": time.time()}}, upsert=True)
+    elif saved:
+        return saved["data"]
+    return data
+
+
+SEWAGE_PHOTO_CHECK = ("You review photos attached to public sewage-pollution reports on a beach website. Reply with only JSON: "
+                      '{"relevant": true/false (an outdoor photo of a beach, sea, river, shore, outfall pipe or polluted water), "nudity": true/false, '
+                      '"children": true/false (any child visible), "faces": true/false (a close-up identifiable face), "unsafe": true/false (gore, hate, ads, memes, screenshots), "reason": "one short sentence"}')
+
+
+async def sewage_photo_check(rid: str, data: bytes) -> None:
+    verdict: dict = {}
+    try:
+        from emergentintegrations.llm.chat import ImageContent as _Img, LlmChat as _Chat, UserMessage as _Msg
+        img = Image.open(io.BytesIO(data))
+        img.thumbnail((1024, 1024))
+        buf = io.BytesIO()
+        img.convert("RGB").save(buf, "JPEG", quality=80)
+        async with VISIT_AI_LOCK:
+            chat = _Chat(api_key=os.environ["EMERGENT_LLM_KEY"], session_id=f"sewage-{rid}", system_message=SEWAGE_PHOTO_CHECK).with_model("anthropic", "claude-sonnet-5-5")
+            reply = await chat.send_message(_Msg(text="Photo attached to a sewage report.", file_contents=[_Img(image_base64=base64.b64encode(buf.getvalue()).decode())]))
+        verdict = json.loads(re.search(r"\{.*\}", str(reply), re.S).group(0))
+        ok = verdict.get("relevant") and not any(verdict.get(k) for k in ("nudity", "children", "faces", "unsafe"))
+    except Exception as exc:
+        logger.info("sewage photo check %s: %s", rid, exc)
+        ok = False
+    await db.sewage_reports.update_one({"id": rid}, {"$set": {"photo_status": "approved" if ok else "rejected", "photo_ai": verdict}})
+
+
+@api.post("/sewage-reports/{rid}/photo")
+async def add_sewage_photo(rid: str, request: Request, file: UploadFile = File(...)):
+    r = await db.sewage_reports.find_one({"id": rid}, {"_id": 0})
+    if not r or r["who"] != visitor_ip(request) or r.get("photo_path"):
+        raise HTTPException(404, "Report not found")
+    data = await file.read()
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, "Photo is too large (max 8 MB)")
+    ext = (file.filename or "").rsplit(".", 1)[-1].lower() if "." in (file.filename or "") else ""
+    if ext not in ("jpg", "jpeg", "png", "webp"):
+        raise HTTPException(400, "Only JPG, PNG or WebP photos")
+    try:
+        Image.open(io.BytesIO(data)).verify()
+    except Exception:
+        raise HTTPException(400, "That file isn't a photo we can read")
+    path = f"{APP_NAME}/sewage/{r['slug']}/{rid}.{ext}"
+    try:
+        await run_in_threadpool(put_object, path, data, MIME_TYPES[ext])
+    except (requests.HTTPError, RuntimeError):
+        raise HTTPException(502, "Could not store the photo, please try again")
+    await db.sewage_reports.update_one({"id": rid}, {"$set": {"photo_path": path, "photo_type": MIME_TYPES[ext], "photo_status": "checking"}})
+    spawn(sewage_photo_check(rid, data))
+    return {"photo_status": "checking"}
+
+
+@api.get("/sewage-reports/{rid}/photo")
+async def sewage_photo(rid: str):
+    r = await db.sewage_reports.find_one({"id": rid, "photo_status": "approved", "hidden": False}, {"_id": 0})
+    if not r:
+        raise HTTPException(404, "Photo not found")
+    data, ctype = await run_in_threadpool(get_object, r["photo_path"])
+    return Response(content=data, media_type=r.get("photo_type") or ctype, headers={"Cache-Control": "public, max-age=86400"})
+
+
+@api.get("/sewage-reports/{rid}")
+async def sewage_report_one(rid: str):
+    r = await db.sewage_reports.find_one({"id": rid, "hidden": False}, {"_id": 0})
+    if not r:
+        raise HTTPException(404, "Report not found")
+    return sewage_out(r)
 
 
 SEWAGE_NEWS: dict = {}
