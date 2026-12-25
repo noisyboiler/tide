@@ -2276,7 +2276,7 @@ async def share_beach(slug: str, request: Request):
     if img.startswith("/"):
         img = site + img
     body = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{esc(title)}</title>
-<meta name="description" content="{esc(desc)}"><link rel="canonical" href="{esc(page)}"><meta name="robots" content="noindex, follow">
+<meta name="description" content="{esc(desc)}"><link rel="canonical" href="{esc(page)}">
 <meta property="og:type" content="website"><meta property="og:site_name" content="Tide"><meta property="og:url" content="{esc(page)}">
 <meta property="og:title" content="{esc(title)}"><meta property="og:description" content="{esc(desc)}"><meta property="og:image" content="{esc(img)}">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{esc(title)}"><meta name="twitter:description" content="{esc(desc)}"><meta name="twitter:image" content="{esc(img)}">
@@ -2396,7 +2396,8 @@ def html_doc(title: str, desc: str, canonical: str, body: str, ld: Optional[list
     page = (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<title>{escape(title)}</title><meta name="description" content="{escape(desc[:300])}"><link rel="canonical" href="{escape(canonical)}">'
             f'<meta property="og:title" content="{escape(title)}"><meta property="og:description" content="{escape(desc[:300])}"><meta property="og:url" content="{escape(canonical)}">'
-            f'<style>{HTML_CSS}</style>{lds}</head><body><main>{body}<p><small>Data: tides and weather Open-Meteo (CC BY 4.0) · beaches © OpenStreetMap contributors (ODbL) · '
+            f'<style>{HTML_CSS}</style>{lds}</head><body><main><nav><a href="{HTML_BASE}">all beaches</a> · <a href="{HTML_BASE}/lakes">lakes</a> · '
+            f'<a href="{HTML_BASE}/webcams">webcams</a> · <a href="{HTML_BASE}/map">map</a> · <a href="{SITE}/">open Tide</a></nav>{body}<p><small>Data: tides and weather Open-Meteo (CC BY 4.0) · beaches © OpenStreetMap contributors (ODbL) · '
             f'text from Wikipedia (CC BY-SA 4.0) · photos from Wikimedia Commons, credited to each author · <a href="https://tide.cool/">Tide</a></small></p></main></body></html>')
     return Response(content=page, media_type="text/html; charset=utf-8", headers={"Cache-Control": "public, max-age=3600"})
 
@@ -2482,12 +2483,49 @@ async def html_index():
                     f"{SITE}/beaches", f'<h1>Beaches of the world</h1><p><a href="{SITE}/">Open Tide</a></p><ul>{items}</ul>')
 
 
+@api.get("/html/lakes")
+async def html_lakes():
+    items = "".join(f'<li><a href="{HTML_BASE}/lakes/{slug}">{escape(name)}</a> · {km2:,} km²</li>' for name, slug, *_, km2 in BIG_LAKES)
+    return html_doc("Great lakes and their beaches · Tide", "The world's great lakes on Tide, each with a list of every beach on its shores.",
+                    f"{SITE}/lakes", f"<h1>Great lakes</h1><ul>{items}</ul><p>Every other lake and river beach is listed in its country: <a href=\"{HTML_BASE}\">all beaches</a>.</p>")
+
+
+@api.get("/html/lakes/{slug}")
+async def html_lake(slug: str):
+    d = await lake_beaches(slug)
+    items = "".join(f'<li><a href="{HTML_BASE}/beach/{escape(x["slug"])}">{escape(x["name"])}</a> · {escape(x.get("area") or "")}</li>' for x in d["items"])
+    return html_doc(f"Beaches on {d['name']} · Tide", f"All {len(d['items']):,} beaches on {d['name']} ({d['km2']:,} km²), with water temperature, weather and photos.",
+                    f"{SITE}/lakes/{slug}", f"<h1>Beaches on {escape(d['name'])}</h1><p>{len(d['items']):,} beaches · {d['km2']:,} km². "
+                    f"<a href=\"{SITE}/lakes/{escape(slug)}\">Open the live page</a>.</p><ul>{items}</ul>")
+
+
+@api.get("/html/webcams")
+async def html_webcams():
+    rows = (await db.cache.find_one({"_id": "cam-sitemap"}) or {}).get("rows") or []
+    items = "".join(f'<li><a href="{HTML_BASE}/beach/{escape(r["slug"])}">{escape(r["beach"])}</a> · live webcam: {escape(r["title"])} ({escape(r["place"])})</li>' for r in rows)
+    return html_doc("Live beach webcams · Tide", f"{len(rows):,} beaches around the world with a live webcam, plus sunrise and sunset cams.",
+                    f"{SITE}/cams", f'<h1>Live beach webcams</h1><p><a href="{SITE}/cams">Watch the live cams</a> · <a href="{SITE}/sunrise-cams">sunrise cams</a> · '
+                    f'<a href="{SITE}/sunset-cams">sunset cams</a></p><ul>{items}</ul><p><small>Webcams provided by windy.com</small></p>')
+
+
+@api.get("/html/map")
+async def html_map():
+    rows = await db.beaches.aggregate([{"$match": {"naturist": {"$ne": True}, "country_slug": {"$nin": [None, ""]}}},
+                                       {"$group": {"_id": "$country_slug", "lat": {"$avg": "$lat"}, "lon": {"$avg": "$lon"}, "n": {"$sum": 1}, "area": {"$first": "$area"}}}, {"$sort": {"_id": 1}}]).to_list(500)
+    items = "".join(f'<li>{escape((r.get("area") or "").split(",")[-1].strip())}: <a href="{SITE}/map?lat={r["lat"]:.3f}&amp;lon={r["lon"]:.3f}&amp;z=6">map of {r["n"]:,} beaches</a> · '
+                    f'<a href="{HTML_BASE}/beaches/{escape(r["_id"])}">list</a></li>' for r in rows)
+    return html_doc("World map of beaches · Tide", "Tide's world map of every beach, with photo, webcam, shipwreck, wildlife, swell and sea-temperature layers, zoomed to each country.",
+                    f"{SITE}/map", f'<h1>World map of beaches</h1><p><a href="{SITE}/map">Open the world map</a></p><ul>{items}</ul>')
+
+
 @api.get("/sitemap-html.xml")
 async def html_sitemap(page: int = Query(default=1, ge=1, le=200)):
     docs = await db.beaches.find({"naturist": {"$ne": True}}, {"_id": 0, "slug": 1}).sort("slug", 1).skip((page - 1) * SITEMAP_PAGE).limit(SITEMAP_PAGE).to_list(SITEMAP_PAGE)
     urls = []
     if page == 1:
         urls.append(f"<url><loc>{HTML_BASE}</loc><changefreq>weekly</changefreq></url>")
+        urls += [f"<url><loc>{HTML_BASE}/{p}</loc><changefreq>weekly</changefreq></url>" for p in ("lakes", "webcams", "map")]
+        urls += [f"<url><loc>{HTML_BASE}/lakes/{slug}</loc><changefreq>weekly</changefreq></url>" for _, slug, *_ in BIG_LAKES]
         urls += [f"<url><loc>{HTML_BASE}/beaches/{c}</loc><changefreq>weekly</changefreq></url>" for c in sorted(x for x in await db.beaches.distinct("country_slug") if x)]
     urls += [f"<url><loc>{HTML_BASE}/beach/{xml_escape(d['slug'])}</loc><changefreq>weekly</changefreq></url>" for d in docs]
     return Response(content='<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + "".join(urls) + "</urlset>", media_type="application/xml")
@@ -2557,12 +2595,46 @@ async def sitemap_countries() -> list:
                                        {"$group": {"_id": "$country_slug", "n": {"$sum": 1}, "area": {"$first": "$area"}}}, {"$sort": {"_id": 1}}]).to_list(500)
 
 
+def html_note(c: dict) -> str:
+    return f"{(c.get('area') or '').split(',')[-1].strip()}: plain HTML pages for {c['n']:,} beaches"
+
+
+@api.get("/sitemaps/html.xml")
+async def html_pages_sitemap():
+    def u(path: str, what: str) -> str:
+        return f"{xml_comment(what)}<url><loc>{HTML_BASE}{path}</loc><changefreq>weekly</changefreq></url>"
+    urls = [u("", "every beach in the world by country"), u("/lakes", "great lakes"), u("/webcams", "live beach webcams"), u("/map", "world map by country")]
+    urls += [u(f"/lakes/{slug}", f"beaches on {name}") for name, slug, *_ in BIG_LAKES]
+    urls += [u(f"/beaches/{c['_id']}", f"beaches in {(c.get('area') or '').split(',')[-1].strip()}") for c in await sitemap_countries()]
+    return xml_resp(SITEMAP_NS + xml_comment("plain HTML versions of Tide pages, readable without JavaScript") + "".join(urls) + "</urlset>")
+
+
+@api.get("/sitemaps/html-beaches-{country}.xml")
+async def html_beaches_sitemap(country: str):
+    docs = await db.beaches.find({"country_slug": country, "naturist": {"$ne": True}}, {"_id": 0, "slug": 1, "name": 1, "area": 1}).sort("slug", 1).to_list(50000)
+    if not docs:
+        raise HTTPException(404, "No beaches for that country")
+    urls = [f"{xml_comment(d['name'] + ', ' + (d.get('area') or ''))}<url><loc>{HTML_BASE}/beach/{xml_escape(d['slug'])}</loc><changefreq>weekly</changefreq></url>" for d in docs]
+    return xml_resp(SITEMAP_NS + xml_comment(f"plain HTML beach pages in {docs[0]['area'].split(',')[-1].strip()}") + "".join(urls) + "</urlset>")
+
+
+def lc_note(c: dict) -> str:
+    return f"{(c.get('area') or '').split(',')[-1].strip()}: {c['n']:,} lake and river beaches"
+
+
 @api.get("/sitemap-index.xml")
 async def sitemap_index():
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    countries = await sitemap_countries()
     items = [xml_comment("Tide sitemap index: every beach on tide.cool, grouped by country, with photos"),
              f"{xml_comment('every public page: home, map, lists, webcams, collections, stories')}<sitemap><loc>{SITE}/api/sitemaps/site.xml</loc><lastmod>{today}</lastmod></sitemap>",
-             f"{xml_comment('countries and regions')}<sitemap><loc>{SITE}/api/sitemaps/places.xml</loc><lastmod>{today}</lastmod></sitemap>"]
+             f"{xml_comment('countries and regions')}<sitemap><loc>{SITE}/api/sitemaps/places.xml</loc><lastmod>{today}</lastmod></sitemap>",
+             f"{xml_comment('great lakes, each with a page of its beaches')}<sitemap><loc>{SITE}/api/sitemaps/lakes.xml</loc><lastmod>{today}</lastmod></sitemap>",
+             *(f"{xml_comment(lc_note(c))}<sitemap><loc>{SITE}/api/sitemaps/lake-beaches-{c['_id']}.xml</loc><lastmod>{today}</lastmod></sitemap>" for c in await lake_countries()),
+             f"{xml_comment('live webcams and the beach pages that show them')}<sitemap><loc>{SITE}/api/sitemaps/webcams.xml</loc><lastmod>{today}</lastmod></sitemap>",
+             f"{xml_comment('world map and the map of each country')}<sitemap><loc>{SITE}/api/sitemaps/maps.xml</loc><lastmod>{today}</lastmod></sitemap>",
+             f"{xml_comment('plain HTML pages that work without JavaScript: countries, lakes, webcams, map')}<sitemap><loc>{SITE}/api/sitemaps/html.xml</loc><lastmod>{today}</lastmod></sitemap>",
+             *(f"{xml_comment(html_note(c))}<sitemap><loc>{SITE}/api/sitemaps/html-beaches-{c['_id']}.xml</loc><lastmod>{today}</lastmod></sitemap>" for c in countries)]
     for c in await sitemap_countries():
         name = (c.get("area") or "").split(",")[-1].strip()
         note = xml_comment(f"{name}: {c['n']:,} beach pages with photos")
@@ -2586,6 +2658,79 @@ SITE_PAGES = (
     ("/privacy", "yearly", "0.2", "privacy policy for Tide"),
     ("/data-deletion", "yearly", "0.2", "how to delete your Tide account and data"),
 )
+
+
+@api.get("/sitemaps/lakes.xml")
+async def lakes_sitemap():
+    urls = [f"{xml_comment(f'{name}: lake page listing every beach on its shores')}<url><loc>{SITE}/lakes/{slug}</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>"
+            for name, slug, *_ in BIG_LAKES]
+    return xml_resp(SITEMAP_NS + xml_comment(f"{len(BIG_LAKES)} great lakes on Tide, each with a page of its beaches") + "".join(urls) + "</urlset>")
+
+
+async def lake_countries() -> list:
+    return await db.beaches.aggregate([{"$match": {"inland": True, "naturist": {"$ne": True}, "country_slug": {"$nin": [None, ""]}}},
+                                       {"$group": {"_id": "$country_slug", "n": {"$sum": 1}, "area": {"$first": "$area"}}}, {"$sort": {"_id": 1}}]).to_list(500)
+
+
+@api.get("/sitemaps/lake-beaches-{country}.xml")
+async def lake_beaches_sitemap(country: str):
+    docs = await db.beaches.find({"inland": True, "country_slug": country, "naturist": {"$ne": True}}, {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1, "inland": 1}).sort("slug", 1).to_list(50000)
+    if not docs:
+        raise HTTPException(404, "No lake beaches for that country")
+    name = docs[0]["area"].split(",")[-1].strip()
+    return xml_resp(SITEMAP_NS + xml_comment(f"{len(docs):,} lake and river beaches in {name} on Tide") + "".join(await beach_entries(docs)) + "</urlset>")
+
+
+@api.get("/sitemaps/webcams.xml")
+async def webcams_sitemap():
+    saved = await db.cache.find_one({"_id": "cam-sitemap"})
+    if not saved or saved.get("at", 0) < time.time() - 86400:
+        pages = []
+        for off in range(0, 1000, 50):
+            try:
+                pages.append(await windy({"categories": "beach,coast", "sortKey": "popularity", "sortDirection": "desc", "limit": 50, "offset": off,
+                                          "include": "images,location,player,urls,categories"}))
+            except HTTPException:
+                break
+        rows, seen = [], set()
+        for c in (cam_row(x) for page in pages for x in page):
+            if not c or c["lat"] is None or c["id"] in seen:
+                continue
+            seen.add(c["id"])
+            d = 0.05
+            near = await db.beaches.find({"lat": {"$gte": c["lat"] - d, "$lte": c["lat"] + d}, "lon": {"$gte": c["lon"] - d * 2, "$lte": c["lon"] + d * 2}, "naturist": {"$ne": True}},
+                                         {"_id": 0, "slug": 1, "name": 1, "lat": 1, "lon": 1}).to_list(200)
+            if near:
+                b = min(near, key=lambda n: km_between((c["lat"], c["lon"]), (n["lat"], n["lon"])))
+                rows.append({"slug": b["slug"], "beach": b["name"], "title": c["title"], "place": c.get("place") or "", "preview": c["preview"]})
+        if rows:
+            saved = {"rows": rows, "at": time.time()}
+            await db.cache.update_one({"_id": "cam-sitemap"}, {"$set": saved}, upsert=True)
+        saved = saved or {"rows": []}
+    by_beach: dict = {}
+    for r in saved["rows"]:
+        by_beach.setdefault(r["slug"], []).append(r)
+    urls = [f"{xml_comment(f'{path}: {what}')}<url><loc>{SITE}{path}</loc><changefreq>hourly</changefreq><priority>0.6</priority></url>"
+            for path, _, _, what in SITE_PAGES if "cams" in path]
+    for slug, cams in by_beach.items():
+        note = xml_comment(f"{cams[0]['beach']}: live webcam{'s' if len(cams) > 1 else ''} " + "; ".join(f"{c['title']} ({c['place']})" for c in cams[:3]))
+        imgs = "".join(f"<image:image><image:loc>{html.escape(c['preview'])}</image:loc><image:title>{html.escape('live webcam: ' + c['title'])}</image:title></image:image>" for c in cams[:3] if c.get("preview"))
+        urls.append(f"{note}<url><loc>{SITE}/beach/{slug}</loc><changefreq>hourly</changefreq><priority>0.6</priority>{imgs}</url>")
+    return xml_resp(SITEMAP_NS + xml_comment(f"live webcams on Tide: {len(by_beach):,} beach pages with a live webcam") + "".join(urls) + "</urlset>")
+
+
+@api.get("/sitemaps/maps.xml")
+async def maps_sitemap():
+    urls = [f"{xml_comment('world map of every beach with photo, webcam, shipwreck, wildlife, swell and sea-temperature layers')}<url><loc>{SITE}/map</loc><changefreq>daily</changefreq><priority>0.9</priority></url>"]
+    for c in await db.beaches.aggregate([{"$match": {"naturist": {"$ne": True}, "country_slug": {"$nin": [None, ""]}}},
+                                         {"$group": {"_id": "$country_slug", "lat": {"$avg": "$lat"}, "lon": {"$avg": "$lon"}, "n": {"$sum": 1}, "area": {"$first": "$area"}}},
+                                         {"$sort": {"_id": 1}}]).to_list(500):
+        name = (c.get("area") or "").split(",")[-1].strip()
+        z = 5 if c["n"] > 2000 else 6
+        loc = html.escape(f"{SITE}/map?lat={c['lat']:.3f}&lon={c['lon']:.3f}&z={z}")
+        what = f"map of {c['n']:,} beaches in {name}"
+        urls.append(f"{xml_comment(what)}<url><loc>{loc}</loc><changefreq>weekly</changefreq><priority>0.4</priority></url>")
+    return xml_resp(SITEMAP_NS + xml_comment("Tide world map, and the map zoomed to each country's beaches") + "".join(urls) + "</urlset>")
 
 
 @api.get("/sitemaps/site.xml")

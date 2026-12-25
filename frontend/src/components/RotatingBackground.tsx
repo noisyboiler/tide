@@ -2,10 +2,6 @@ import { useCallback, useEffect, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { API } from "../lib/api";
 import { formatCoords } from "./PhotoMap";
-import { PhotoInfoCard } from "./PhotoInfoCard";
-import { TideCurve } from "./TideCurve";
-import { FocusMap } from "./FocusMap";
-import { Dismissible } from "./Dismissible";
 
 export interface Bg {
   url: string;
@@ -125,15 +121,6 @@ export function NextViewButton({ onNext, bg, total }: Controls) {
   return (
     <div className={`fixed bottom-4 right-4 z-20 flex flex-col items-end gap-2 transition-opacity duration-300 sm:bottom-8 sm:right-10 sm:opacity-100 ${scrolled ? "pointer-events-none opacity-0 sm:pointer-events-auto" : ""}`}>
       <div className="flex items-end gap-3">
-        <FocusMap className="hidden sm:block" tideClassName="w-36">
-        {bg.page && (
-          <Dismissible id="landing-scene-map" label="the map and tides" className="hidden w-36 sm:block">
-            <PhotoInfoCard key={bg.url} bg={bg} />
-            <TideCurve lat={bg.lat} lon={bg.lon} testId="landing-tides" moon
-              className="mt-1.5 rounded-lg bg-[#070F18]/55 px-2 py-1.5 text-[#C9DCEC] backdrop-blur-md" />
-          </Dismissible>
-        )}
-        </FocusMap>
       <button data-testid="next-background-btn" onClick={onNext} disabled={!total} aria-label="Show the next coastal view" title="next view"
         className="tide-btn cursor-tide-logo flex h-11 w-11 items-center sm:h-12 sm:w-12 justify-center rounded-full bg-[#38BDF8] text-[#070F18] shadow-[0_0_24px_rgba(56,189,248,0.35)] hover:bg-[#7DD3FC] disabled:opacity-40">
         <span className="nudge-right flex"><ArrowRight size={22} strokeWidth={2.5} /></span>

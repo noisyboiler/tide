@@ -1,3 +1,4 @@
+import { BookingLink } from "../components/BookingLink";
 import { SunsetCountdown } from "../components/SunsetCountdown";
 import { FavouriteButton, rememberBeach } from "../components/RecentBeaches";
 import { VisitorPhotoUpload } from "../components/VisitorPhotoUpload";
@@ -110,15 +111,6 @@ function useBeachLd(b: BeachData | null) {
   }, [b]);
 }
 
-function NoIndex() {
-  useEffect(() => {
-    const m = document.querySelector('meta[name="robots"]');
-    const was = m?.getAttribute("content");
-    m?.setAttribute("content", "noindex, follow");
-    return () => { if (was) m?.setAttribute("content", was); };
-  }, []);
-  return null;
-}
 
 function DayTides({ b }: { b: BeachData }) {
   const [dates, setDates] = useState<string[]>([]);
@@ -244,7 +236,6 @@ export default function BeachPage() {
   if (b === undefined) return <TideLoader full label="Finding the beach" />;
   if (b === null) return (
     <div data-testid="beach-page-missing" className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#070F18] text-[#C9DCEC]">
-      <NoIndex />
       <p>we couldn't find that beach</p><Link to="/beaches" className="text-[#7DD3FC] hover:underline">see all beaches</Link>
     </div>
   );
@@ -282,6 +273,7 @@ export default function BeachPage() {
             <BeachDirections name={b.name} lat={b.lat} lon={b.lon} slug={b.slug} />
             <ShareBeachButton name={b.name} area={b.area} slug={b.slug} />
             {!b.naturist && <FavouriteButton b={b} />}
+            <BookingLink name={b.name} area={b.area} lat={b.lat} lon={b.lon} slug={b.slug} />
           </div>
         </div>
         <SunsetCountdown slug={b.slug} />
