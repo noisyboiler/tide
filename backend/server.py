@@ -4356,7 +4356,9 @@ async def beach_sun(slug: str):
     g_up = next((t for t, up in golden if up), None)
     g_down = next((t for t, up in golden if not up), None)
     alt = sun_position(b["lat"], b["lon"], datetime.now(timezone.utc))[0]
+    nxt = next((t for t, up in crossings(b["lat"], b["lon"], start + timedelta(days=1), -0.833) if up), None)
     return {"timezone": tz, "sunrise": rise and fmt(rise), "sunset": set_ and fmt(set_), "sunset_utc": set_ and set_.isoformat(),
+            "sunrise_utc": rise and rise.isoformat(), "next_sunrise": nxt and fmt(nxt), "next_sunrise_utc": nxt and nxt.isoformat(),
             "golden_morning": [fmt(rise), fmt(g_up)] if rise and g_up else None, "golden_evening": [fmt(g_down), fmt(set_)] if g_down and set_ else None,
             "polar": None if rise or set_ else ("day" if alt > 0 else "night"), "sun_now": round(alt, 1),
             "golden_now": -0.833 <= alt <= 6}

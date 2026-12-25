@@ -1,5 +1,5 @@
 import { SunsetCountdown } from "../components/SunsetCountdown";
-import { rememberBeach } from "../components/RecentBeaches";
+import { FavouriteButton, rememberBeach } from "../components/RecentBeaches";
 import { VisitorPhotoUpload } from "../components/VisitorPhotoUpload";
 import { SavedLabel } from "../components/SavedLabel";
 import { BeachWrecks, BeautyNominate } from "../components/BeachWrecks";
@@ -281,6 +281,7 @@ export default function BeachPage() {
               className="hidden transition-transform hover:scale-105 sm:block"><PhotoMap lat={b.lat} lon={b.lon} className="w-40 hover:border-[#38BDF8]" testId="beach-page-map" /></Link>
             <BeachDirections name={b.name} lat={b.lat} lon={b.lon} slug={b.slug} />
             <ShareBeachButton name={b.name} area={b.area} slug={b.slug} />
+            {!b.naturist && <FavouriteButton b={b} />}
           </div>
         </div>
         <SunsetCountdown slug={b.slug} />
