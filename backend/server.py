@@ -2748,6 +2748,22 @@ def swim_score(temp: float, wave: float, light: float) -> dict:
     return {"score": score, "water_temp": round(temp, 1), "wave_height": round(wave, 2), "daylight": round(light, 1)}
 
 
+@api.get("/recent-conditions")
+async def recent_conditions(slugs: str = Query(max_length=600)):
+    names = [x for x in slugs.split(",") if re.fullmatch(r"[a-z0-9-]{1,120}", x)][:5]
+    cells = {g["cell"]: g for g in await sea_grid()}
+    now = datetime.now(timezone.utc)
+    out = {}
+    async for b in db.beaches.find({"slug": {"$in": names}}, {"_id": 0, "slug": 1, "lat": 1, "lon": 1, "inland": 1}):
+        g = None if b.get("inland") else cells.get(grid_key(b["lat"], b["lon"]))
+        if g and g.get("temp") is not None and g.get("wave") is not None:
+            sc = swim_score(g["temp"], g["wave"], daylight_hours(g["lat"], now))
+            out[b["slug"]] = {"water_temp": round(g["temp"]), "score": sc["score"]}
+        elif b.get("inland"):
+            out[b["slug"]] = {"water_temp": None, "score": None, "lake": True}
+    return {"items": out}
+
+
 @api.get("/swim-scores")
 async def swim_scores():
     now = datetime.now(timezone.utc)
@@ -4340,7 +4356,7 @@ async def beach_sun(slug: str):
     g_up = next((t for t, up in golden if up), None)
     g_down = next((t for t, up in golden if not up), None)
     alt = sun_position(b["lat"], b["lon"], datetime.now(timezone.utc))[0]
-    return {"timezone": tz, "sunrise": rise and fmt(rise), "sunset": set_ and fmt(set_),
+    return {"timezone": tz, "sunrise": rise and fmt(rise), "sunset": set_ and fmt(set_), "sunset_utc": set_ and set_.isoformat(),
             "golden_morning": [fmt(rise), fmt(g_up)] if rise and g_up else None, "golden_evening": [fmt(g_down), fmt(set_)] if g_down and set_ else None,
             "polar": None if rise or set_ else ("day" if alt > 0 else "night"), "sun_now": round(alt, 1),
             "golden_now": -0.833 <= alt <= 6}

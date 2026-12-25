@@ -1,3 +1,4 @@
+import { SunsetCountdown } from "../components/SunsetCountdown";
 import { rememberBeach } from "../components/RecentBeaches";
 import { VisitorPhotoUpload } from "../components/VisitorPhotoUpload";
 import { SavedLabel } from "../components/SavedLabel";
@@ -282,6 +283,7 @@ export default function BeachPage() {
             <ShareBeachButton name={b.name} area={b.area} slug={b.slug} />
           </div>
         </div>
+        <SunsetCountdown slug={b.slug} />
         <NearestCam slug={b.slug} name={b.name} />
         {(nudeMode() || b.naturist) && <section data-testid="beach-page-naturist" className="relative z-20 mt-8 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[#FDBA74]/30 bg-[#0B1724]/80 px-5 py-4">
           <p className="font-mono text-[10px] uppercase tracking-[0.25em] text-[#FDBA74]">naturist mode</p>
