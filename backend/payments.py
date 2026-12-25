@@ -1,4 +1,5 @@
 import json
+import re
 import logging
 import os
 from datetime import datetime, timezone
@@ -64,6 +65,8 @@ class DonateRequest(BaseModel):
     lookup_key: Optional[str] = Field(default=None, max_length=40)
     custom_pounds: Optional[int] = Field(default=None, ge=1, le=500)
     origin_url: str = Field(max_length=200)
+    first_name: str = Field(default="", max_length=20)
+    show_name: bool = False
 
 
 def make_router(db) -> APIRouter:
@@ -91,13 +94,21 @@ def make_router(db) -> APIRouter:
                                           success_url=f"{req.origin_url}/payment/success?session_id={{CHECKOUT_SESSION_ID}}",
                                           cancel_url=f"{req.origin_url}/payment/cancel", metadata={"kind": "donation", "lookup_key": key})
         await db.payment_transactions.insert_one({"session_id": session.id, "kind": "donation", "lookup_key": key, "amount_cents": amount, "currency": "gbp",
-                                                  "status": "initiated", "payment_status": "pending", "created_at": now(), "updated_at": now()})
+                                                  "status": "initiated", "payment_status": "pending", "created_at": now(), "updated_at": now(),
+                                                  "first_name": re.sub(r"[^A-Za-zÀ-ÿ' -]", "", req.first_name).strip()[:20], "show_name": req.show_name})
         return {"checkout_url": session.url, "session_id": session.id}
 
     async def mark_paid(s: dict) -> None:
         await db.payment_transactions.update_one({"session_id": s["id"], "payment_status": {"$in": OPEN}},
                                                  {"$set": {"status": "completed", "payment_status": "paid", "stripe_customer_id": s.get("customer"),
                                                            "stripe_payment_intent_id": s.get("payment_intent"), "updated_at": now()}})
+
+    @router.get("/supporters")
+    async def supporters():
+        rows = await db.payment_transactions.find({"kind": "donation", "payment_status": "paid", "show_name": True, "first_name": {"$nin": ["", None]}},
+                                                  {"_id": 0, "first_name": 1, "updated_at": 1}).sort("updated_at", -1).limit(60).to_list(60)
+        total = await db.payment_transactions.count_documents({"kind": "donation", "payment_status": "paid"})
+        return {"items": [{"name": r["first_name"], "date": r["updated_at"].isoformat() if r.get("updated_at") else None} for r in rows], "count": total}
 
     @router.get("/payments/status/{session_id}")
     async def payment_status(session_id: str):

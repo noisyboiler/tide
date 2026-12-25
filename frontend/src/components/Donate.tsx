@@ -13,6 +13,8 @@ export function DonateDialog({ onClose }: { onClose: () => void }) {
   const [custom, setCustom] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [first, setFirst] = useState("");
+  const [show, setShow] = useState(true);
   useEffect(() => { api<{ presets: Opt[] }>("/donations/options").then((r) => setOpts(r.presets)).catch(() => setErr("donations are out of reach right now")); }, []);
   useEffect(() => { const k = (e: KeyboardEvent) => e.key === "Escape" && onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
   const pounds = Number(custom);
@@ -20,7 +22,7 @@ export function DonateDialog({ onClose }: { onClose: () => void }) {
   const valid = useCustom ? Number.isInteger(pounds) && pounds >= 1 && pounds <= 500 : !!pick;
   const go = () => {
     setBusy(true); setErr("");
-    api<{ checkout_url: string }>("/donations/checkout", { method: "POST", json: { ...(useCustom ? { custom_pounds: pounds } : { lookup_key: pick }), origin_url: window.location.origin } })
+    api<{ checkout_url: string }>("/donations/checkout", { method: "POST", json: { ...(useCustom ? { custom_pounds: pounds } : { lookup_key: pick }), origin_url: window.location.origin, first_name: first.trim(), show_name: show && !!first.trim() } })
       .then((r) => { window.location.href = r.checkout_url; }).catch(() => { setErr("couldn't open the payment page, please try again"); setBusy(false); });
   };
   return createPortal(
@@ -39,11 +41,17 @@ export function DonateDialog({ onClose }: { onClose: () => void }) {
           <input data-testid="donate-custom" inputMode="numeric" value={custom} onChange={(e) => setCustom(e.target.value.replace(/\D/g, "").slice(0, 3))} placeholder="other amount (1 to 500)"
             className="min-h-11 w-full bg-transparent text-sm outline-none" />
         </label>
+        <div className="mt-3 grid grid-cols-[1fr_auto] items-center gap-3">
+          <input data-testid="donate-first-name" value={first} maxLength={20} onChange={(e) => setFirst(e.target.value)} placeholder="first name (optional)"
+            className="min-h-11 rounded-2xl border border-[#1E3A57] bg-transparent px-3 text-sm outline-none focus:border-[#F472B6]" />
+          <label className="flex items-center gap-1.5 text-xs text-[#C9DCEC]"><input type="checkbox" data-testid="donate-show-name" checked={show} onChange={(e) => setShow(e.target.checked)} /> thank me on the supporters list</label>
+        </div>
         <button data-testid="donate-submit" disabled={!valid || busy} onClick={go}
           className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#F472B6] font-semibold text-[#070F18] transition-opacity disabled:opacity-40">
           {busy ? <Loader2 size={16} className="animate-spin" /> : <Heart size={16} />} donate {useCustom ? (valid ? `£${pounds}` : "") : `£${(opts.find((o) => o.lookup_key === pick)?.amount || 0) / 100}`}
         </button>
         {err && <p data-testid="donate-error" className="mt-3 text-sm text-[#FCA5A5]">{err}</p>}
+        <SupportersWall compact />
         <p className="mt-3 text-center text-[11px] text-[#577390]">secure card payment by Stripe · a one-off gift, nothing recurring</p>
       </div>
     </div>, document.body);
@@ -62,5 +70,19 @@ export function DonateButton() {
       </button>
       {open && <DonateDialog onClose={() => setOpen(false)} />}
     </>
+  );
+}
+
+export function SupportersWall({ compact = false, className = "" }: { compact?: boolean; className?: string }) {
+  const [d, setD] = useState<{ items: { name: string }[]; count: number } | null>(null);
+  useEffect(() => { api<{ items: { name: string }[]; count: number }>("/supporters").then(setD).catch(() => {}); }, []);
+  if (!d || !d.items.length) return null;
+  const names = d.items.slice(0, compact ? 12 : 60);
+  return (
+    <section data-testid={compact ? "supporters-compact" : "supporters-wall"} className={compact ? "mt-4 border-t border-[#1E3A57] pt-3" : `${className} rounded-3xl border border-[#F472B6]/40 bg-[#1A0B16]/60 p-4 backdrop-blur-md`}>
+      <h2 className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.25em] text-[#F9A8D4]"><Heart size={12} /> who keeps Tide free</h2>
+      <p className="mt-2 text-sm leading-relaxed text-[#E6F0F8]">{names.map((n) => n.name).join(" · ")}{d.count > names.length ? ` and ${d.count - names.length} more` : ""}</p>
+      {!compact && <p className="mt-1 text-[11px] text-[#8BA2B9]">thank you to everyone who keeps the sewage tracker free</p>}
+    </section>
   );
 }

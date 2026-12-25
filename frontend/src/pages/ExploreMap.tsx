@@ -1,3 +1,4 @@
+import { SewageLayer } from "../components/MapSewage";
 import { SwellLayer } from "../components/MapSwells";
 import { CAM_CATEGORIES } from "../lib/camCategories";
 import { setNudeMode } from "../lib/secret";
@@ -213,6 +214,8 @@ export default function ExploreMap() {
   const [foodOn, setFoodOn] = useState(false);
   const [wrecksOn, setWrecksOn] = useState(false);
   const [swellsOn, setSwellsOn] = useState(false);
+  const [sewageOn, setSewageOn] = useState(false);
+  const [sewageCount, setSewageCount] = useState<number | null>(null);
   const [swellCount, setSwellCount] = useState<number | null>(null);
   const [wildOn, setWildOn] = useState(false);
   const [wildHint, setWildHint] = useState<"zoom" | "none" | "error" | null>(null);
@@ -364,6 +367,10 @@ export default function ExploreMap() {
             className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${wildOn ? "border-[#67E8F9] bg-[#67E8F9] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#67E8F9]"}`}>
             <Fish size={15} /> wildlife
           </button>
+          <button data-testid="map-sewage-toggle" onClick={() => setSewageOn((v) => !v)} aria-pressed={sewageOn} aria-label="Show sewage reports from the last 7 days"
+            className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${sewageOn ? "border-[#EF4444] bg-[#EF4444] text-white" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#EF4444]"}`}>
+            <span className="h-2 w-2 rounded-full bg-[#EF4444] ring-1 ring-white" /> sewage reports
+          </button>
           <button data-testid="map-swells-toggle" onClick={() => setSwellsOn((v) => !v)} aria-pressed={swellsOn} aria-label="Show this week's biggest swells"
             className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${swellsOn ? "border-[#F97316] bg-[#F97316] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#F97316]"}`}>
             <Waves size={13} /> big swells
@@ -414,6 +421,7 @@ export default function ExploreMap() {
         {!secret && foodOn && <FoodLayer onZoomHint={setFoodHint} />}
         {!secret && wrecksOn && <WreckLayer onHint={setWreckHint} />}
         {!secret && swellsOn && <SwellLayer onCount={setSwellCount} />}
+        {!secret && sewageOn && <SewageLayer onCount={setSewageCount} />}
         {!secret && wildOn && <WildlifeLayer onHint={setWildHint} />}
         {!secret && eventsOn && <EventsLayer onPick={(x) => navigate(`/beach/${x.slug}`)} onSearching={setEvSearch} />}
         {!secret && pins.photos && placed.map((p) => (
@@ -472,6 +480,7 @@ export default function ExploreMap() {
           <span className="text-[#577390]">{wildHint === "zoom" ? "zoom in to see sightings" : wildHint === "error" ? "sightings out of reach, try again" : wildHint === "none" ? "none seen here yet" : "latest confirmed sightings · iNaturalist"}</span>
         </div>
       )}
+      {!secret && sewageOn && sewageCount !== null && <p data-testid="map-sewage-hint" className="absolute bottom-48 left-1/2 z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#0B1724]/90 px-3 py-1.5 font-mono text-[10px] text-[#FCA5A5]">{sewageCount < 0 ? "sewage reports are out of reach right now" : sewageCount ? `${sewageCount} visitor sewage report${sewageCount === 1 ? "" : "s"} in the last 7 days` : "no sewage reported by visitors in the last 7 days"}</p>}
       {!secret && swellsOn && swellCount !== null && <p data-testid="map-swells-hint" className="absolute bottom-40 left-1/2 z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#0B1724]/90 px-3 py-1.5 font-mono text-[10px] text-[#FDBA74]">{swellCount < 0 ? "swell forecasts are out of reach right now" : `${swellCount} beaches with swells of 2.5 m or more this week · tap a ring`}</p>}
       {!secret && wrecksOn && wreckHint && <p data-testid="map-wreck-hint" className="absolute bottom-28 left-1/2 z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#0B1724]/90 px-3 py-1.5 font-mono text-[10px] text-[#C9DCEC]">{wreckHint === "zoom" ? "zoom in on a stretch of coast to see its shipwrecks" : wreckHint === "error" ? "shipwrecks are out of reach right now, try again in a moment" : "no shipwrecks mapped here yet"}</p>}
       {!secret && foodOn && foodHint && <p data-testid="map-food-hint" className="absolute bottom-36 left-1/2 z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#0B1724]/90 px-3 py-1.5 font-mono text-[10px] text-[#C9DCEC]">{foodHint === "zoom" ? "zoom in on a beach to see its cafés, pubs and restaurants" : "no cafés, pubs or restaurants mapped near beaches here"}</p>}

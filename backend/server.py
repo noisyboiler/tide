@@ -7155,6 +7155,51 @@ async def flag_sewage_report(rid: str, request: Request):
     return {"ok": True}
 
 
+@api.get("/sewage-reports/map")
+async def sewage_reports_map():
+    since = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+    return {"items": [{**sewage_out(r), "lat": r["lat"], "lon": r["lon"]} async for r in db.sewage_reports.find({"hidden": False, "created_at": {"$gt": since}}, {"_id": 0}).sort("created_at", -1).limit(500)]}
+
+
+def sport_rate(wind: float, gusts: float, wave: Optional[float], period: Optional[float]) -> dict:
+    gusty = (gusts or 0) - (wind or 0) > 20
+    out = {}
+    if wave is not None:
+        p = period or 0
+        out["surfing"] = 1 if wave < 0.4 else 2 if wave < 0.7 else 5 if wave <= 2.5 and p >= 9 else 4 if wave <= 3 and p >= 7 else 3 if wave <= 3.5 else 2
+        if wind > 30 and out["surfing"] > 2:
+            out["surfing"] -= 1
+    out["kitesurfing"] = max(1, (5 if 20 <= wind <= 38 else 3 if 15 <= wind < 20 or 38 < wind <= 48 else 1) - (1 if gusty else 0))
+    out["windsurfing"] = max(1, (5 if 22 <= wind <= 45 else 3 if 16 <= wind < 22 or 45 < wind <= 55 else 1) - (1 if gusty else 0))
+    calm = wave is None or wave < 0.4
+    out["paddleboarding"] = 5 if wind < 10 and calm else 4 if wind < 15 and (wave is None or wave < 0.6) else 2 if wind < 22 and (wave is None or wave < 0.9) else 1
+    out["kayaking"] = 5 if wind < 15 and calm else 4 if wind < 20 and (wave is None or wave < 0.8) else 2 if wind < 28 and (wave is None or wave < 1.2) else 1
+    return out
+
+
+@api.get("/beach-pages/{slug}/watersports")
+async def beach_watersports(slug: str):
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "lat": 1, "lon": 1, "inland": 1})
+    if not b:
+        raise HTTPException(404, "We couldn't find that beach")
+    w = await get_weather(b["lat"], b["lon"])
+    cur = w.get("current") or {}
+    c = None
+    if not b.get("inland"):
+        async with httpx.AsyncClient(timeout=15) as client:
+            c = await cached_conditions(client, b["lat"], b["lon"])
+    wave, period, temp = (c or {}).get("wave_height"), (c or {}).get("wave_period"), (c or {}).get("water_temp")
+    if b.get("inland") and temp is None:
+        try:
+            temp = (await lake_temp(lat=b["lat"], lon=b["lon"])).get("temp")
+        except HTTPException:
+            temp = None
+    wind, gusts = cur.get("wind") or 0, cur.get("gusts") or 0
+    suit = None if temp is None else "no wetsuit needed" if temp >= 22 else "shorty or 3/2 wetsuit" if temp >= 17 else "full 4/3 wetsuit" if temp >= 12 else "5/4 wetsuit, boots and gloves"
+    return {"ratings": sport_rate(wind, gusts, wave, period), "wind": wind, "gusts": gusts, "wind_dir": cur.get("wind_dir"), "wave": wave, "period": period,
+            "water_temp": temp, "wetsuit": suit, "saved_at": w.get("saved_at")}
+
+
 SEWAGE_NEWS: dict = {}
 
 
