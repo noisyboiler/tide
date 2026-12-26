@@ -278,6 +278,10 @@ export default function BeachPage() {
             <BookingLink name={b.name} area={b.area} lat={b.lat} lon={b.lon} slug={b.slug} />
           </div>
         </div>
+        <div data-testid="beach-page-water-top">
+          <BeachWater slug={b.slug} name={b.name} />
+          <BeachSewageReports slug={b.slug} name={b.name} />
+        </div>
         <SunsetCountdown slug={b.slug} />
         <NearestCam slug={b.slug} name={b.name} />
         {(nudeMode() || b.naturist) && <section data-testid="beach-page-naturist" className="relative z-20 mt-8 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[#FDBA74]/30 bg-[#0B1724]/80 px-5 py-4">
@@ -289,8 +293,6 @@ export default function BeachPage() {
           <DayTides b={b} />
           <Conditions b={b} />
         </div>
-        <BeachWater slug={b.slug} name={b.name} />
-        <BeachSewageReports slug={b.slug} name={b.name} />
         <Watersports slug={b.slug} />
         <BeachWeather lat={b.lat} lon={b.lon} name={b.name} />
         <BeachPlanner slug={b.slug} name={b.name} />

@@ -72,7 +72,7 @@ export function FavouriteButton({ b }: { b: Saved }) {
 function SurfAlerts({ favs }: { favs: Saved[] }) {
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
-  const [sports, setSports] = useState<string[]>(["surfing"]);
+  const [sports, setSports] = useState<string[]>(["sewage", "surfing"]);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const flip = (s: string) => setSports((x) => (x.includes(s) ? x.filter((y) => y !== s) : [...x, s]));
@@ -82,13 +82,13 @@ function SurfAlerts({ favs }: { favs: Saved[] }) {
       .then((r) => setMsg({ ok: true, text: r.status === "updated" ? "your alerts are updated" : "check your inbox and tap the link to switch your alerts on" }))
       .catch((e) => setMsg({ ok: false, text: e?.message || "couldn't sign you up, please try again" })).finally(() => setBusy(false));
   };
-  if (!open) return <button data-testid="surf-alerts-open" onClick={() => setOpen(true)} className="mt-2 flex items-center gap-1.5 font-mono text-[11px] text-[#67E8F9] hover:text-white"><Bell size={12} /> email me when these turn great for surfing or kitesurfing</button>;
+  if (!open) return <button data-testid="surf-alerts-open" onClick={() => setOpen(true)} className="mt-2 flex items-center gap-1.5 font-mono text-[11px] text-[#67E8F9] hover:text-white"><Bell size={12} /> email me about sewage and great surf at these beaches</button>;
   return (
     <div data-testid="surf-alerts-form" className="mt-3 rounded-2xl border border-[#22D3EE]/40 bg-[#06161A]/70 p-3">
-      <p className="text-sm text-[#C9DCEC]">we'll email you when any of your {favs.length} favourite beach{favs.length === 1 ? "" : "es"} turns <b>great</b> in daylight. at most one email per beach a day</p>
+      <p className="text-sm text-[#C9DCEC]">we'll email you when sewage is spilling or reported at any of your {favs.length} favourite beach{favs.length === 1 ? "" : "es"}, or when it turns <b>great</b> for your sport in daylight</p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        {["surfing", "kitesurfing"].map((s) => <button key={s} data-testid={`surf-alerts-${s}`} aria-pressed={sports.includes(s)} onClick={() => flip(s)}
-          className={`rounded-full border px-3 py-1 text-xs ${sports.includes(s) ? "border-[#22D3EE] bg-[#22D3EE]/15 text-[#A5F3FC]" : "border-[#1E3A57] text-[#C9DCEC]"}`}>{s}</button>)}
+        {["sewage", "surfing", "kitesurfing"].map((s) => <button key={s} data-testid={`surf-alerts-${s}`} aria-pressed={sports.includes(s)} onClick={() => flip(s)}
+          className={`rounded-full border px-3 py-1 text-xs ${sports.includes(s) ? "border-[#22D3EE] bg-[#22D3EE]/15 text-[#A5F3FC]" : "border-[#1E3A57] text-[#C9DCEC]"}`}>{s === "sewage" ? "sewage spills & reports" : s}</button>)}
         <input data-testid="surf-alerts-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="your email" className="min-h-9 min-w-0 flex-1 rounded-full border border-[#1E3A57] bg-[#070F18] px-3 text-sm outline-none focus:border-[#22D3EE]" />
         <button data-testid="surf-alerts-submit" disabled={busy || !sports.length || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())} onClick={send}
           className="min-h-9 rounded-full bg-[#22D3EE] px-4 text-sm font-semibold text-[#070F18] disabled:opacity-40">alert me</button>

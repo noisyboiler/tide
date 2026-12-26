@@ -190,6 +190,7 @@ export default function Landing() {
             </Link>
           </div>
           <div data-testid="home-column" className="flex w-full max-w-2xl flex-col [&>*]:w-full [&>*]:max-w-none">
+          {!focus && <div className="mt-8" data-testid="home-sewage-top"><SewageNews /><HomeSewage className="mt-3" /><SewageHotspots className="mt-3" /></div>}
           {!focus && <RecentBeaches className="mt-8" />}
           <BeachOfTheDay className="mt-10" picked={focus} />
           <WeatherNow focus={focus} className="mt-3" />
@@ -223,9 +224,6 @@ export default function Landing() {
           {!focus && <LovedLakeBeaches className="mt-3" />}
           {!focus && <LakeLeague className="mt-3" />}
           {!focus && <PartyBeaches className="mt-3" />}
-          {!focus && <SewageNews className="mt-3" />}
-          {!focus && <HomeSewage className="mt-3" />}
-          {!focus && <SewageHotspots className="mt-3" />}
           {!focus && <SupportersWall className="mt-3" />}
           {!focus && <WatersportsLeague className="mt-3" />}
           {!focus && <BigSwells className="mt-3" />}
