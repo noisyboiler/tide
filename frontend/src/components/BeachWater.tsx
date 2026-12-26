@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, Droplet, HelpCircle, Newspaper } from "lucide-react";
 import { api } from "../lib/api";
+import { SpillMonths } from "./SpillMonths";
 
 interface Spill { company: string; water: string | null; km: number; start: string | null; end: string | null }
 interface Water {
-  level: "danger" | "caution" | "ok" | "rated" | "clear" | "unknown"; year: number; km: number; spills_year: number; overflows: number; offline: number; rain: { flagged: boolean; warn: boolean; mm24: number | null; mm48: number | null; forecast: string | null } | null; monitored: boolean; spilling: Spill[]; recent: Spill[];
+  level: "danger" | "caution" | "ok" | "rated" | "clear" | "unknown"; year: number; km: number; spills_year: number; months?: number[]; overflows: number; offline: number; rain: { flagged: boolean; warn: boolean; mm24: number | null; mm48: number | null; forecast: string | null } | null; monitored: boolean; spilling: Spill[]; recent: Spill[];
   bathing: { name: string; cls: string | null; year: number | null; hist: [number, string][]; url: string | null; source: string; advice: string | null; latest_sample?: boolean } | null;
 }
 interface News { items: { title: string; url: string; source: string; date: string | null }[] }
@@ -72,6 +73,7 @@ export function BeachWater({ slug, name }: { slug: string; name: string }) {
         </p>
       )}
       {(w.spilling.length > 0 || w.recent.length > 0) && <ul className="mt-4 space-y-1">{w.spilling.map((s, i) => <SpillRow key={`n${i}`} s={s} now i={i} />)}{w.recent.map((s, i) => <SpillRow key={`r${i}`} s={s} now={false} i={i} />)}</ul>}
+      {w.monitored && w.overflows > 0 && w.months && <SpillMonths months={w.months} year={w.year} km={w.km} />}
       {w.monitored && (
         <p data-testid="beach-water-year" className="mt-3 text-xs text-[#8BA2B9]">
           {w.overflows ? `${w.overflows} storm overflow${w.overflows > 1 ? "s" : ""} within ${w.km} km${w.offline ? ` (${w.offline} offline)` : ""} · ${w.spills_year} spill${w.spills_year === 1 ? "" : "s"} seen in ${w.year} since Tide began tracking` : `no storm overflows within ${w.km} km`}

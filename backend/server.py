@@ -7211,7 +7211,7 @@ async def beach_swell_week(slug: str):
     key = f"swell-week:{b['lat']:.2f},{b['lon']:.2f}"
     saved = await db.cache.find_one({"_id": key})
     if saved and saved.get("at", 0) > time.time() - 3 * 3600:
-        return saved["data"]
+        return {**saved["data"], **surf_days(saved["data"]["points"])}
     p = {"latitude": round(b["lat"], 2), "longitude": round(b["lon"], 2), "forecast_days": 7, "timezone": "auto"}
     try:
         async with httpx.AsyncClient(timeout=15) as client:
@@ -7219,7 +7219,7 @@ async def beach_swell_week(slug: str):
             m = {} if b.get("inland") else (await client.get("https://marine-api.open-meteo.com/v1/marine", params={**p, "hourly": "wave_height,wave_period,wave_direction"})).json().get("hourly") or {}
     except (httpx.HTTPError, ValueError, KeyError):
         if saved:
-            return {**saved["data"], "saved_at": saved.get("iso")}
+            return {**saved["data"], **surf_days(saved["data"]["points"]), "saved_at": saved.get("iso")}
         raise HTTPException(503, "The swell forecast is taking a break, try again in a few minutes")
     mt = {t: i for i, t in enumerate(m.get("time") or [])}
     pts = []
@@ -7232,7 +7232,17 @@ async def beach_swell_week(slug: str):
                     "wave": g("wave_height"), "period": g("wave_period"), "wave_dir": g("wave_direction")})
     data = {"points": pts, "has_waves": any(x["wave"] is not None for x in pts)}
     await db.cache.update_one({"_id": key}, {"$set": {"data": data, "at": time.time(), "iso": now_iso()}}, upsert=True)
-    return data
+    return {**data, **surf_days(pts)}
+
+
+def surf_days(pts: list) -> dict:
+    days: dict = {}
+    for p in pts:
+        if p["wave"] is not None and 6 <= int(p["t"][11:13]) <= 18:
+            days.setdefault(p["t"][:10], []).append(sport_rate(p["wind"] or 0, p["gusts"] or 0, p["wave"], p["period"])["surfing"])
+    rated = {d: {"surf": max(r), "avg": round(sum(r) / len(r), 2)} for d, r in days.items()}
+    best = max(rated, key=lambda d: (rated[d]["surf"], rated[d]["avg"]), default=None)
+    return {"surf_days": rated, "best_surf": best if best and rated[best]["surf"] >= 3 else None}
 
 
 @api.get("/watersports-league")
@@ -8021,8 +8031,11 @@ async def water_near(lat: float, lon: float) -> dict:
     ofs = [o for o in await db.overflows.find({**near_box(lat, lon, SPILL_KM), "at": {"$gte": fresh}}, {"_id": 0}).to_list(500) if km_between(here, (o["lat"], o["lon"])) <= SPILL_KM]
     live = [o for o in ofs if o.get("status") in (0, 1)]
     year0 = datetime(now.year, 1, 1)
-    spills = [e for e in await db.overflow_events.find({**near_box(lat, lon, SPILL_KM), "start": {"$gte": year0}}, {"_id": 0, "lat": 1, "lon": 1}).to_list(5000)
+    spills = [e for e in await db.overflow_events.find({**near_box(lat, lon, SPILL_KM), "start": {"$gte": year0}}, {"_id": 0, "lat": 1, "lon": 1, "start": 1}).to_list(5000)
               if km_between(here, (e["lat"], e["lon"])) <= SPILL_KM]
+    months = [0] * now.month
+    for e in spills:
+        months[e["start"].month - 1] += 1
     def row(o):
         return {"company": o["company"], "water": o.get("water") or None, "km": round(km_between(here, (o["lat"], o["lon"])), 1), "start": iso(o.get("start")), "end": iso(o.get("end"))}
     spilling = sorted((row(o) for o in ofs if o.get("status") == 1), key=lambda r: r["km"])
@@ -8037,7 +8050,7 @@ async def water_near(lat: float, lon: float) -> dict:
     level = "danger" if spilling or (bw and (bw.get("advice") or bw.get("cls") == "Poor")) else "caution" if recent or (bw and bw.get("cls") == "Sufficient") \
         else "caution" if rain and rain["warn"] else "ok" if rated_ok and live else "rated" if rated_ok else "clear" if live else "unknown"
     return {"level": level, "bathing": bw and {k: bw.get(k) for k in ("name", "country", "cls", "year", "hist", "url", "source", "advice", "latest_sample")},
-            "spilling": spilling[:6], "recent": recent[:6], "spills_year": len(spills), "overflows": len(ofs), "offline": len(ofs) - len(live), "monitored": monitored, "rain": rain, "year": now.year, "km": SPILL_KM}
+            "spilling": spilling[:6], "recent": recent[:6], "spills_year": len(spills), "months": months, "overflows": len(ofs), "offline": len(ofs) - len(live), "monitored": monitored, "rain": rain, "year": now.year, "km": SPILL_KM}
 
 
 RAIN_CACHE: dict = {}
