@@ -1989,6 +1989,87 @@ async def lakes_osm_import() -> None:
     logger.info("lake osm import finished")
 
 
+COUNTRY_BEACH_Q = ('[out:json][timeout:180];area["ISO3166-1"="{cc}"][admin_level=2]->.a;'
+                   '(nwr["natural"="beach"](area.a);nwr["leisure"="beach_resort"](area.a);nwr["leisure"="bathing_place"](area.a););out tags center;')
+NOT_LAKE_BEACH = re.compile(r"(?i)pool|piscine|басс|баня|сауна|sauna|aqua ?park|аквапарк|water ?park|dashtak|namak|shōrazār|shorazar|kavir|salt")
+WD_BEACH_Q = 'SELECT ?i ?l ?c WHERE {{ ?i wdt:P31 wd:Q40080; wdt:P17 ?k; wdt:P625 ?c. ?k wdt:P297 "{cc}". ?i rdfs:label ?l. FILTER(LANG(?l)="en") }} LIMIT 400'
+
+
+async def wikidata_country_beaches(client: httpx.AsyncClient, cc: str) -> list:
+    try:
+        r = await client.get("https://query.wikidata.org/sparql", params={"query": WD_BEACH_Q.format(cc=cc), "format": "json"})
+        rows = r.json()["results"]["bindings"]
+    except (httpx.HTTPError, ValueError, KeyError):
+        return []
+    out = []
+    for b in rows:
+        m = re.match(r"Point\(([-\d.]+) ([-\d.]+)\)", b["c"]["value"])
+        if m:
+            if re.search(r"(?i)beach|plage|playa|praia|strand|spiaggia|пляж|plaj", b["l"]["value"]):
+                out.append({"name": b["l"]["value"][:120], "lat": float(m.group(2)), "lon": float(m.group(1))})
+    return out
+
+
+async def missing_country_beaches() -> dict:
+    import pycountry
+    places = Places()
+    names = {c["name"] for c in (await beach_pages(country="", region=""))["countries"]}
+    report = {}
+    async with httpx.AsyncClient(timeout=200, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool)"}) as client:
+        for c in without_beaches(names):
+            hit = pycountry.countries.get(common_name=c["name"]) or pycountry.countries.get(name=c["name"])
+            if not hit:
+                try:
+                    hit = pycountry.countries.search_fuzzy(c["name"])[0]
+                except LookupError:
+                    continue
+            cc = hit.alpha_2
+            try:
+                els = await overpass_bulk(client, (0, 0, 0, 0), 0, COUNTRY_BEACH_Q.replace("{cc}", cc).replace("{b}", ""))
+            except (httpx.HTTPError, OverpassTooBig) as exc:
+                logger.info("country beaches %s: %s", cc, exc)
+                els = []
+            rows, seen = [], set()
+            for e in els:
+                tags = e.get("tags", {})
+                name = (tags.get("name:en") or tags.get("name") or "").strip()
+                lat, lon = (e.get("lat"), e.get("lon")) if e["type"] == "node" else ((e.get("center") or {}).get("lat"), (e.get("center") or {}).get("lon"))
+                if lat is None or tags.get("access") == "private" or re.search(r"(?i)naturist|nudist|\bfkk\b", name) or NOT_LAKE_BEACH.search(name) or NOT_BEACH.search(name) or tags.get("sport") == "beachvolleyball" or tags.get("leisure") == "swimming_pool":
+                    continue
+                if name.lower() in GENERIC_BEACH or name.lower() == "пляж":
+                    name = ""
+                rows.append({"name": name[:120], "lat": lat, "lon": lon})
+            rows += await wikidata_country_beaches(client, cc)
+            fresh = []
+            for r in rows:
+                k = (r["name"].lower(), round(r["lat"], 2), round(r["lon"], 2))
+                if k in seen or any(abs(r["lat"] - f["lat"]) < 0.003 and abs(r["lon"] - f["lon"]) < 0.003 for f in fresh):
+                    continue
+                seen.add(k)
+                if not await is_known_beach(r):
+                    fresh.append({**r, "inland": True})
+            if fresh:
+                for r, area in zip(fresh, await places.areas([(r["lat"], r["lon"]) for r in fresh])):
+                    r["area"] = area
+                    if not r["name"]:
+                        r["name"], r["unnamed"] = f"Beach near {area.split(',')[0].strip() or 'the lake'}", True
+                await remember_beaches(fresh, fetch=False)
+            report[c["name"]] = {"osm": len(els), "added": len(fresh)}
+            logger.info("country beaches %s: %s", c["name"], report[c["name"]])
+            await asyncio.sleep(2)
+    PLACES_CACHE.clear()
+    BEACH_COUNT.clear()
+    return report
+
+
+async def missing_country_beaches_once() -> None:
+    await asyncio.sleep(120)
+    if await db.seed_runs.find_one({"run": "missing-country-beaches-2026-12"}):
+        return
+    report = await missing_country_beaches()
+    await db.seed_runs.update_one({"run": "missing-country-beaches-2026-12"}, {"$set": {"report": report, "created_at": now_iso()}}, upsert=True)
+
+
 LAKE_LEAGUE: dict = {}
 
 
@@ -8708,6 +8789,7 @@ async def startup():
     spawn(payments.sync_catalog_on_startup())
     spawn(surf_alert_loop())
     spawn(fix_country_names())
+    spawn(missing_country_beaches_once())
     spawn(fix_areas())
     spawn(hide_non_beaches())
     spawn(restore_inland())
