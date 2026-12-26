@@ -1431,7 +1431,7 @@ def slugify(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", plain.lower()).strip("-")[:70] or "beach"
 
 
-from un_countries import clean_area, country_status, ALIASES, TAILS
+from un_countries import clean_area, country_status, without_beaches, ALIASES, TAILS
 
 OLD_COUNTRY_SLUGS = {slugify(k) for k in ALIASES} | {slugify(k.split(",")[-1]) for k, _ in TAILS} | {"abkhazia"}
 
@@ -2264,7 +2264,7 @@ async def beach_pages(country: str = Query(default="", max_length=80), region: s
         PLACES_CACHE.clear()
         PLACES_CACHE[hour] = sorted(countries.values(), key=lambda c: c["name"])
     places = PLACES_CACHE[hour]
-    return {"items": [], "popular": popular, "countries": places, "total": sum(c["count"] for c in places)}
+    return {"items": [], "popular": popular, "countries": places, "total": sum(c["count"] for c in places), "without": without_beaches({c["name"] for c in places})}
 
 
 @api.get("/beach-pins")

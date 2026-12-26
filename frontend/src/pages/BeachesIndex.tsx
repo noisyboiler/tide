@@ -61,6 +61,22 @@ function Warmest({ warm }: { warm: Highlights["warmest"] }) {
   );
 }
 
+interface NoBeach { name: string; landlocked: boolean; observer: boolean }
+
+function WithoutBeaches({ list }: { list: NoBeach[] }) {
+  if (!list.length) return null;
+  return (
+    <section data-testid="countries-without-beaches" className="mt-14">
+      <h2 className="font-display text-2xl font-semibold">countries without beaches <span className="font-mono text-xs text-[#8BA2B9]">{list.length}</span></h2>
+      <p className="mt-1 text-xs text-[#8BA2B9]">UN member and observer states with no beaches on Tide yet. most have no coast, but some lakes and rivers may have beaches we haven't found</p>
+      <ul className="mt-5 flex flex-wrap gap-2">{list.map((c) => (
+        <li key={c.name} data-testid={`no-beach-country-${c.name.toLowerCase().replace(/[^a-z]+/g, "-")}`} className="rounded-full border border-[#1E3A57] bg-[#0B1724]/70 px-3 py-1.5 text-sm text-[#C9DCEC]">
+          {c.name}{c.landlocked && <span className="ml-1.5 font-mono text-[10px] text-[#8BA2B9]">landlocked</span>}{c.observer && <span className="ml-1.5 font-mono text-[10px] text-[#8BA2B9]">UN observer</span>}
+        </li>))}</ul>
+    </section>
+  );
+}
+
 function Countries({ places }: { places: Place[] }) {
   const un = places.filter((c) => c.status !== "territory");
   const other = places.filter((c) => c.status === "territory" && c.slug);
@@ -103,11 +119,12 @@ function PlaceGrid({ places }: { places: Place[] }) {
 
 export default function BeachesIndex() {
   const [places, setPlaces] = useState<Place[] | null>(null);
+  const [without, setWithout] = useState<NoBeach[]>([]);
   const [total, setTotal] = useState(0);
   const [popular, setPopular] = useState<Item[]>([]);
   const [hl, setHl] = useState<Highlights>({ warmest: [], top_scores: [] });
   useEffect(() => {
-    api<{ countries: Place[]; popular: Item[]; total: number }>("/beach-pages").then((r) => { setPlaces(r.countries); setPopular(r.popular); setTotal(r.total); }).catch(() => setPlaces([]));
+    api<{ countries: Place[]; popular: Item[]; total: number; without?: NoBeach[] }>("/beach-pages").then((r) => { setPlaces(r.countries); setWithout(r.without || []); setPopular(r.popular); setTotal(r.total); }).catch(() => setPlaces([]));
     api<Highlights>("/beach-highlights").then(setHl).catch(() => {});
   }, []);
   usePageMeta("Beach tide times around the world · Tide", "Tide times, sea temperature, waves and the best time to swim for beaches around the world.", "/beaches");
@@ -136,7 +153,7 @@ export default function BeachesIndex() {
         )}
         <SwimScores top={hl.top_scores} />
         <Warmest warm={hl.warmest} />
-        {places === null ? <p className="mt-10 text-sm text-[#8BA2B9]">looking along the coast…</p> : <Countries places={places} />}
+        {places === null ? <p className="mt-10 text-sm text-[#8BA2B9]">looking along the coast…</p> : <><Countries places={places} /><WithoutBeaches list={without} /></>}
       </div>
     </div>
   );

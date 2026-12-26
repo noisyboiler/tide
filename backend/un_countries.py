@@ -67,3 +67,15 @@ def country_status(name: str) -> dict:
     if name in UN_OBSERVERS:
         return {"status": "observer"}
     return {"status": "territory", **({"of": TERRITORY_OF[name]} if name in TERRITORY_OF else {})}
+
+LANDLOCKED = {
+    "Afghanistan", "Andorra", "Armenia", "Austria", "Azerbaijan", "Belarus", "Bhutan", "Bolivia", "Botswana", "Burkina Faso", "Burundi",
+    "Central African Republic", "Chad", "Czechia", "Eswatini", "Ethiopia", "Hungary", "Kazakhstan", "Kyrgyzstan", "Laos", "Lesotho",
+    "Liechtenstein", "Luxembourg", "Malawi", "Mali", "Moldova", "Mongolia", "Nepal", "Niger", "North Macedonia", "Paraguay", "Rwanda",
+    "San Marino", "Serbia", "Slovakia", "South Sudan", "Switzerland", "Tajikistan", "Turkmenistan", "Uganda", "Uzbekistan", "Vatican City",
+    "Zambia", "Zimbabwe",
+}
+
+
+def without_beaches(names: set) -> list:
+    return [{"name": n, "landlocked": n in LANDLOCKED, "observer": n in UN_OBSERVERS} for n in sorted((UN_MEMBERS | UN_OBSERVERS) - names)]
