@@ -7,6 +7,7 @@ import { FeedLimits } from "./components/FeedLimits";
 import LakePage from "./pages/LakePage";
 import { SurfBanner } from "./components/SurfBanner";
 import { TrustpilotFooter } from "./components/TrustpilotFooter";
+import { HeaderShare, MobileShare } from "./components/HeaderShare";
 import { useEffect, useState } from "react";
 import SpeciesSearch from "./pages/SpeciesSearch";
 import StoryArchive from "./pages/StoryArchive";
@@ -105,7 +106,10 @@ function FloatingSearch() {
   return (
     <div data-testid="floating-search"
       className={`sticky top-0 z-40 flex justify-center bg-[#070F18]/80 px-3 pb-2 pt-6 backdrop-blur-md transition-transform duration-300 ${hide ? "max-md:-translate-y-full" : ""} md:fixed md:left-1/2 md:top-3 md:-translate-x-1/2 md:bg-transparent md:p-0 md:backdrop-blur-none`}>
-      <BeachSearch go className="w-full max-w-md md:w-[min(30rem,40vw)]" />
+      <div className="flex w-full max-w-md items-center gap-2 md:w-auto md:max-w-none">
+        <BeachSearch go className="w-full max-w-md md:w-[min(30rem,40vw)]" />
+        <MobileShare />
+      </div>
     </div>
   );
 }
@@ -119,6 +123,7 @@ export default function App() {
         </span>
         <ScrollToTop />
         <FloatingSearch />
+        <HeaderShare searchPages={SEARCH_PAGES} />
         <Breadcrumbs />
         <PageContents />
         <SecretWords />
