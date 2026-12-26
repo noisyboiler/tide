@@ -1,4 +1,4 @@
-import { SewageLayer } from "../components/MapSewage";
+import { SewageLayer, SpillLeagueLayer } from "../components/MapSewage";
 import { SwellLayer } from "../components/MapSwells";
 import { CAM_CATEGORIES } from "../lib/camCategories";
 import { setNudeMode } from "../lib/secret";
@@ -215,6 +215,7 @@ export default function ExploreMap() {
   const [wrecksOn, setWrecksOn] = useState(false);
   const [swellsOn, setSwellsOn] = useState(false);
   const [sewageOn, setSewageOn] = useState(false);
+  const [spillsOn, setSpillsOn] = useState(false);
   const [sewageCount, setSewageCount] = useState<number | null>(null);
   const [swellCount, setSwellCount] = useState<number | null>(null);
   const [wildOn, setWildOn] = useState(false);
@@ -371,6 +372,10 @@ export default function ExploreMap() {
             className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${sewageOn ? "border-[#EF4444] bg-[#EF4444] text-white" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#EF4444]"}`}>
             <span className="h-2 w-2 rounded-full bg-[#EF4444] ring-1 ring-white" /> sewage reports
           </button>
+          <button data-testid="map-spill-league-toggle" onClick={() => setSpillsOn((v) => !v)} aria-pressed={spillsOn} aria-label="Show the worst spill league beaches"
+            className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${spillsOn ? "border-[#B91C1C] bg-[#B91C1C] text-white" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#B91C1C]"}`}>
+            <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-[#B91C1C] font-mono text-[8px] font-bold text-white ring-1 ring-white">1</span> worst spills
+          </button>
           <button data-testid="map-swells-toggle" onClick={() => setSwellsOn((v) => !v)} aria-pressed={swellsOn} aria-label="Show this week's biggest swells"
             className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${swellsOn ? "border-[#F97316] bg-[#F97316] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#F97316]"}`}>
             <Waves size={13} /> big swells
@@ -422,6 +427,7 @@ export default function ExploreMap() {
         {!secret && wrecksOn && <WreckLayer onHint={setWreckHint} />}
         {!secret && swellsOn && <SwellLayer onCount={setSwellCount} />}
         {!secret && sewageOn && <SewageLayer onCount={setSewageCount} />}
+        {!secret && spillsOn && <SpillLeagueLayer />}
         {!secret && wildOn && <WildlifeLayer onHint={setWildHint} />}
         {!secret && eventsOn && <EventsLayer onPick={(x) => navigate(`/beach/${x.slug}`)} onSearching={setEvSearch} />}
         {!secret && pins.photos && placed.map((p) => (

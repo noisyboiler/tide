@@ -72,7 +72,7 @@ export function FavouriteButton({ b }: { b: Saved }) {
 function SurfAlerts({ favs }: { favs: Saved[] }) {
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
-  const [sports, setSports] = useState<string[]>(["sewage", "rain", "surfing"]);
+  const [sports, setSports] = useState<string[]>(["sewage", "rain", "digest", "surfing"]);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const flip = (s: string) => setSports((x) => (x.includes(s) ? x.filter((y) => y !== s) : [...x, s]));
@@ -85,10 +85,10 @@ function SurfAlerts({ favs }: { favs: Saved[] }) {
   if (!open) return <button data-testid="surf-alerts-open" onClick={() => setOpen(true)} className="mt-2 flex items-center gap-1.5 font-mono text-[11px] text-[#67E8F9] hover:text-white"><Bell size={12} /> email me about sewage, heavy rain and great surf at these beaches</button>;
   return (
     <div data-testid="surf-alerts-form" className="mt-3 rounded-2xl border border-[#22D3EE]/40 bg-[#06161A]/70 p-3">
-      <p className="text-sm text-[#C9DCEC]">we'll email you when sewage is spilling or reported, or heavy rain that can set off spills is on the way, at any of your {favs.length} favourite beach{favs.length === 1 ? "" : "es"}, or when it turns <b>great</b> for your sport in daylight. surfers also get a heads-up the evening before the week's best surf day</p>
+      <p className="text-sm text-[#C9DCEC]">we'll email you when sewage is spilling or reported, or heavy rain that can set off spills is on the way, at any of your {favs.length} favourite beach{favs.length === 1 ? "" : "es"}, or when it turns <b>great</b> for your sport in daylight. surfers also get a heads-up the evening before the week's best surf day, and the Sunday roundup sums up the week's surf, rain and sewage</p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        {["sewage", "rain", "surfing", "kitesurfing"].map((s) => <button key={s} data-testid={`surf-alerts-${s}`} aria-pressed={sports.includes(s)} onClick={() => flip(s)}
-          className={`rounded-full border px-3 py-1 text-xs ${sports.includes(s) ? "border-[#22D3EE] bg-[#22D3EE]/15 text-[#A5F3FC]" : "border-[#1E3A57] text-[#C9DCEC]"}`}>{s === "sewage" ? "sewage spills & reports" : s === "rain" ? "heavy rain warnings" : s}</button>)}
+        {["sewage", "rain", "digest", "surfing", "kitesurfing"].map((s) => <button key={s} data-testid={`surf-alerts-${s}`} aria-pressed={sports.includes(s)} onClick={() => flip(s)}
+          className={`rounded-full border px-3 py-1 text-xs ${sports.includes(s) ? "border-[#22D3EE] bg-[#22D3EE]/15 text-[#A5F3FC]" : "border-[#1E3A57] text-[#C9DCEC]"}`}>{s === "sewage" ? "sewage spills & reports" : s === "rain" ? "heavy rain warnings" : s === "digest" ? "Sunday roundup" : s}</button>)}
         <input data-testid="surf-alerts-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="your email" className="min-h-9 min-w-[200px] flex-1 rounded-full border border-[#1E3A57] bg-[#070F18] px-3 text-sm outline-none focus:border-[#22D3EE]" />
         <button data-testid="surf-alerts-submit" disabled={busy || !sports.length || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())} onClick={send}
           className="min-h-9 rounded-full bg-[#22D3EE] px-4 text-sm font-semibold text-[#070F18] disabled:opacity-40">alert me</button>

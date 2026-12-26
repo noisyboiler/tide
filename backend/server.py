@@ -7369,7 +7369,7 @@ async def sewage_hotspots():
 class SurfAlertIn(BaseModel):
     email: str = Field(min_length=5, max_length=120, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
     slugs: list[str] = Field(min_length=1, max_length=20)
-    sports: list[str] = Field(min_length=1, max_length=4)
+    sports: list[str] = Field(min_length=1, max_length=5)
 
 
 def alert_mail(body: str) -> str:
@@ -7379,7 +7379,7 @@ def alert_mail(body: str) -> str:
 
 @api.post("/surf-alerts")
 async def subscribe_surf_alerts(body: SurfAlertIn, request: Request):
-    sports = [x for x in body.sports if x in ("surfing", "kitesurfing", "sewage", "rain")]
+    sports = [x for x in body.sports if x in ("surfing", "kitesurfing", "sewage", "rain", "digest")]
     slugs = [x for x in body.slugs if re.fullmatch(r"[a-z0-9-]{1,120}", x)]
     beaches = await db.beaches.find({"slug": {"$in": slugs}, "naturist": {"$ne": True}}, {"_id": 0, "slug": 1, "name": 1}).to_list(20)
     if not sports or not beaches:
@@ -7405,8 +7405,8 @@ async def subscribe_surf_alerts(body: SurfAlertIn, request: Request):
 
 
 def alert_what(sports: list) -> str:
-    parts = [f"when {' or '.join(x for x in sports if x != 'sewage')} turns great"] if set(sports) - {"sewage"} else []
-    return " and ".join(parts + (["when sewage is spilling or reported"] if "sewage" in sports else []) + (["before heavy rain that can set off sewage spills"] if "rain" in sports else []))
+    parts = [f"when {' or '.join(x for x in sports if x in ('surfing', 'kitesurfing'))} turns great"] if {"surfing", "kitesurfing"} & set(sports) else []
+    return " and ".join(parts + (["when sewage is spilling or reported"] if "sewage" in sports else []) + (["before heavy rain that can set off sewage spills"] if "rain" in sports else []) + (["a Sunday roundup of the week"] if "digest" in sports else []))
 
 
 def alert_page(title: str, text: str) -> HTMLResponse:
@@ -7491,7 +7491,7 @@ async def surf_alert_run() -> None:
                     except HTTPException:
                         pass
             w = rated[slug]
-            for sport in [x for x in sub["sports"] if x != "sewage"]:
+            for sport in [x for x in sub["sports"] if x in ("surfing", "kitesurfing")]:
                 key = f"{slug}|{sport}"
                 if w and w["ratings"].get(sport, 0) >= 5 and (sub.get("sent") or {}).get(key, 0) < time.time() - 20 * 3600:
                     hits.append((slug, sport, w))
@@ -7622,11 +7622,92 @@ async def best_surf_run() -> None:
             logger.info("best surf email: %s", exc)
 
 
+async def rain_week(lat: float, lon: float) -> Optional[dict]:
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            d = (await client.get("https://api.open-meteo.com/v1/forecast", params={"latitude": round(lat, 2), "longitude": round(lon, 2), "daily": "precipitation_sum",
+                                                                                    "past_days": 7, "forecast_days": 7, "timezone": "auto"})).json()["daily"]
+    except (httpx.HTTPError, ValueError, KeyError):
+        return None
+    v = [x or 0 for x in d["precipitation_sum"]]
+    wet = max(range(7, len(v)), key=lambda i: v[i], default=None)
+    return {"past": round(sum(v[:7]), 1), "next": round(sum(v[7:]), 1), "wettest": wet is not None and v[wet] >= 5 and d["time"][wet], "wettest_mm": wet is not None and round(v[wet], 1)}
+
+
+async def digest_beach(slug: str) -> Optional[dict]:
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "name": 1, "lat": 1, "lon": 1, "inland": 1})
+    if not b:
+        return None
+    here = (b["lat"], b["lon"])
+    week = datetime.now(timezone.utc) - timedelta(days=7)
+    spills = [e for e in await db.overflow_events.find({**near_box(b["lat"], b["lon"], SPILL_KM), "start": {"$gte": week.replace(tzinfo=None)}}, {"_id": 0, "lat": 1, "lon": 1}).to_list(500)
+              if km_between(here, (e["lat"], e["lon"])) <= SPILL_KM]
+    wq = await water_near(b["lat"], b["lon"])
+    reps = await db.sewage_reports.count_documents({"slug": slug, "hidden": False, "created_at": {"$gt": week.isoformat()}})
+    surf = None
+    if not b.get("inland"):
+        try:
+            wk = await beach_swell_week(slug)
+            if wk.get("has_waves"):
+                surf = {"best": wk.get("best_surf"), "word": wk.get("best_surf") and SURF_WORD[wk["surf_days"][wk["best_surf"]]["surf"]],
+                        "max": max(p["wave"] for p in wk["points"] if p["wave"] is not None)}
+        except HTTPException:
+            pass
+    return {"slug": slug, "name": b["name"], "spills": len(spills), "spilling": len(wq.get("spilling") or []), "monitored": wq.get("monitored"), "reports": reps,
+            "rating": (wq.get("bathing") or {}).get("cls"), "rain": await rain_week(b["lat"], b["lon"]), "surf": surf, "lon": b["lon"]}
+
+
+def digest_row(d: dict, origin: str) -> str:
+    day = lambda iso: datetime.fromisoformat(iso).strftime("%A")
+    bits = []
+    if d["surf"]:
+        bits.append(f'<b>Surf:</b> waves up to {d["surf"]["max"]:.1f} m this week' + (f', best on {day(d["surf"]["best"])} ({d["surf"]["word"]})' if d["surf"]["best"] else ", no good surf days forecast"))
+    if d["rain"]:
+        r = d["rain"]
+        bits.append(f'<b>Rain:</b> {r["past"]} mm last week, {r["next"]} mm forecast this week' + (f', wettest {day(r["wettest"])} ({r["wettest_mm"]} mm)' if r["wettest"] else ""))
+    sew = []
+    if d["spilling"]:
+        sew.append(f'{d["spilling"]} overflow{"s" if d["spilling"] > 1 else ""} spilling right now')
+    if d["monitored"]:
+        sew.append(f'{d["spills"]} spill{"" if d["spills"] == 1 else "s"} within {SPILL_KM} km in the last 7 days')
+    if d["reports"]:
+        sew.append(f'{d["reports"]} visitor report{"" if d["reports"] == 1 else "s"}')
+    if d["rating"]:
+        sew.append(f'official rating {d["rating"]}')
+    bits.append("<b>Sewage:</b> " + (", ".join(sew) if sew else "no sewage reported by visitors this week, no live overflow data here"))
+    return (f'<h3 style="margin:18px 0 4px"><a href="{origin}/beach/{d["slug"]}" style="color:#0E7490">{html.escape(d["name"])}</a></h3>'
+            + "".join(f'<p style="margin:2px 0">{x}</p>' for x in bits))
+
+
+async def digest_run() -> None:
+    now = datetime.now(timezone.utc)
+    async for sub in db.surf_alerts.find({"confirmed": True, "sports": "digest"}, {"_id": 0}):
+        first = await db.beaches.find_one({"slug": sub["slugs"][0]}, {"_id": 0, "lon": 1}) if sub["slugs"] else None
+        local = now + timedelta(hours=round((first or {}).get("lon", 0) / 15))
+        key = f"digest|{local.date().isoformat()}"
+        if local.weekday() != 6 or not 8 <= local.hour <= 11 or key in (sub.get("sent") or {}):
+            continue
+        rows = [d for d in [await digest_beach(s_) for s_ in sub["slugs"][:10]] if d]
+        if not rows:
+            continue
+        origin = sub.get("origin") or SITE
+        stop = f"{origin}/api/surf-alerts/stop?token={sub['token']}"
+        try:
+            await send_email(to=[sub["email"]], subject=f"Your Tide week: {rows[0]['name']}" + (f" and {len(rows) - 1} more" if len(rows) > 1 else ""),
+                             idempotency_key=f"digest-{sub['token']}-{local.date().isoformat()}",
+                             html=alert_mail("<p>Your Sunday roundup for your favourite beaches:</p>" + "".join(digest_row(d, origin) for d in rows)
+                                             + "<p style=\"font-size:12px;margin-top:18px\">Surf and rain from Open-Meteo forecasts, sewage from water companies' live overflow feeds and Tide visitors. Visitor reports are not official readings.</p>"
+                                             f'<p style="font-size:12px"><a href="{html.escape(stop)}">Stop these emails</a></p>'))
+            await db.surf_alerts.update_one({"email": sub["email"]}, {"$set": {f"sent.{key}": time.time()}})
+        except Exception as exc:
+            logger.info("digest email: %s", exc)
+
+
 async def surf_alert_loop() -> None:
     await asyncio.sleep(120)
     n = 0
     while True:
-        for run in ([surf_alert_run, rain_alert_run] if n % 3 == 0 else []) + [sewage_alert_run, best_surf_run]:
+        for run in ([surf_alert_run, rain_alert_run] if n % 3 == 0 else []) + [sewage_alert_run, best_surf_run, digest_run]:
             try:
                 await run()
             except Exception as exc:
@@ -8200,7 +8281,7 @@ async def build_spill_league() -> None:
             kept.append(r)
         if len(kept) == 20:
             break
-    rows = [{k: v for k, v in r.items() if k not in ("lat", "lon")} for r in kept]
+    rows = kept
     since = (await db.cache.find_one({"_id": "spill-tracking"}) or {}).get("since")
     if not since:
         since = datetime.now(timezone.utc).date().isoformat()
