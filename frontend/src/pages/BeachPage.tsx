@@ -1,4 +1,5 @@
 import { Watersports } from "../components/Watersports";
+import { SwellWeek } from "../components/SwellWeek";
 import { BeachSewageReports } from "../components/SewageReports";
 import { BookingLink } from "../components/BookingLink";
 import { SunsetCountdown } from "../components/SunsetCountdown";
@@ -294,6 +295,7 @@ export default function BeachPage() {
           <Conditions b={b} />
         </div>
         <Watersports slug={b.slug} />
+        <SwellWeek slug={b.slug} />
         <BeachWeather lat={b.lat} lon={b.lon} name={b.name} />
         <BeachPlanner slug={b.slug} name={b.name} />
         <BeachAccess slug={b.slug} />

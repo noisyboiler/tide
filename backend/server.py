@@ -7203,6 +7203,38 @@ async def beach_watersports(slug: str):
             "water_temp": temp, "wetsuit": suit, "saved_at": w.get("saved_at")}
 
 
+@api.get("/beach-pages/{slug}/swell-week")
+async def beach_swell_week(slug: str):
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "lat": 1, "lon": 1, "inland": 1})
+    if not b:
+        raise HTTPException(404, "We couldn't find that beach")
+    key = f"swell-week:{b['lat']:.2f},{b['lon']:.2f}"
+    saved = await db.cache.find_one({"_id": key})
+    if saved and saved.get("at", 0) > time.time() - 3 * 3600:
+        return saved["data"]
+    p = {"latitude": round(b["lat"], 2), "longitude": round(b["lon"], 2), "forecast_days": 7, "timezone": "auto"}
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            w = (await client.get("https://api.open-meteo.com/v1/forecast", params={**p, "hourly": "wind_speed_10m,wind_gusts_10m,wind_direction_10m"})).json()["hourly"]
+            m = {} if b.get("inland") else (await client.get("https://marine-api.open-meteo.com/v1/marine", params={**p, "hourly": "wave_height,wave_period,wave_direction"})).json().get("hourly") or {}
+    except (httpx.HTTPError, ValueError, KeyError):
+        if saved:
+            return {**saved["data"], "saved_at": saved.get("iso")}
+        raise HTTPException(503, "The swell forecast is taking a break, try again in a few minutes")
+    mt = {t: i for i, t in enumerate(m.get("time") or [])}
+    pts = []
+    for i, t in enumerate(w["time"]):
+        if int(t[11:13]) % 3:
+            continue
+        j = mt.get(t)
+        g = lambda k: m[k][j] if j is not None and m.get(k) and m[k][j] is not None else None
+        pts.append({"t": t, "wind": w["wind_speed_10m"][i], "gusts": w["wind_gusts_10m"][i], "wind_dir": w["wind_direction_10m"][i],
+                    "wave": g("wave_height"), "period": g("wave_period"), "wave_dir": g("wave_direction")})
+    data = {"points": pts, "has_waves": any(x["wave"] is not None for x in pts)}
+    await db.cache.update_one({"_id": key}, {"$set": {"data": data, "at": time.time(), "iso": now_iso()}}, upsert=True)
+    return data
+
+
 @api.get("/watersports-league")
 async def watersports_league():
     saved = await db.cache.find_one({"_id": "ws-league"})
@@ -7337,7 +7369,7 @@ def alert_mail(body: str) -> str:
 
 @api.post("/surf-alerts")
 async def subscribe_surf_alerts(body: SurfAlertIn, request: Request):
-    sports = [x for x in body.sports if x in ("surfing", "kitesurfing", "sewage")]
+    sports = [x for x in body.sports if x in ("surfing", "kitesurfing", "sewage", "rain")]
     slugs = [x for x in body.slugs if re.fullmatch(r"[a-z0-9-]{1,120}", x)]
     beaches = await db.beaches.find({"slug": {"$in": slugs}, "naturist": {"$ne": True}}, {"_id": 0, "slug": 1, "name": 1}).to_list(20)
     if not sports or not beaches:
@@ -7364,7 +7396,7 @@ async def subscribe_surf_alerts(body: SurfAlertIn, request: Request):
 
 def alert_what(sports: list) -> str:
     parts = [f"when {' or '.join(x for x in sports if x != 'sewage')} turns great"] if set(sports) - {"sewage"} else []
-    return " and ".join(parts + (["when sewage is spilling or reported"] if "sewage" in sports else []))
+    return " and ".join(parts + (["when sewage is spilling or reported"] if "sewage" in sports else []) + (["before heavy rain that can set off sewage spills"] if "rain" in sports else []))
 
 
 def alert_page(title: str, text: str) -> HTMLResponse:
@@ -7469,11 +7501,75 @@ async def surf_alert_run() -> None:
             logger.info("surf alert email: %s", exc)
 
 
+RAIN_MM, RAIN_PEAK = 15, 6
+
+
+async def rain_ahead(lat: float, lon: float) -> Optional[dict]:
+    async with httpx.AsyncClient(timeout=10) as client:
+        r = await client.get("https://api.open-meteo.com/v1/forecast", params={"latitude": round(lat, 2), "longitude": round(lon, 2), "hourly": "precipitation", "forecast_days": 3, "timezone": "auto"})
+    h = r.json()["hourly"]
+    now = (datetime.now(timezone.utc) + timedelta(seconds=r.json().get("utc_offset_seconds", 0))).strftime("%Y-%m-%dT%H:00")
+    nxt = [(t, v or 0) for t, v in zip(h["time"], h["precipitation"]) if t >= now][:36]
+    if not nxt:
+        return None
+    peak = max(nxt, key=lambda x: x[1])
+    start = next((t for t, v in nxt if v >= 1), peak[0])
+    return {"mm": round(sum(v for _, v in nxt), 1), "peak": round(peak[1], 1), "start": start}
+
+
+def rain_when(iso: str) -> str:
+    t = datetime.fromisoformat(iso)
+    return t.strftime("%A from about %H:00")
+
+
+async def rain_alert_run() -> None:
+    lock = await db.cache.find_one_and_update({"_id": "rain-alert-lock", "at": {"$lt": time.time() - 2.5 * 3600}}, {"$set": {"at": time.time()}})
+    if lock is None and await db.cache.find_one({"_id": "rain-alert-lock"}):
+        return
+    if lock is None:
+        await db.cache.update_one({"_id": "rain-alert-lock"}, {"$set": {"at": time.time()}}, upsert=True)
+    seen: dict = {}
+    async for sub in db.surf_alerts.find({"confirmed": True, "sports": "rain"}, {"_id": 0}):
+        hits = []
+        for slug in sub["slugs"]:
+            if (sub.get("sent") or {}).get(f"{slug}|rain", 0) > time.time() - 36 * 3600:
+                continue
+            if slug not in seen:
+                seen[slug] = None
+                b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "name": 1, "lat": 1, "lon": 1})
+                if b:
+                    try:
+                        rain = await rain_ahead(b["lat"], b["lon"])
+                    except (httpx.HTTPError, ValueError, KeyError):
+                        rain = None
+                    if rain and (rain["mm"] >= RAIN_MM or rain["peak"] >= RAIN_PEAK):
+                        wq = await water_near(b["lat"], b["lon"])
+                        seen[slug] = {**rain, "name": b["name"], "overflows": wq.get("overflows") or 0, "km": wq.get("km")}
+            if seen[slug]:
+                hits.append((slug, seen[slug]))
+        if not hits:
+            continue
+        origin = sub.get("origin") or SITE
+        rows = "".join(f'<li><a href="{origin}/beach/{s_}">{html.escape(r["name"])}</a>: <b>{r["mm"]} mm of rain</b> expected in the next 36 hours, starting {rain_when(r["start"])}'
+                       + (f'. {r["overflows"]} storm overflow{"s" if r["overflows"] > 1 else ""} within {r["km"]} km can spill sewage after rain like this' if r["overflows"] else "")
+                       + "</li>" for s_, r in hits)
+        stop = f"{origin}/api/surf-alerts/stop?token={sub['token']}"
+        try:
+            await send_email(to=[sub["email"]], subject=f"Heavy rain coming at {hits[0][1]['name']}: sewage spills likely", idempotency_key=f"rain-{sub['token']}-{int(time.time() // 3600)}",
+                             html=alert_mail(f"<p>Heavy rain is forecast at your favourite beaches:</p><ul>{rows}</ul>"
+                                             "<p>Heavy rain often overloads sewers and washes sewage and runoff into the water. Many health bodies advise waiting 24 to 48 hours after heavy rain before swimming.</p>"
+                                             "<p style=\"font-size:12px\">Rain forecast from Open-Meteo. This is a warning, not a water test. Check local advice before swimming.</p>"
+                                             f'<p style="font-size:12px"><a href="{html.escape(stop)}">Stop these alerts</a></p>'))
+            await db.surf_alerts.update_one({"email": sub["email"]}, {"$set": {f"sent.{s_}|rain": time.time() for s_, _ in hits}})
+        except Exception as exc:
+            logger.info("rain alert email: %s", exc)
+
+
 async def surf_alert_loop() -> None:
     await asyncio.sleep(120)
     n = 0
     while True:
-        for run in ([surf_alert_run] if n % 3 == 0 else []) + [sewage_alert_run]:
+        for run in ([surf_alert_run, rain_alert_run] if n % 3 == 0 else []) + [sewage_alert_run]:
             try:
                 await run()
             except Exception as exc:
