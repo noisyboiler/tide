@@ -2062,6 +2062,24 @@ async def missing_country_beaches() -> dict:
     return report
 
 
+ZIMBABWE_BEACHES = (
+    ("Binga Sand Beach", -17.6242, 27.3411, "Binga, Matabeleland North, Zimbabwe"),
+    ("Caribbea Bay Beach", -16.5331, 28.7950, "Kariba, Mashonaland West, Zimbabwe"),
+    ("Mlibizi Lakeshore", -17.9385, 27.0757, "Mlibizi, Matabeleland North, Zimbabwe"),
+    ("Chivero Beach", -17.9117, 30.7875, "Norton, Mashonaland West, Zimbabwe"),
+)
+
+
+async def seed_zimbabwe_beaches() -> None:
+    if await db.seed_runs.find_one({"run": "zimbabwe-lake-beaches-2026-12"}):
+        return
+    rows = [{"name": n, "lat": la, "lon": lo, "area": a, "inland": True} for n, la, lo, a in ZIMBABWE_BEACHES]
+    await remember_beaches([r for r in rows if not await db.beaches.find_one({"name": r["name"], "country_slug": "zimbabwe"}, {"_id": 1})], fetch=False)
+    await db.seed_runs.update_one({"run": "zimbabwe-lake-beaches-2026-12"}, {"$set": {"created_at": now_iso()}}, upsert=True)
+    PLACES_CACHE.clear()
+    BEACH_COUNT.clear()
+
+
 async def missing_country_beaches_once() -> None:
     await asyncio.sleep(120)
     if await db.seed_runs.find_one({"run": "missing-country-beaches-2026-12"}):
@@ -2318,7 +2336,7 @@ async def seed_famous_beaches() -> None:
         await asyncio.sleep(1.1)
 
 
-BEACH_FIELDS = {"_id": 0, "slug": 1, "name": 1, "area": 1, "views": 1, "lat": 1, "lon": 1}
+BEACH_FIELDS = {"_id": 0, "slug": 1, "name": 1, "area": 1, "views": 1, "lat": 1, "lon": 1, "inland": 1}
 PLACES_CACHE: dict = {}
 
 
@@ -8790,6 +8808,7 @@ async def startup():
     spawn(surf_alert_loop())
     spawn(fix_country_names())
     spawn(missing_country_beaches_once())
+    spawn(seed_zimbabwe_beaches())
     spawn(fix_areas())
     spawn(hide_non_beaches())
     spawn(restore_inland())

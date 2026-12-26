@@ -11,7 +11,7 @@ import { WeekendForecast } from "../components/WeekendForecast";
 import { RegionMap } from "../components/RegionMap";
 import { League } from "../components/BeachLeague";
 
-interface Item { slug: string; name: string; area: string; lat: number; lon: number }
+interface Item { slug: string; name: string; area: string; lat: number; lon: number; inland?: boolean }
 const PAGE_SIZE = 150;
 const spread = (items: Item[], n = 60) => (items.length <= n ? items : Array.from({ length: n }, (_, i) => items[Math.floor((i * items.length) / n)])).map((b) => b.slug);
 
@@ -83,8 +83,10 @@ export default function CountryBeaches() {
   const countryName = items?.length ? countryOf(items[0].area) : country.replace(/-/g, " ");
   const name = region ? (items?.length ? regionOf(items[0].area) : region.replace(/-/g, " ")) : countryName;
   const regions = region || !items ? [] : Object.entries(items.reduce<Record<string, number>>((a, b) => { const r = regionOf(b.area); if (r) a[r] = (a[r] || 0) + 1; return a; }, {})).sort();
-  usePageMeta(`Beach tide times in ${region ? `${name}, ${countryName}` : name} today · Tide`,
-    `Today's high and low tides for beaches in ${region ? `${name}, ${countryName}` : name}, with sea temperature, waves and the best time to swim.`,
+  const lake = !!items?.length && items.every((b) => b.inland);
+  const where = region ? `${name}, ${countryName}` : name;
+  usePageMeta(lake ? `Lake beaches in ${where} · Tide` : `Beach tide times in ${where} today · Tide`,
+    lake ? `Lake and river beaches in ${where}, with water temperature, weather, wind and the best time to swim.` : `Today's high and low tides for beaches in ${where}, with sea temperature, waves and the best time to swim.`,
     `/beaches/${country}${region ? `/${region}` : ""}`);
   if (items === null) return <TideLoader full label="Looking along the coast" />;
   const matched = items.filter((b) => `${b.name} ${b.area}`.toLowerCase().includes(q.trim().toLowerCase()));
@@ -98,9 +100,9 @@ export default function CountryBeaches() {
             <ArrowLeft size={13} /> {region ? `all of ${countryName}` : "all countries"}
           </Link>
         </div>
-        <p className="mt-12 font-mono text-xs tracking-[0.3em] text-[#38BDF8]">tide times today</p>
+        <p data-testid="country-eyebrow" className="mt-12 font-mono text-xs tracking-[0.3em] text-[#38BDF8]">{lake ? "lake beaches" : "tide times today"}</p>
         <h1 data-testid="country-name" className="mt-2 font-display text-4xl font-bold tracking-tight sm:text-5xl">beaches in {name}</h1>
-        <p className="mt-3 text-sm text-[#8BA2B9]">{region && `${countryName} · `}{items.length.toLocaleString()} beaches · times are local to each beach</p>
+        <p className="mt-3 text-sm text-[#8BA2B9]">{region && `${countryName} · `}{items.length.toLocaleString()} {lake ? "lake and river beaches · no sea tides here" : "beaches · times are local to each beach"}</p>
         {region && items.length > 0 && <RegionMap pins={items} />}
         {regions.length > 1 && (
           <League testid="region-league" className="mt-6" title={`region league · ${countryName}`} unit="regions"
