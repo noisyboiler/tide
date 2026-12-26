@@ -1,6 +1,6 @@
 import { WatersportsLeague } from "../components/WatersportsLeague";
 import { SupportersWall } from "../components/Donate";
-import { HomeSewage, SewageNews } from "../components/SewageReports";
+import { HomeSewage, SewageHotspots, SewageNews } from "../components/SewageReports";
 import { RecentBeaches } from "../components/RecentBeaches";
 import { GoldenHourCams } from "../components/GoldenHourCams";
 import { useEffect, useState } from "react";
@@ -225,6 +225,7 @@ export default function Landing() {
           {!focus && <PartyBeaches className="mt-3" />}
           {!focus && <SewageNews className="mt-3" />}
           {!focus && <HomeSewage className="mt-3" />}
+          {!focus && <SewageHotspots className="mt-3" />}
           {!focus && <SupportersWall className="mt-3" />}
           {!focus && <WatersportsLeague className="mt-3" />}
           {!focus && <BigSwells className="mt-3" />}

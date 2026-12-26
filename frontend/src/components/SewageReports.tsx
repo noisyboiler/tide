@@ -118,3 +118,22 @@ export function SewageNews({ className = "" }: { className?: string }) {
     </section>
   );
 }
+
+export function SewageHotspots({ className = "" }: { className?: string }) {
+  const [items, setItems] = useState<{ slug: string; beach: string; area: string; reports: number; last: string; kinds: string[] }[]>([]);
+  useEffect(() => { api<{ items: typeof items }>("/sewage-hotspots").then((r) => setItems(r.items)).catch(() => {}); }, []);
+  if (!items.length) return null;
+  return (
+    <section data-testid="sewage-hotspots" className={`${className} rounded-3xl border border-[#F87171]/40 bg-[#1A0B0B]/60 p-4 backdrop-blur-md`}>
+      <h2 className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.25em] text-[#FCA5A5]"><AlertTriangle size={12} /> sewage hotspots this month</h2>
+      <ol className="mt-3 space-y-1">{items.map((r, i) => (
+        <li key={r.slug}><Link to={`/beach/${r.slug}`} data-testid={`sewage-hotspot-${i}`} className="group flex items-baseline gap-3 py-0.5">
+          <span className="w-5 shrink-0 font-mono text-[11px] text-[#FCA5A5]">{i + 1}</span>
+          <span className="min-w-0 flex-1"><span className="block truncate text-sm group-hover:text-[#FCA5A5]">{r.beach}</span>
+            <span className="block truncate text-[11px] text-[#8BA2B9]">{r.area.split(",").slice(-2).join(",").trim()} · {r.kinds.join(", ")}</span></span>
+          <span className="shrink-0 font-mono text-[11px] text-[#FCA5A5]">{r.reports} report{r.reports === 1 ? "" : "s"}</span>
+        </Link></li>))}</ol>
+      <p className="mt-2 text-[10px] text-[#577390]">visitor reports from the last 30 days, not official readings</p>
+    </section>
+  );
+}

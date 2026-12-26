@@ -33,7 +33,7 @@ import httpx
 import requests
 from dotenv import load_dotenv
 from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from motor.motor_asyncio import AsyncIOMotorClient
 from pydantic import BaseModel, Field
 from pymongo import ASCENDING, DESCENDING, IndexModel, UpdateOne
@@ -7314,6 +7314,124 @@ async def sewage_report_one(rid: str):
     return sewage_out(r)
 
 
+@api.get("/sewage-hotspots")
+async def sewage_hotspots():
+    since = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
+    rows = await db.sewage_reports.aggregate([{"$match": {"hidden": False, "created_at": {"$gt": since}}},
+                                              {"$group": {"_id": "$slug", "n": {"$sum": 1}, "beach": {"$first": "$beach"}, "area": {"$first": "$area"}, "last": {"$max": "$created_at"},
+                                                          "kinds": {"$addToSet": "$kind"}}},
+                                              {"$sort": {"n": -1, "last": -1}}, {"$limit": 10}]).to_list(10)
+    return {"items": [{"slug": r["_id"], "beach": r["beach"], "area": r["area"], "reports": r["n"], "last": r["last"], "kinds": r["kinds"][:3]} for r in rows]}
+
+
+class SurfAlertIn(BaseModel):
+    email: str = Field(min_length=5, max_length=120, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    slugs: list[str] = Field(min_length=1, max_length=20)
+    sports: list[str] = Field(min_length=1, max_length=2)
+
+
+def alert_mail(body: str) -> str:
+    return (f'<table role="presentation" width="100%"><tr><td style="padding:24px;font-family:Arial,sans-serif;color:#0B1724;font-size:15px;line-height:1.5">{body}'
+            f'<p style="font-size:12px;color:#888">Sent by Tide (tide.cool) because you asked for watersports alerts.</p></td></tr></table>')
+
+
+@api.post("/surf-alerts")
+async def subscribe_surf_alerts(body: SurfAlertIn, request: Request):
+    sports = [x for x in body.sports if x in ("surfing", "kitesurfing")]
+    slugs = [x for x in body.slugs if re.fullmatch(r"[a-z0-9-]{1,120}", x)]
+    beaches = await db.beaches.find({"slug": {"$in": slugs}, "naturist": {"$ne": True}}, {"_id": 0, "slug": 1, "name": 1}).to_list(20)
+    if not sports or not beaches:
+        raise HTTPException(400, "Pick a sport and at least one favourite beach")
+    email = body.email.strip().lower()
+    who = visitor_ip(request)
+    if await db.surf_alerts.count_documents({"who": who, "created_at": {"$gt": (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()}}) >= 3:
+        raise HTTPException(429, "Too many sign-ups today, please try tomorrow")
+    old = await db.surf_alerts.find_one({"email": email}, {"_id": 0, "token": 1, "confirmed": 1})
+    token = (old or {}).get("token") or secrets.token_urlsafe(24)
+    origin = app_origin(request) or SITE
+    await db.surf_alerts.update_one({"email": email}, {"$set": {"email": email, "slugs": [b["slug"] for b in beaches], "sports": sports, "token": token, "origin": origin, "who": who},
+                                                       "$setOnInsert": {"created_at": now_iso(), "confirmed": False, "sent": {}}}, upsert=True)
+    if (old or {}).get("confirmed"):
+        return {"status": "updated"}
+    link = f"{origin}/api/surf-alerts/confirm?token={token}"
+    names = ", ".join(html.escape(b["name"]) for b in beaches[:5])
+    await send_email(to=[email], subject="Confirm your Tide watersports alerts", idempotency_key=f"surf-confirm-{token}",
+                     html=alert_mail(f"<p>Confirm and we'll email you when {html.escape(' or '.join(sports))} turns <b>great</b> at {names}.</p>"
+                                     f'<p><a href="{html.escape(link)}" style="display:inline-block;background:#22D3EE;color:#070F18;padding:12px 18px;border-radius:999px;text-decoration:none;font-weight:bold">Confirm my alerts</a></p>'
+                                     "<p style=\"font-size:12px;color:#888\">If you didn't ask for this, ignore this email and nothing will be sent.</p>"))
+    return {"status": "confirm"}
+
+
+def alert_page(title: str, text: str) -> HTMLResponse:
+    return HTMLResponse(f'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title>'
+                        f'<body style="background:#070F18;color:#E6F0F8;font-family:system-ui;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center">'
+                        f'<div><h1>{title}</h1><p>{text}</p><p><a style="color:#7DD3FC" href="{SITE}/">back to Tide</a></p></div></body>')
+
+
+@api.get("/surf-alerts/confirm")
+async def confirm_surf_alerts(token: str = Query(min_length=10, max_length=100)):
+    r = await db.surf_alerts.update_one({"token": token}, {"$set": {"confirmed": True}})
+    if not r.matched_count:
+        return alert_page("Link not valid", "This confirmation link has expired or was already removed.")
+    return alert_page("Alerts on", "We'll email you when your favourite beaches turn great for your sport.")
+
+
+@api.get("/surf-alerts/stop")
+async def stop_surf_alerts(token: str = Query(min_length=10, max_length=100)):
+    await db.surf_alerts.delete_one({"token": token})
+    return alert_page("Alerts stopped", "You won't get any more watersports alerts from Tide.")
+
+
+async def surf_alert_run() -> None:
+    lock = await db.cache.find_one_and_update({"_id": "surf-alert-lock", "at": {"$lt": time.time() - 2.5 * 3600}}, {"$set": {"at": time.time()}})
+    if lock is None and await db.cache.find_one({"_id": "surf-alert-lock"}):
+        return
+    if lock is None:
+        await db.cache.update_one({"_id": "surf-alert-lock"}, {"$set": {"at": time.time()}}, upsert=True)
+    now = datetime.now(timezone.utc)
+    rated: dict = {}
+    async for sub in db.surf_alerts.find({"confirmed": True}, {"_id": 0}):
+        hits = []
+        for slug in sub["slugs"]:
+            if slug not in rated:
+                b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "slug": 1, "name": 1, "lat": 1, "lon": 1, "inland": 1})
+                rated[slug] = None
+                if b and sun_position(b["lat"], b["lon"], now)[0] > 5:
+                    try:
+                        rated[slug] = {**await beach_watersports(slug), "name": b["name"]}
+                    except HTTPException:
+                        pass
+            w = rated[slug]
+            for sport in sub["sports"]:
+                key = f"{slug}|{sport}"
+                if w and w["ratings"].get(sport, 0) >= 5 and (sub.get("sent") or {}).get(key, 0) < time.time() - 20 * 3600:
+                    hits.append((slug, sport, w))
+        if not hits:
+            continue
+        origin = sub.get("origin") or SITE
+        rows = "".join(f'<li><a href="{origin}/beach/{s}">{html.escape(w["name"])}</a>: <b>great for {sp}</b> · '
+                       + (f'{w["wave"]:.1f} m waves every {round(w["period"] or 0)}s' if sp == "surfing" and w.get("wave") is not None else f'wind {round(w["wind"])} km/h, gusts {round(w["gusts"])}')
+                       + "</li>" for s, sp, w in hits)
+        stop = f"{origin}/api/surf-alerts/stop?token={sub['token']}"
+        try:
+            await send_email(to=[sub["email"]], subject=f"{hits[0][2]['name']} is great for {hits[0][1]} right now", idempotency_key=f"surf-{sub['token']}-{int(time.time() // 3600)}",
+                             html=alert_mail(f"<p>Conditions are great right now:</p><ul>{rows}</ul><p style=\"font-size:12px\">Always check local warnings and lifeguards before going out.</p>"
+                                             f'<p style="font-size:12px"><a href="{html.escape(stop)}">Stop these alerts</a></p>'))
+            await db.surf_alerts.update_one({"email": sub["email"]}, {"$set": {f"sent.{s}|{sp}": time.time() for s, sp, _ in hits}})
+        except Exception as exc:
+            logger.info("surf alert email: %s", exc)
+
+
+async def surf_alert_loop() -> None:
+    await asyncio.sleep(120)
+    while True:
+        try:
+            await surf_alert_run()
+        except Exception as exc:
+            logger.info("surf alerts: %s", exc)
+        await asyncio.sleep(3 * 3600)
+
+
 SEWAGE_NEWS: dict = {}
 
 
@@ -8262,6 +8380,7 @@ async def water_league(kind: str = Query(default="ratings", pattern="^(ratings|s
 @app.on_event("startup")
 async def startup():
     spawn(payments.sync_catalog_on_startup())
+    spawn(surf_alert_loop())
     spawn(fix_areas())
     spawn(hide_non_beaches())
     spawn(restore_inland())
