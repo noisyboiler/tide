@@ -7369,7 +7369,7 @@ async def sewage_hotspots():
 class SurfAlertIn(BaseModel):
     email: str = Field(min_length=5, max_length=120, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
     slugs: list[str] = Field(min_length=1, max_length=20)
-    sports: list[str] = Field(min_length=1, max_length=3)
+    sports: list[str] = Field(min_length=1, max_length=4)
 
 
 def alert_mail(body: str) -> str:
@@ -7575,11 +7575,58 @@ async def rain_alert_run() -> None:
             logger.info("rain alert email: %s", exc)
 
 
+SURF_WORD = ["", "flat", "small", "fun", "good", "great"]
+
+
+async def best_surf_run() -> None:
+    lock = await db.cache.find_one_and_update({"_id": "best-surf-lock", "at": {"$lt": time.time() - 50 * 60}}, {"$set": {"at": time.time()}})
+    if lock is None and await db.cache.find_one({"_id": "best-surf-lock"}):
+        return
+    if lock is None:
+        await db.cache.update_one({"_id": "best-surf-lock"}, {"$set": {"at": time.time()}}, upsert=True)
+    now = datetime.now(timezone.utc)
+    weeks: dict = {}
+    async for sub in db.surf_alerts.find({"confirmed": True, "sports": "surfing"}, {"_id": 0}):
+        hits = []
+        for slug in sub["slugs"]:
+            if slug not in weeks:
+                weeks[slug] = None
+                b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "name": 1, "lon": 1, "inland": 1})
+                local = now + timedelta(hours=round(b["lon"] / 15)) if b else None
+                if b and not b.get("inland") and 18 <= local.hour <= 21:
+                    try:
+                        wk = await beach_swell_week(slug)
+                    except HTTPException:
+                        wk = None
+                    day = (local + timedelta(days=1)).date().isoformat()
+                    if wk and wk.get("best_surf") == day:
+                        pts = [p for p in wk["points"] if p["t"].startswith(day) and 6 <= int(p["t"][11:13]) <= 18 and p["wave"] is not None]
+                        top = max(pts, key=lambda p: p["wave"])
+                        weeks[slug] = {"name": b["name"], "day": day, "surf": wk["surf_days"][day]["surf"], "wave": top["wave"], "period": top["period"], "wind": min(p["wind"] for p in pts)}
+            w = weeks[slug]
+            if w and f"{slug}|best|{w['day']}" not in (sub.get("sent") or {}):
+                hits.append((slug, w))
+        if not hits:
+            continue
+        origin = sub.get("origin") or SITE
+        rows = "".join(f'<li><a href="{origin}/beach/{s_}">{html.escape(w["name"])}</a>: <b>{SURF_WORD[w["surf"]]}</b>, waves up to {w["wave"]:.1f} m'
+                       + (f' every {round(w["period"])}s' if w["period"] else "") + f', lightest wind {round(w["wind"])} km/h</li>' for s_, w in hits)
+        stop = f"{origin}/api/surf-alerts/stop?token={sub['token']}"
+        try:
+            await send_email(to=[sub["email"]], subject=f"Tomorrow is the best surf day this week at {hits[0][1]['name']}", idempotency_key=f"best-{sub['token']}-{hits[0][1]['day']}",
+                             html=alert_mail(f"<p>Tomorrow looks like the best day to surf this week at:</p><ul>{rows}</ul>"
+                                             "<p style=\"font-size:12px\">From the Open-Meteo 7-day wave and wind forecast, which can change overnight. Always check local warnings and lifeguards.</p>"
+                                             f'<p style="font-size:12px"><a href="{html.escape(stop)}">Stop these alerts</a></p>'))
+            await db.surf_alerts.update_one({"email": sub["email"]}, {"$set": {f"sent.{s_}|best|{w['day']}": time.time() for s_, w in hits}})
+        except Exception as exc:
+            logger.info("best surf email: %s", exc)
+
+
 async def surf_alert_loop() -> None:
     await asyncio.sleep(120)
     n = 0
     while True:
-        for run in ([surf_alert_run, rain_alert_run] if n % 3 == 0 else []) + [sewage_alert_run]:
+        for run in ([surf_alert_run, rain_alert_run] if n % 3 == 0 else []) + [sewage_alert_run, best_surf_run]:
             try:
                 await run()
             except Exception as exc:

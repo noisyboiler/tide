@@ -85,7 +85,7 @@ function SurfAlerts({ favs }: { favs: Saved[] }) {
   if (!open) return <button data-testid="surf-alerts-open" onClick={() => setOpen(true)} className="mt-2 flex items-center gap-1.5 font-mono text-[11px] text-[#67E8F9] hover:text-white"><Bell size={12} /> email me about sewage, heavy rain and great surf at these beaches</button>;
   return (
     <div data-testid="surf-alerts-form" className="mt-3 rounded-2xl border border-[#22D3EE]/40 bg-[#06161A]/70 p-3">
-      <p className="text-sm text-[#C9DCEC]">we'll email you when sewage is spilling or reported, or heavy rain that can set off spills is on the way, at any of your {favs.length} favourite beach{favs.length === 1 ? "" : "es"}, or when it turns <b>great</b> for your sport in daylight</p>
+      <p className="text-sm text-[#C9DCEC]">we'll email you when sewage is spilling or reported, or heavy rain that can set off spills is on the way, at any of your {favs.length} favourite beach{favs.length === 1 ? "" : "es"}, or when it turns <b>great</b> for your sport in daylight. surfers also get a heads-up the evening before the week's best surf day</p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {["sewage", "rain", "surfing", "kitesurfing"].map((s) => <button key={s} data-testid={`surf-alerts-${s}`} aria-pressed={sports.includes(s)} onClick={() => flip(s)}
           className={`rounded-full border px-3 py-1 text-xs ${sports.includes(s) ? "border-[#22D3EE] bg-[#22D3EE]/15 text-[#A5F3FC]" : "border-[#1E3A57] text-[#C9DCEC]"}`}>{s === "sewage" ? "sewage spills & reports" : s === "rain" ? "heavy rain warnings" : s}</button>)}

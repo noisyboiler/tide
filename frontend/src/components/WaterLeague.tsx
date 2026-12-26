@@ -34,7 +34,7 @@ function SpillRow({ r, i, top }: { r: Spilled; i: number; top: number }) {
 }
 
 export function WaterLeague({ className = "" }: { className?: string }) {
-  const [kind, setKind] = useState<"ratings" | "spills">("ratings");
+  const [kind, setKind] = useState<"ratings" | "spills">("spills");
   const [data, setData] = useState<Record<string, League>>({});
   const [all, setAll] = useState(false);
   useEffect(() => { if (!data[kind]) api<League>(`/water-league?kind=${kind}`).then((d) => setData((p) => ({ ...p, [kind]: d }))).catch(() => {}); }, [kind, data]);
@@ -45,8 +45,8 @@ export function WaterLeague({ className = "" }: { className?: string }) {
   );
   return (
     <section data-testid="water-league" className={`${className} rounded-3xl border border-[#F87171]/25 bg-[#070F18]/60 p-4 backdrop-blur-md`}>
-      <h2 className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.25em] text-[#FCA5A5]"><Biohazard size={12} /> most polluted water</h2>
-      <div className="mt-2 flex flex-wrap gap-1.5">{tab("ratings", "worst official ratings")}{tab("spills", `most sewage spills ${new Date().getFullYear()}`)}</div>
+      <h2 className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.25em] text-[#FCA5A5]"><Biohazard size={12} /> {kind === "spills" ? "worst spill league · UK beaches" : "most polluted water"}</h2>
+      <div className="mt-2 flex flex-wrap gap-1.5">{tab("spills", `most sewage spills ${new Date().getFullYear()}`)}{tab("ratings", "worst official ratings")}</div>
       {!d ? <p className="mt-3 text-xs text-[#8BA2B9]">loading…</p> : !d.items.length ? <p data-testid="water-league-empty" className="mt-3 text-xs text-[#8BA2B9]">{d.pending ? "sewage spill counts are still being gathered, check back soon" : "no data right now"}</p> : (
         <ol className="mt-3">{kind === "ratings"
           ? (d.items as Rated[]).slice(0, all ? 20 : 10).map((r, i) => <RatedRow key={`${r.name}${i}`} r={r} i={i} />)

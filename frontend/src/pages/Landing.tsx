@@ -190,7 +190,7 @@ export default function Landing() {
             </Link>
           </div>
           <div data-testid="home-column" className="flex w-full max-w-2xl flex-col [&>*]:w-full [&>*]:max-w-none">
-          {!focus && <div className="mt-8" data-testid="home-sewage-top"><SewageNews /><HomeSewage className="mt-3" /><SewageHotspots className="mt-3" /></div>}
+          {!focus && <div className="mt-8" data-testid="home-sewage-top"><SewageNews /><HomeSewage className="mt-3" /><SewageHotspots className="mt-3" /><WaterLeague className="mt-3" /></div>}
           {!focus && <RecentBeaches className="mt-8" />}
           <BeachOfTheDay className="mt-10" picked={focus} />
           <WeatherNow focus={focus} className="mt-3" />
@@ -212,7 +212,6 @@ export default function Landing() {
           {!focus && <BeachLeague className="mt-3" />}
           {!focus && <SwimLeague className="mt-3" />}
           {!focus && <VisitLeague className="mt-3" />}
-          {!focus && <WaterLeague className="mt-3" />}
           {!focus && <CleanWaterLeague className="mt-3" />}
           {!focus && <WarmestLeague className="mt-3" />}
           {!focus && <CoastlineLeague className="mt-3" />}
