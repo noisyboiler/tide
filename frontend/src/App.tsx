@@ -6,6 +6,7 @@ import ReviewPhoto from "./pages/ReviewPhoto";
 import { FeedLimits } from "./components/FeedLimits";
 import LakePage from "./pages/LakePage";
 import { SurfBanner } from "./components/SurfBanner";
+import { TrustpilotFooter } from "./components/TrustpilotFooter";
 import { useEffect, useState } from "react";
 import SpeciesSearch from "./pages/SpeciesSearch";
 import StoryArchive from "./pages/StoryArchive";
@@ -126,6 +127,7 @@ export default function App() {
         <DonateButton />
         <Gate />
         <SurfBanner />
+        <TrustpilotFooter />
         <FeedLimits />
         <SeaSoundsPlayer />
         <Toaster

@@ -4,7 +4,7 @@ import { api } from "../lib/api";
 import { usePageMeta } from "../lib/seo";
 import { Logo } from "../components/Logo";
 
-interface Place { name: string; slug: string; count: number; regions: { name: string; slug: string; count: number }[] }
+interface Place { name: string; slug: string; count: number; status: "un" | "observer" | "territory"; regions: { name: string; slug: string; count: number }[] }
 
 const PAGES: [string, string][] = [["/", "home"], ["/beaches", "all beaches"], ["/map", "world map"], ["/tidal-walks", "tidal walks"], ["/privacy", "privacy policy"], ["/data-deletion", "delete your data"]];
 const link = "hover:text-[#7DD3FC] hover:underline";
@@ -33,7 +33,7 @@ export default function SiteMap() {
       <div className="mx-auto max-w-4xl">
         <Link to="/" aria-label="Back to Tide"><Logo /></Link>
         <h1 className="mt-12 font-display text-4xl font-bold tracking-tight sm:text-5xl">site map</h1>
-        <p className="mt-3 text-sm text-[#8BA2B9]">every page on tide{places ? ` · ${total.toLocaleString()} beaches in ${places.length} countries` : ""}</p>
+        <p className="mt-3 text-sm text-[#8BA2B9]">every page on tide{places ? ` · ${total.toLocaleString()} beaches in ${places.filter((c) => c.status !== "territory").length} countries and ${places.filter((c) => c.status === "territory" && c.slug).length} territories` : ""}</p>
         <input value={q} onChange={(e) => setQ(e.target.value)} data-testid="sitemap-filter-input" placeholder="filter by country, region or beach"
           className="mt-6 w-full max-w-md rounded-full border border-[#1E3A57] bg-[#0B1724] px-5 py-2.5 text-sm text-[#F0F9FF] placeholder:text-[#577390] focus:border-[#38BDF8] focus:outline-none" />
         {hits.length > 0 && <section data-testid="sitemap-beach-hits" className="mt-4">

@@ -9,7 +9,7 @@ import { Logo } from "../components/Logo";
 import { ScoreRing, SwimScore } from "../components/SwimScore";
 
 interface Item { slug: string; name: string; area: string; views?: number }
-interface Place { name: string; slug: string; count: number; regions: { name: string; slug: string; count: number }[] }
+interface Place { name: string; slug: string; count: number; status: "un" | "observer" | "territory"; of?: string; regions: { name: string; slug: string; count: number }[] }
 interface Highlights { warmest: (Item & { water_temp: number })[]; top_scores: (Item & { score: SwimScore })[] }
 
 function SwimScores({ top }: { top: Highlights["top_scores"] }) {
@@ -62,12 +62,28 @@ function Warmest({ warm }: { warm: Highlights["warmest"] }) {
 }
 
 function Countries({ places }: { places: Place[] }) {
+  const un = places.filter((c) => c.status !== "territory");
+  const other = places.filter((c) => c.status === "territory" && c.slug);
   return (
-    <div className="mt-10 grid gap-8 sm:grid-cols-2">
+    <>
+      <h2 data-testid="beaches-un-heading" className="mt-12 font-display text-2xl font-semibold">countries <span className="font-mono text-xs text-[#8BA2B9]">{un.length} UN member and observer states</span></h2>
+      <PlaceGrid places={un} />
+      <h2 data-testid="beaches-territories-heading" className="mt-14 font-display text-2xl font-semibold">territories and other places <span className="font-mono text-xs text-[#8BA2B9]">{other.length}</span></h2>
+      <p className="mt-1 text-xs text-[#8BA2B9]">overseas territories, dependencies and places that are not UN member states</p>
+      <PlaceGrid places={other} />
+    </>
+  );
+}
+
+function PlaceGrid({ places }: { places: Place[] }) {
+  return (
+    <div className="mt-6 grid gap-8 sm:grid-cols-2">
       {places.map((c) => (
         <section key={c.slug}>
           <h2 className="font-mono text-xs uppercase tracking-[0.25em] text-[#38BDF8]">
             <Link to={`/beaches/${c.slug}`} data-testid={`country-link-${c.slug}`} className="hover:text-[#7DD3FC] hover:underline">{c.name} · {c.count.toLocaleString()} beaches →</Link>
+            {c.status === "observer" && <span data-testid={`country-status-${c.slug}`} className="ml-2 normal-case tracking-normal text-[#8BA2B9]">UN observer state</span>}
+            {c.status === "territory" && <span data-testid={`country-status-${c.slug}`} className="ml-2 normal-case tracking-normal text-[#8BA2B9]">{c.of ? `territory of ${c.of}` : "not a UN member"}</span>}
           </h2>
           <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
             {c.regions.slice(0, 18).map((r) => (

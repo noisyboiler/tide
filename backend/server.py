@@ -1431,6 +1431,42 @@ def slugify(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", plain.lower()).strip("-")[:70] or "beach"
 
 
+from un_countries import clean_area, country_status, ALIASES, TAILS
+
+OLD_COUNTRY_SLUGS = {slugify(k) for k in ALIASES} | {slugify(k.split(",")[-1]) for k, _ in TAILS} | {"abkhazia"}
+
+
+def country_alias(slug: str) -> str:
+    for k, v in ALIASES.items():
+        if slugify(k) == slug:
+            return slugify(v)
+    for k, v in TAILS:
+        if slugify(k.split(",")[-1]) == slug:
+            return slugify(v)
+    return slug
+
+
+async def fix_country_names() -> None:
+    n = 0
+    async for d in db.beaches.find({"country_slug": {"$in": list(OLD_COUNTRY_SLUGS)}}, {"_id": 0, "slug": 1, "area": 1, "lat": 1, "lon": 1, "country_slug": 1}):
+        area = d.get("area") or ""
+        if d["country_slug"] == "abkhazia":
+            parts = [x.strip() for x in area.split(",") if x.strip()]
+            area = f"{parts[0]}, Abkhazia, Georgia" if d["lat"] > 42.45 and d["lon"] < 41.65 else ", ".join(parts[:-1] + ["Georgia"])
+        else:
+            area = clean_area(area)
+        await db.beaches.update_one({"slug": d["slug"]}, {"$set": {"area": area, **place_slugs(area)}})
+        n += 1
+    async for d in db.beaches.find({"area": {"$regex": "Autonomous Republic of Abkhazia, Georgia$"}}, {"_id": 0, "slug": 1, "area": 1}):
+        area = d["area"].replace("Autonomous Republic of Abkhazia, Georgia", "Abkhazia, Georgia")
+        await db.beaches.update_one({"slug": d["slug"]}, {"$set": {"area": area, **place_slugs(area)}})
+        n += 1
+    if n:
+        PLACES_CACHE.clear()
+        BEACH_COUNT.clear()
+        logger.info("country names fixed: %d", n)
+
+
 def place_slugs(area: str) -> dict:
     parts = [x.strip() for x in (area or "").split(",") if x.strip()]
     return {"country_slug": slugify(parts[-1]) if parts else "", "region_slug": slugify(parts[-2]) if len(parts) >= 2 else ""}
@@ -1450,8 +1486,8 @@ async def remember_beaches(rows: list[dict], auto_photos: bool = True, fetch: bo
             while await db.beaches.find_one({"slug": slug}, {"_id": 1}):
                 n += 1
                 slug = f"{base}-{n}"
-            doc = {"slug": slug, "name": row["name"], "area": row.get("area", ""), "lat": lat, "lon": lon, "created_at": now_iso(),
-                   **place_slugs(row.get("area", "")), "auto_photos": auto_photos, **{k: True for k in ("inland", "unnamed") if row.get(k)}, **({"naturist": True} if row.get("naturist") or re.search(NUDE_NAME, row["name"]) else {})}
+            doc = {"slug": slug, "name": row["name"], "area": clean_area(row.get("area", "")), "lat": lat, "lon": lon, "created_at": now_iso(),
+                   **place_slugs(clean_area(row.get("area", ""))), "auto_photos": auto_photos, **{k: True for k in ("inland", "unnamed") if row.get(k)}, **({"naturist": True} if row.get("naturist") or re.search(NUDE_NAME, row["name"]) else {})}
             try:
                 await db.beaches.insert_one(doc.copy())
                 if fetch:
@@ -2208,6 +2244,7 @@ PLACES_CACHE: dict = {}
 @api.get("/beach-pages")
 async def beach_pages(country: str = Query(default="", max_length=80), region: str = Query(default="", max_length=80)):
     if country:
+        country = country_alias(country)
         q = {"country_slug": country, **({"region_slug": region} if region else {}), "naturist": {"$ne": True}}
         return {"items": await db.beaches.find(q, BEACH_FIELDS).sort("name", 1).limit(8000).to_list(8000)}
     popular = await db.beaches.find({"views": {"$gt": 0}, "naturist": {"$ne": True}}, BEACH_FIELDS).sort("views", -1).limit(6).to_list(6)
@@ -2223,6 +2260,7 @@ async def beach_pages(country: str = Query(default="", max_length=80), region: s
                 c["regions"].append({"name": parts[-2], "slug": g["_id"]["r"], "count": g["n"]})
         for c in countries.values():
             c["regions"].sort(key=lambda x: x["name"])
+            c.update(country_status(c["name"]))
         PLACES_CACHE.clear()
         PLACES_CACHE[hour] = sorted(countries.values(), key=lambda c: c["name"])
     places = PLACES_CACHE[hour]
@@ -3248,9 +3286,10 @@ BEACH_COUNT: dict = {}
 @api.get("/beach-count")
 async def beach_count():
     if BEACH_COUNT.get("at", 0) < time.time() - 300:
+        places = (await beach_pages(country="", region=""))["countries"]
         BEACH_COUNT.update(at=time.time(), n=await db.beaches.estimated_document_count(),
-                           countries=len(await db.beaches.distinct("country_slug")))
-    return {"beaches": BEACH_COUNT["n"], "countries": BEACH_COUNT["countries"]}
+                           countries=sum(1 for c in places if c["status"] in ("un", "observer")), territories=sum(1 for c in places if c["status"] == "territory" and c["slug"]))
+    return {"beaches": BEACH_COUNT["n"], "countries": BEACH_COUNT["countries"], "territories": BEACH_COUNT["territories"]}
 
 
 COASTLINES = (("Canada", 202080), ("Indonesia", 54716), ("Greenland", 44087), ("Russia", 37653), ("Philippines", 36289), ("Japan", 29751), ("Australia", 25760),
@@ -8668,6 +8707,7 @@ async def water_league(kind: str = Query(default="ratings", pattern="^(ratings|s
 async def startup():
     spawn(payments.sync_catalog_on_startup())
     spawn(surf_alert_loop())
+    spawn(fix_country_names())
     spawn(fix_areas())
     spawn(hide_non_beaches())
     spawn(restore_inland())

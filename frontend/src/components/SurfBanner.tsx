@@ -6,7 +6,7 @@ export function SurfBanner() {
   const { pathname } = useLocation();
   if (pathname === "/map" || nudeMode()) return null;
   return (
-    <div className="bg-[#070F18] px-4 pb-24 pt-6 sm:px-10 md:pb-10">
+    <div className="bg-[#070F18] px-4 pb-4 pt-6 sm:px-10">
       <div className="mx-auto max-w-6xl"><CommonsCarousel endpoint="/surf-images" label="surfing around the world" testId="surf-banner" className="mt-0" /></div>
     </div>
   );

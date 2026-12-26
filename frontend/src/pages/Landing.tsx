@@ -109,10 +109,10 @@ const SOURCES: [string, string, string][] = [
 ];
 
 function BeachCount() {
-  const [c, setC] = useState<{ beaches: number; countries: number } | null>(null);
-  useEffect(() => { api<{ beaches: number; countries: number }>("/beach-count").then(setC).catch(() => {}); }, []);
+  const [c, setC] = useState<{ beaches: number; countries: number; territories?: number } | null>(null);
+  useEffect(() => { api<{ beaches: number; countries: number; territories?: number }>("/beach-count").then(setC).catch(() => {}); }, []);
   if (!c) return null;
-  return <p data-testid="landing-beach-count" className="mt-2 font-mono text-[11px] text-[#C9DCEC]/80"><span className="font-semibold text-[#F0F9FF]">{c.beaches.toLocaleString()}</span> beaches mapped in {c.countries} countries</p>;
+  return <p data-testid="landing-beach-count" className="mt-2 font-mono text-[11px] text-[#C9DCEC]/80"><span className="font-semibold text-[#F0F9FF]">{c.beaches.toLocaleString()}</span> beaches mapped in {c.countries} countries{c.territories ? ` and ${c.territories} territories` : ""}</p>;
 }
 
 function DataSources() {
