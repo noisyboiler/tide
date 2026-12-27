@@ -5904,6 +5904,45 @@ async def dive_centres(lat: float, lon: float, km: int = 50) -> Optional[list]:
     return out
 
 
+SURF_SCHOOL_NAME = "(?i)surf.*(school|schule|academy|lessons|lesson|camp|club)|(école|ecole|escuela|escola|scuola) d[ei] surf|surfschool"
+
+
+@api.get("/beach-pages/{slug}/surf-schools")
+async def beach_surf_schools(slug: str):
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "lat": 1, "lon": 1})
+    if not b:
+        raise HTTPException(404, "We couldn't find that beach")
+    key = f"surf-schools:{b['lat']:.2f},{b['lon']:.2f}"
+    saved = await db.cache.find_one({"_id": key})
+    if saved and saved.get("at", 0) > time.time() - (30 if saved["data"]["items"] else 2) * 86400:
+        return saved["data"]
+    a = f"(around:15000,{b['lat']},{b['lon']})"
+    els = await overpass_json(f'[out:json][timeout:25];(nwr["shop"="surf"]{a};nwr["sport"="surfing"]["name"]{a};nwr["name"~"surf",i]{a};);out tags center 80;')
+    if els is None:
+        if saved:
+            return saved["data"]
+        raise HTTPException(503, "The map service is busy, try again in a minute")
+    out, seen = [], set()
+    for el in els:
+        t = el.get("tags", {})
+        name = t.get("name")
+        lat, lon = (el.get("lat"), el.get("lon")) if el["type"] == "node" else ((el.get("center") or {}).get("lat"), (el.get("center") or {}).get("lon"))
+        if re.search(r"(?i)life ?sav|lifeguard|surf life", name):
+            continue
+        if not name or lat is None or name.lower() in seen or t.get("natural") == "beach" or not (t.get("shop") == "surf" or t.get("sport") == "surfing" or re.search(SURF_SCHOOL_NAME, name)):
+            continue
+        school = bool(re.search(r"(?i)school|schule|academy|lesson|camp|école|ecole|escuela|escola|scuola", name)) or t.get("amenity") == "school" or t.get("leisure") in ("sports_centre", "sports_school") or "school" in (t.get("description") or "").lower()
+        if not school and t.get("shop") != "surf" and t.get("leisure") not in ("sports_centre", "sports_school"):
+            continue
+        seen.add(name.lower())
+        out.append({"name": name, "lat": lat, "lon": lon, "km": round(km_between((b["lat"], b["lon"]), (lat, lon)), 1), "school": school,
+                    "website": t.get("website") or t.get("contact:website"), "phone": t.get("phone") or t.get("contact:phone"), "kind": "surf school" if school else "surf shop" if t.get("shop") else "surf club"})
+    out.sort(key=lambda x: (not x["school"], x["km"]))
+    data = {"items": out[:8], "source": "OpenStreetMap contributors"}
+    await db.cache.update_one({"_id": key}, {"$set": {"data": data, "at": time.time()}}, upsert=True)
+    return data
+
+
 def nearest_centre(centres: Optional[list], lat: float, lon: float) -> Optional[dict]:
     best = min(centres or [], key=lambda c: km_between((lat, lon), (c["lat"], c["lon"])), default=None)
     return best and {**best, "km": round(km_between((lat, lon), (best["lat"], best["lon"])), 1)}

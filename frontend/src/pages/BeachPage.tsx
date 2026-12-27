@@ -269,7 +269,7 @@ export default function BeachPage() {
             {b.safety && <div className="mt-3"><SafetyBadge s={b.safety} testId="beach-page-safety" big /></div>}
             {b.safety?.kind === "ice" && <IceNotice text={b.safety.text} />}
             {b.safety?.level === "danger" && !b.safety.kind && <CalmerNearby slug={b.slug} />}
-            {!b.inland && <SurfSafeBadge slug={b.slug} />}
+            {!b.inland && <SurfSafeBadge slug={b.slug} name={b.name} />}
           </div>
           <div className="flex flex-wrap items-end gap-3">
             <Link to={`/map?lat=${b.lat.toFixed(4)}&lon=${b.lon.toFixed(4)}&z=12`} data-testid="beach-page-map-link" aria-label={`Show ${b.name} on the coastal map`} title="open the coastal map here"
