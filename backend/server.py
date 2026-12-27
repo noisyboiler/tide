@@ -7732,10 +7732,14 @@ class SchoolListingIn(BaseModel):
     website: str = Field(min_length=8, max_length=200)
     lessons: str = Field(min_length=5, max_length=300)
     phone: str = Field(default="", max_length=30, pattern=r"^[0-9+()\-\s]*$")
+    price_from: Optional[float] = Field(default=None, ge=0, le=5000)
+    currency: str = Field(default="GBP", pattern=r"^(GBP|EUR|USD|AUD|NZD|CAD|ZAR|BRL|MXN|IDR|LKR|MAD|JPY|CHF|NOK|SEK|DKK)$")
+    board_hire: bool = False
+    hire_from: Optional[float] = Field(default=None, ge=0, le=5000)
     company: str = Field(default="", max_length=0)
 
 
-SCHOOL_PUBLIC = {"_id": 0, "id": 1, "name": 1, "website": 1, "lessons": 1, "phone": 1, "confirmed_at": 1}
+SCHOOL_PUBLIC = {"_id": 0, "id": 1, "name": 1, "website": 1, "lessons": 1, "phone": 1, "confirmed_at": 1, "price_from": 1, "currency": 1, "board_hire": 1, "hire_from": 1}
 
 
 @api.get("/beach-pages/{slug}/surf-school-listings")
@@ -7761,7 +7765,8 @@ async def add_surf_school_listing(slug: str, body: SchoolListingIn, request: Req
     email = body.email.strip().lower()
     token = secrets.token_urlsafe(24)
     doc = {"id": secrets.token_hex(8), "slug": slug, "name": " ".join(body.name.split()), "email": email, "website": site, "lessons": " ".join(body.lessons.split()),
-           "phone": body.phone.strip(), "token": token, "live": False, "who": who, "created_at": now_iso()}
+           "phone": body.phone.strip(), "price_from": body.price_from, "currency": body.currency, "board_hire": body.board_hire,
+           "hire_from": body.hire_from if body.board_hire else None, "token": token, "live": False, "who": who, "created_at": now_iso()}
     origin = app_origin(request) or SITE
     await db.surf_school_listings.update_one({"slug": slug, "email": email}, {"$set": {**doc, "origin": origin}}, upsert=True)
     link = f"{origin}/api/surf-school-listings/confirm?token={token}"
