@@ -6319,6 +6319,83 @@ async def beach_surf_schools(slug: str):
     return data
 
 
+WS_SPORTS = "sailing|windsurfing|kitesurfing|canoe|kayak|scuba_diving|diving|free_diving|rowing|water_ski|paddle|surfing|wakeboarding|sup|snorkeling|jetski|canoe_polo"
+
+
+def ws_kind(t: dict) -> str:
+    sp, sh = t.get("sport", ""), t.get("shop", "")
+    if t.get("amenity") == "boat_rental" or "rental" in sh:
+        return "kayak, paddleboard & boat hire" if re.search(r"(?i)kayak|canoe|paddle|sup", t.get("name", "") + sp) else "boat hire"
+    if re.search("diving|scuba|snorkel", sp + sh):
+        return "dive centre"
+    if "kitesurf" in sp:
+        return "kitesurf school or club"
+    if "windsurf" in sp:
+        return "windsurf school or club"
+    if "sailing" in sp or t.get("club") == "sailing":
+        return "sailing club"
+    if re.search("canoe|kayak|paddle|sup", sp):
+        return "kayak & paddleboard"
+    if "rowing" in sp:
+        return "rowing club"
+    if re.search("water_ski|wakeboard|jetski", sp):
+        return "waterski & wakeboard"
+    if "surf" in sp or sh == "surf":
+        return "surf shop or school"
+    return "watersports"
+
+
+async def watersports_places(lat: float, lon: float) -> dict:
+    key = f"ws-places2:{lat:.2f},{lon:.2f}"
+    saved = await db.cache.find_one({"_id": key})
+    if saved and saved.get("at", 0) > time.time() - (30 if saved["data"]["items"] else 2) * 86400:
+        return saved["data"]
+    a = f"(around:15000,{lat},{lon})"
+    els = await overpass_json(f'[out:json][timeout:25];(nwr["amenity"="boat_rental"]["name"]{a};nwr["shop"~"^(surf|scuba_diving|water_sports|boat_rental)$"]["name"]{a};'
+                              f'nwr["sport"~"{WS_SPORTS}"]["name"]{a};nwr["club"="sailing"]["name"]{a};);out tags center 150;')
+    if els is None:
+        return (saved or {}).get("data") or {"items": [], "error": "the map service is busy, try again in a minute"}
+    out, seen = [], set()
+    for el in els:
+        t = el.get("tags", {})
+        name = t.get("name")
+        la, lo = (el.get("lat"), el.get("lon")) if el["type"] == "node" else ((el.get("center") or {}).get("lat"), (el.get("center") or {}).get("lon"))
+        if not name or la is None or name.lower() in seen or t.get("natural") or t.get("historic") or any(k.startswith("seamark") for k in t) \
+                or t.get("leisure") in ("swimming_pool", "pitch", "slipway") or re.search(r"(?i)life ?sav|lifeguard|surf life", name) \
+                or not any(t.get(k) for k in ("shop", "amenity", "club", "leisure", "building", "office", "website", "contact:website", "phone", "opening_hours")):
+            continue
+        seen.add(name.lower())
+        out.append({"name": name, "kind": ws_kind(t), "lat": la, "lon": lo, "km": round(km_between((lat, lon), (la, lo)), 1),
+                    "website": t.get("website") or t.get("contact:website"), "phone": t.get("phone") or t.get("contact:phone")})
+    out.sort(key=lambda x: x["km"])
+    data = {"items": out[:12], "source": "OpenStreetMap contributors"}
+    await db.cache.update_one({"_id": key}, {"$set": {"data": data, "at": time.time()}}, upsert=True)
+    return data
+
+
+@api.get("/beach-pages/{slug}/watersports-places")
+async def beach_watersports_places(slug: str):
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "lat": 1, "lon": 1})
+    if not b:
+        raise HTTPException(404, "We couldn't find that beach")
+    return await watersports_places(b["lat"], b["lon"])
+
+
+@api.get("/watersports-near")
+async def watersports_near(lat: float = Query(..., ge=-90, le=90), lon: float = Query(..., ge=-180, le=180)):
+    best = None
+    for km in (5, 15, 40):
+        docs = await db.beaches.find({**near_box(lat, lon, km), "naturist": {"$ne": True}, "duplicate_of": {"$exists": False}},
+                                     {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1, "inland": 1, "unnamed": 1}).limit(300).to_list(300)
+        if docs:
+            best = min(docs, key=lambda d: (km_between((lat, lon), (d["lat"], d["lon"])) + (3 if d.get("unnamed") else 0)))
+            break
+    if not best:
+        return {"beach": None}
+    ratings, places = await asyncio.gather(beach_watersports(best["slug"]), watersports_places(best["lat"], best["lon"]))
+    return {"beach": {**best, "km": round(km_between((lat, lon), (best["lat"], best["lon"])), 1)}, "conditions": ratings, "places": places}
+
+
 def nearest_centre(centres: Optional[list], lat: float, lon: float) -> Optional[dict]:
     best = min(centres or [], key=lambda c: km_between((lat, lon), (c["lat"], c["lon"])), default=None)
     return best and {**best, "km": round(km_between((lat, lon), (best["lat"], best["lon"])), 1)}
@@ -7737,6 +7814,9 @@ def sport_rate(wind: float, gusts: float, wave: Optional[float], period: Optiona
     calm = wave is None or wave < 0.4
     out["paddleboarding"] = 5 if wind < 10 and calm else 4 if wind < 15 and (wave is None or wave < 0.6) else 2 if wind < 22 and (wave is None or wave < 0.9) else 1
     out["kayaking"] = 5 if wind < 15 and calm else 4 if wind < 20 and (wave is None or wave < 0.8) else 2 if wind < 28 and (wave is None or wave < 1.2) else 1
+    out["sailing"] = max(1, (5 if 12 <= wind <= 30 else 3 if 8 <= wind < 12 or 30 < wind <= 40 else 1) - (1 if gusty else 0) - (1 if wave is not None and wave > 2 else 0))
+    if wave is not None:
+        out["snorkelling"] = 5 if wave < 0.3 and wind < 15 else 4 if wave < 0.5 and wind < 20 else 2 if wave < 0.8 else 1
     return out
 
 

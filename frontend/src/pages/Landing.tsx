@@ -1,3 +1,4 @@
+import { HomeLocalWatersports } from "../components/LocalWatersports";
 import { WatersportsLeague } from "../components/WatersportsLeague";
 import { SupportersWall } from "../components/Donate";
 import { HomeSewage, SewageHotspots, SewageNews } from "../components/SewageReports";
@@ -224,6 +225,7 @@ export default function Landing() {
           {!focus && <LakeLeague className="mt-3" />}
           {!focus && <PartyBeaches className="mt-3" />}
           {!focus && <SupportersWall className="mt-3" />}
+          {!focus && <HomeLocalWatersports className="mt-3" />}
           {!focus && <WatersportsLeague className="mt-3" />}
           {!focus && <BigSwells className="mt-3" />}
           {!focus && <DangerousBeach className="mt-3" />}

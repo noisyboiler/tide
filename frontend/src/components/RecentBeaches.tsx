@@ -4,10 +4,10 @@ import { Link } from "react-router-dom";
 import { Bell, Check, History, Star } from "lucide-react";
 import { api } from "../lib/api";
 
-interface Saved { slug: string; name: string; area: string }
+interface Saved { slug: string; name: string; area: string; lat?: number; lon?: number }
 type Cond = Record<string, { water_temp?: number | null; score?: number | null; lake?: boolean; surf?: Pick<SurfSafety, "level" | "label"> }>;
 const read = (key: string): Saved[] => { try { return JSON.parse(localStorage.getItem(key) || "[]"); } catch { return []; } };
-const pick = (b: Saved) => ({ slug: b.slug, name: b.name, area: b.area });
+const pick = (b: Saved) => ({ slug: b.slug, name: b.name, area: b.area, lat: b.lat, lon: b.lon });
 
 export function rememberBeach(b: Saved) {
   localStorage.setItem("tide-recent", JSON.stringify([pick(b), ...read("tide-recent").filter((x) => x.slug !== b.slug)].slice(0, 5)));
