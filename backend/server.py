@@ -1450,6 +1450,82 @@ async def page_slugs(slug: str) -> list:
     return [slug] + [d["slug"] async for d in db.beaches.find({"duplicate_of": slug}, {"_id": 0, "slug": 1}).limit(50)]
 
 
+async def fill_town_slugs() -> None:
+    await db.beaches.create_index("town_slug")
+    while True:
+        docs = await db.beaches.find({"town_slug": {"$exists": False}}, {"_id": 1, "area": 1}).limit(2000).to_list(2000)
+        if not docs:
+            return
+        await db.beaches.bulk_write([UpdateOne({"_id": d["_id"]}, {"$set": {"town_slug": place_slugs(d.get("area") or "")["town_slug"]}}) for d in docs])
+        await asyncio.sleep(0.2)
+
+
+TOWN_Q = re.compile(r"(?i)^(.+?)\s+(?:tides?|tide times?|tide charts?|tide tables?|high tide|low tide)(?:\s+(?:today|tomorrow|this week|now))?$")
+
+
+async def top_towns() -> list:
+    saved = await db.cache.find_one({"_id": "top-towns"})
+    if saved and (saved.get("at", 0) > time.time() - 7 * 86400 or not os.environ.get("GSC_CONNECTION_ID") or saved.get("tried", 0) > time.time() - 86400):
+        return saved["items"]
+    items = (saved or {}).get("items", [])
+    try:
+        import gsc
+        end = datetime.now(timezone.utc).date()
+        rows = await gsc.analytics(str(end - timedelta(days=90)), str(end), ["query"], 5000)
+        score: dict = {}
+        for r in rows:
+            m = TOWN_Q.match(r["keys"][0].strip())
+            if m and "near me" not in m.group(1).lower():
+                t = slugify(m.group(1))
+                score[t] = score.get(t, 0) + r["impressions"] + 10 * r["clicks"]
+        found = []
+        for t, n in sorted(score.items(), key=lambda x: -x[1]):
+            d = await db.beaches.find_one({"town_slug": t, "naturist": {"$ne": True}, "inland": {"$ne": True}}, {"_id": 0, "area": 1})
+            if d:
+                found.append({"slug": t, "name": d["area"].split(",")[0].strip(), "country": d["area"].split(",")[-1].strip(), "searches": n})
+            if len(found) >= 60:
+                break
+        if found:
+            items = found
+        await db.cache.update_one({"_id": "top-towns"}, {"$set": {"items": items, **({"at": time.time()} if found else {}), "tried": time.time()}}, upsert=True)
+    except Exception as exc:
+        logger.info("top towns failed: %s", exc)
+    return items
+
+
+@api.get("/top-towns")
+async def top_towns_api():
+    return {"items": await top_towns()}
+
+
+@api.get("/towns/{town}")
+async def town_page(town: str):
+    docs = await db.beaches.find({"town_slug": town, "naturist": {"$ne": True}, "duplicate_of": {"$exists": False}},
+                                 {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1, "inland": 1, "unnamed": 1, "photo_count": 1}).limit(400).to_list(400)
+    if not docs:
+        raise HTTPException(404, "We couldn't find that town")
+    docs.sort(key=lambda d: (bool(d.get("inland")), bool(d.get("unnamed")), -(d.get("photo_count") or 0), d["name"]))
+    main = docs[0]
+    parts = [x.strip() for x in main["area"].split(",")]
+    out = {"slug": town, "name": parts[0], "region": parts[-2] if len(parts) > 2 else "", "country": parts[-1], "inland": bool(main.get("inland")),
+           "main": {k: main.get(k) for k in ("slug", "name", "lat", "lon")}, "beaches": [{k: d.get(k) for k in ("slug", "name", "lat", "lon", "inland", "unnamed")} for d in docs[:60]],
+           "count": len(docs)}
+    if not main.get("inland"):
+        try:
+            t = await tides(lat=main["lat"], lon=main["lon"], day=0)
+            out["tides"] = {"events": t.get("events", []), "sunrise": t.get("sunrise"), "sunset": t.get("sunset"), "timezone": t.get("timezone"), "date": t.get("date")}
+        except Exception as exc:
+            logger.info("town tides %s: %s", town, exc)
+    try:
+        async with httpx.AsyncClient(timeout=8) as client:
+            c = await cached_conditions(client, main["lat"], main["lon"])
+        out["water_temp"] = (c or {}).get("water_temp")
+        out["wave_height"] = (c or {}).get("wave_height")
+    except Exception:
+        pass
+    return out
+
+
 async def mark_duplicate_beaches() -> None:
     groups = db.beaches.aggregate([{"$match": {"naturist": {"$ne": True}}},
                                    {"$group": {"_id": {"n": "$name", "la": {"$round": ["$lat", 2]}, "lo": {"$round": ["$lon", 2]}}, "c": {"$sum": 1},
@@ -1491,7 +1567,8 @@ async def fix_country_names() -> None:
 
 def place_slugs(area: str) -> dict:
     parts = [x.strip() for x in (area or "").split(",") if x.strip()]
-    return {"country_slug": slugify(parts[-1]) if parts else "", "region_slug": slugify(parts[-2]) if len(parts) >= 2 else ""}
+    return {"country_slug": slugify(parts[-1]) if parts else "", "region_slug": slugify(parts[-2]) if len(parts) >= 2 else "",
+            "town_slug": slugify(parts[0]) if len(parts) >= 2 else ""}
 
 
 async def remember_beaches(rows: list[dict], auto_photos: bool = True, fetch: bool = True) -> list[dict]:
@@ -2911,7 +2988,9 @@ async def site_sitemap():
     for k, c in COLLECTIONS.items():
         note = xml_comment(f"collection {k}: {c['title']}, {c.get('blurb') or ''}")
         urls.append(f"{note}<url><loc>{SITE}/collections/{k}</loc><changefreq>daily</changefreq><priority>0.6</priority></url>")
-    urls.append(f"{xml_comment('plain HTML index of every country with beaches')}<url><loc>{HTML_BASE}</loc><changefreq>weekly</changefreq></url>")
+    urls.append(f"{xml_comment('tide times by town: the towns people search for most')}<url><loc>{SITE}/tides</loc><changefreq>daily</changefreq><priority>0.7</priority></url>")
+    for t in await top_towns():
+        urls.append(f"{xml_comment(t['name'] + ', ' + t['country'] + ': tide times today for every beach in town')}<url><loc>{SITE}/tides/{xml_escape(t['slug'])}</loc><changefreq>daily</changefreq><priority>0.7</priority></url>")
     return xml_resp(SITEMAP_NS + xml_comment("every public page on tide.cool; beach, country and region pages are in the per-country sitemaps") + "".join(urls) + "</urlset>")
 
 
@@ -9448,6 +9527,7 @@ async def startup():
     spawn(surf_alert_loop())
     spawn(fix_country_names())
     spawn(mark_duplicate_beaches())
+    spawn(fill_town_slugs())
     spawn(missing_country_beaches_once())
     spawn(seed_zimbabwe_beaches())
     spawn(fix_areas())

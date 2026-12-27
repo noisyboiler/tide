@@ -6,6 +6,7 @@ import ReviewPhoto from "./pages/ReviewPhoto";
 import { FeedLimits } from "./components/FeedLimits";
 import LakePage from "./pages/LakePage";
 import SurfSchools from "./pages/SurfSchools";
+import TownTides, { TownsIndex } from "./pages/TownTides";
 import { SurfBanner } from "./components/SurfBanner";
 import { TrustpilotFooter, ReviewPrompt } from "./components/TrustpilotFooter";
 import { HeaderShare, MobileShare } from "./components/HeaderShare";
@@ -62,6 +63,8 @@ function Gate() {
   if (location.pathname === "/species") return <SpeciesSearch />;
   if (location.pathname === "/sunset-cams") return <SunsetCams key="sunset" phase="sunset" />;
   if (location.pathname === "/surf-schools") return <SurfSchools />;
+  if (location.pathname === "/tides") return <TownsIndex />;
+  if (location.pathname.startsWith("/tides/")) return <Routes><Route path="/tides/:town" element={<TownTides />} /></Routes>;
   if (location.pathname === "/sunrise-cams") return <SunsetCams key="sunrise" phase="sunrise" />;
   if (location.pathname.startsWith("/collections/")) return <Routes><Route path="/collections/:key" element={<CollectionPage />} /></Routes>;
   if (location.pathname.startsWith("/beaches/")) return <Routes><Route path="/beaches/:country" element={<CountryBeaches />} /><Route path="/beaches/:country/:region" element={<CountryBeaches />} /></Routes>;
@@ -88,7 +91,7 @@ function Gate() {
   );
 }
 
-const SEARCH_PAGES = ["/beach", "/surf-schools", "/tidal-walks", "/collections", "/sunset-cams", "/sunrise-cams", "/sitemap", "/privacy", "/data-deletion"];
+const SEARCH_PAGES = ["/beach", "/surf-schools", "/tides", "/tidal-walks", "/collections", "/sunset-cams", "/sunrise-cams", "/sitemap", "/privacy", "/data-deletion"];
 
 function useHideOnScroll() {
   const [hide, setHide] = useState(false);

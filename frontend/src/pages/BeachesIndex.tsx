@@ -1,3 +1,4 @@
+import { TopTowns } from "./TownTides";
 import { CollectionCards } from "../components/CollectionCards";
 import { CountryCountMap } from "../components/CountryCountMap";
 import { useEffect, useState } from "react";
@@ -153,7 +154,7 @@ export default function BeachesIndex() {
         )}
         <SwimScores top={hl.top_scores} />
         <Warmest warm={hl.warmest} />
-        {places === null ? <p className="mt-10 text-sm text-[#8BA2B9]">looking along the coast…</p> : <><Countries places={places} /><WithoutBeaches list={without} /></>}
+        {places === null ? <p className="mt-10 text-sm text-[#8BA2B9]">looking along the coast…</p> : <><TopTowns /><Countries places={places} /><WithoutBeaches list={without} /></>}
       </div>
     </div>
   );
