@@ -23,6 +23,7 @@ import { EventsNearMe } from "../components/EventsNearMe";
 import { WeatherNow } from "../components/WeatherNow";
 import { NearestBeaches } from "../components/NearestBeaches";
 import { NewsBox } from "../components/SharkNews";
+import { SurfVideos } from "../components/SurfVideos";
 import { FactOfTheDay } from "../components/FactOfTheDay";
 import { FunFactsGrid } from "../components/FunFactsGrid";
 import { PhotoOfTheDay } from "../components/PhotoOfTheDay";
@@ -227,6 +228,7 @@ export default function Landing() {
           {!focus && <BigSwells className="mt-3" />}
           {!focus && <DangerousBeach className="mt-3" />}
           {!focus && <SmallestBeaches className="mt-3" />}
+          {!focus && <SurfVideos className="mt-3" />}
           </div>
         </div>
         <LandingFooter />
