@@ -7726,6 +7726,69 @@ async def confirm_surf_alerts(token: str = Query(min_length=10, max_length=100))
     return alert_page("Alerts on", "We'll email you when your favourite beaches turn great for your sport.")
 
 
+class SchoolListingIn(BaseModel):
+    name: str = Field(min_length=2, max_length=80)
+    email: str = Field(min_length=5, max_length=120, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    website: str = Field(min_length=8, max_length=200)
+    lessons: str = Field(min_length=5, max_length=300)
+    phone: str = Field(default="", max_length=30, pattern=r"^[0-9+()\-\s]*$")
+    company: str = Field(default="", max_length=0)
+
+
+SCHOOL_PUBLIC = {"_id": 0, "id": 1, "name": 1, "website": 1, "lessons": 1, "phone": 1, "confirmed_at": 1}
+
+
+@api.get("/beach-pages/{slug}/surf-school-listings")
+async def surf_school_listings(slug: str):
+    return {"items": await db.surf_school_listings.find({"slug": slug, "live": True}, SCHOOL_PUBLIC).sort("confirmed_at", 1).to_list(20)}
+
+
+@api.post("/beach-pages/{slug}/surf-school-listings")
+async def add_surf_school_listing(slug: str, body: SchoolListingIn, request: Request):
+    from email_guard import _host_ok
+    from urllib.parse import urlparse
+    b = await db.beaches.find_one({"slug": slug, "naturist": {"$ne": True}}, {"_id": 0, "slug": 1, "name": 1})
+    if not b:
+        raise HTTPException(404, "We couldn't find that beach")
+    site = body.website.strip()
+    site = site if re.match(r"(?i)^https?://", site) else f"https://{site}"
+    host = (urlparse(site).hostname or "").lower()
+    if not re.fullmatch(r"(?:[a-z0-9-]+\.)+[a-z]{2,}", host) or not _host_ok(host):
+        raise HTTPException(400, "Please enter your school's own website address")
+    who = visitor_ip(request)
+    if await db.surf_school_listings.count_documents({"who": who, "created_at": {"$gt": (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()}}) >= 3:
+        raise HTTPException(429, "Too many listings today, please try tomorrow")
+    email = body.email.strip().lower()
+    token = secrets.token_urlsafe(24)
+    doc = {"id": secrets.token_hex(8), "slug": slug, "name": " ".join(body.name.split()), "email": email, "website": site, "lessons": " ".join(body.lessons.split()),
+           "phone": body.phone.strip(), "token": token, "live": False, "who": who, "created_at": now_iso()}
+    origin = app_origin(request) or SITE
+    await db.surf_school_listings.update_one({"slug": slug, "email": email}, {"$set": {**doc, "origin": origin}}, upsert=True)
+    link = f"{origin}/api/surf-school-listings/confirm?token={token}"
+    await send_email(to=[email], subject=f"Confirm your surf school listing on Tide for {b['name']}", idempotency_key=f"school-confirm-{token}",
+                     html=alert_mail(f"<p>Confirm this email address to show <b>{html.escape(doc['name'])}</b> in the \"learn to surf nearby\" box on the {html.escape(b['name'])} page.</p>"
+                                     f'<p><a href="{html.escape(link)}" style="display:inline-block;background:#4ADE80;color:#070F18;padding:12px 18px;border-radius:999px;text-decoration:none;font-weight:bold">Confirm my listing</a></p>'
+                                     "<p style=\"font-size:12px;color:#888\">If you didn't ask for this, ignore this email and nothing will be shown.</p>").replace("because you asked for watersports alerts", "because someone listed a surf school with this email"))
+    return {"status": "confirm"}
+
+
+@api.get("/surf-school-listings/confirm")
+async def confirm_surf_school(request: Request, token: str = Query(min_length=10, max_length=100)):
+    d = await db.surf_school_listings.find_one_and_update({"token": token}, {"$set": {"live": True, "confirmed_at": now_iso()}})
+    if not d:
+        return alert_page("Link not valid", "This confirmation link has expired or the listing was removed.")
+    origin = d.get("origin") or app_origin(request) or SITE
+    stop = f"{origin}/api/surf-school-listings/remove?token={token}"
+    return alert_page("Listing live", f'{html.escape(d["name"])} now shows on the beach page. <a style="color:#7DD3FC" href="{origin}/beach/{d["slug"]}">see it</a>. '
+                      f'To take it down later, use <a style="color:#7DD3FC" href="{html.escape(stop)}">this remove link</a> (keep it safe).')
+
+
+@api.get("/surf-school-listings/remove")
+async def remove_surf_school(token: str = Query(min_length=10, max_length=100)):
+    await db.surf_school_listings.delete_one({"token": token})
+    return alert_page("Listing removed", "Your surf school no longer shows on Tide.")
+
+
 @api.get("/surf-alerts/stop")
 async def stop_surf_alerts(token: str = Query(min_length=10, max_length=100)):
     await db.surf_alerts.delete_one({"token": token})

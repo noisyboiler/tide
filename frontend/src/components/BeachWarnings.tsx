@@ -1,3 +1,4 @@
+import { ListedSchools, ListSchoolForm } from "./SchoolListings";
 import { useEffect, useState } from "react";
 import { AlertTriangle, CloudLightning, Droplets, Waves, Wind } from "lucide-react";
 import { api } from "../lib/api";
@@ -50,15 +51,14 @@ function SurfSchools({ slug, name }: { slug: string; name: string }) {
   const search = `https://www.google.com/maps/search/${encodeURIComponent(`surf school near ${name}`)}`;
   if (d === undefined) return <p data-testid="surf-schools-loading" className="mt-2 font-mono text-[11px] text-[#8BA2B9]">finding surf schools nearby…</p>;
   return (
-    <div data-testid="surf-schools" className="mt-2 rounded-2xl border border-[#4ADE80]/30 bg-[#06161A]/70 p-3 backdrop-blur-md">
-      <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#86EFAC]">learn to surf nearby</p>
+    <div data-testid="surf-schools" className="mt-2">
       {d?.length ? <ul className="mt-2 space-y-1.5">{d.map((x, i) => (
         <li key={x.name} data-testid={`surf-school-${i}`} className="flex flex-wrap items-baseline gap-x-2 text-sm">
           <a href={x.website || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(x.name)}`} target="_blank" rel="noopener noreferrer" className="text-white hover:text-[#86EFAC] hover:underline">{x.name}</a>
           <span className="font-mono text-[10px] text-[#8BA2B9]">{x.kind === "surf shop" ? "surf shop · may offer lessons" : x.kind} · {x.km} km</span>
           {x.phone && <a href={`tel:${x.phone}`} className="font-mono text-[10px] text-[#7DD3FC]">{x.phone}</a>}
         </li>))}</ul>
-        : <p className="mt-1 text-sm text-[#C9DCEC]">no surf schools are mapped within 15 km yet.</p>}
+        : <p className="mt-1 text-sm text-[#C9DCEC]">no other surf schools are mapped within 15 km yet.</p>}
       <p className="mt-2 font-mono text-[10px] text-[#577390]">{d?.length ? "from OpenStreetMap contributors · " : ""}<a data-testid="surf-schools-search" href={search} target="_blank" rel="noopener noreferrer" className="text-[#7DD3FC] underline">search all surf schools near {name}</a></p>
     </div>
   );
@@ -77,7 +77,12 @@ export function SurfSafeBadge({ slug, name }: { slug: string; name: string }) {
       {s.beginner && <p data-testid="surf-safety-beginner" className="mt-2 flex flex-wrap items-center gap-2 text-sm text-[#C9DCEC]">
         <span data-testid="surf-safety-beginner-badge" className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider ${s.beginner.ok ? SURF_TONE.safe : s.level === "unsafe" ? SURF_TONE.unsafe : SURF_TONE.caution}`}>{s.beginner.label}</span>
         <span>{s.beginner.why}</span></p>}
-      {s.beginner?.ok && <SurfSchools slug={slug} name={name} />}
+      <div data-testid="surf-school-box" className="mt-2 rounded-2xl border border-[#4ADE80]/30 bg-[#06161A]/70 p-3 backdrop-blur-md">
+        <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#86EFAC]">learn to surf nearby</p>
+        <ListedSchools slug={slug} />
+        {s.beginner?.ok && <SurfSchools slug={slug} name={name} />}
+        <ListSchoolForm slug={slug} name={name} />
+      </div>
     </div>
   );
 }
