@@ -223,10 +223,18 @@ export default function BeachPage() {
     return () => { live = false; };
   }, [slug]);
   useEffect(() => { setSeaWave(b?.conditions?.wave_height ?? null); return () => setSeaWave(null); }, [b]);
-  const spot = b?.unnamed ? ` (${formatCoords(b.lat, b.lon)})` : "";
-  usePageMeta(b ? `${b.name}${spot} ${b.inland ? "lake beach: water temperature and weather" : "tide times today"}${b.area ? ` · ${b.area.split(",")[0]}` : ""} · Tide` : "Beach tide times · Tide",
-    b ? (b.inland ? `${b.name}${spot}: water temperature, weather, wind, swim safety, photos and things to do near ${b.area ? b.area.split(",").slice(0, 2).join(",") : b.name}.`
-      : `${b.name}${spot} tide times today and for 7 days, with sea temperature, waves, swim safety, live webcams, walks and things to do near ${b.area ? b.area.split(",").slice(0, 2).join(",") : b.name}.`).slice(0, 200) : undefined,
+  const town = b?.area ? b.area.split(",")[0].trim() : "";
+  const near = b?.area ? b.area.split(",").slice(0, 2).join(",") : b?.name || "";
+  const wt = b?.conditions?.water_temp != null ? `${b.conditions.water_temp.toFixed(0)}°C` : "";
+  const wave = b?.conditions?.wave_height != null ? `${b.conditions.wave_height.toFixed(1)} m` : "";
+  const title = !b ? "Beach tide times · Tide"
+    : b.inland ? `${b.name}: lake water temperature & weather today${town && !b.name.includes(town) ? ` · ${town}` : ""} · Tide`
+    : b.unnamed && town ? `${town} tide times today: high & low tide, beach at ${formatCoords(b.lat, b.lon)} · Tide`
+    : `${b.name} tide times today: high & low tide, sea temp${town && !b.name.includes(town) ? ` · ${town}` : ""} · Tide`;
+  const desc = !b ? undefined : (b.inland
+    ? `${b.name} today${wt ? `: water ${wt}` : ""}. Weather, wind, swim safety, photos and things to do near ${near}.`
+    : `High and low tide times for ${b.unnamed && town ? `the beach near ${town}` : b.name} today${wt ? `, sea ${wt}` : ""}${wave ? `, waves ${wave}` : ""}. 7-day tide chart, swim and surf safety, live webcams and photos near ${near}.`).slice(0, 200);
+  usePageMeta(title, desc,
     `/beach/${b?.canonical || slug}`);
   useBeachLd(b || null);
   const viewed = useRef("");

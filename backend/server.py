@@ -5707,6 +5707,95 @@ async def beach_ai_summary(slug: str):
     return doc
 
 
+async def owner_token() -> str:
+    d = await db.cache.find_one({"_id": "owner-insights-token"})
+    if d:
+        return d["token"]
+    t = secrets.token_urlsafe(24)
+    await db.cache.insert_one({"_id": "owner-insights-token", "token": t})
+    return t
+
+
+async def search_insights(days: int = 7) -> dict:
+    import gsc
+    end = datetime.now(timezone.utc).date()
+    start = end - timedelta(days=days - 1)
+    prev_start = start - timedelta(days=days)
+    pages, prev, queries = await asyncio.gather(gsc.analytics(str(start), str(end), ["page"], 5000), gsc.analytics(str(prev_start), str(start - timedelta(days=1)), ["page"], 5000),
+                                                gsc.analytics(str(start), str(end), ["query"], 25))
+    def fold(rows):
+        out: dict = {}
+        for r in rows:
+            slug = gsc.beach_slug(r["keys"][0])
+            if not slug:
+                continue
+            x = out.setdefault(slug, {"clicks": 0, "impressions": 0, "pos": 0.0})
+            x["pos"] = (x["pos"] * x["impressions"] + r["position"] * r["impressions"]) / max(1, x["impressions"] + r["impressions"])
+            x["clicks"] += r["clicks"]
+            x["impressions"] += r["impressions"]
+        return out
+    now, before = fold(pages), fold(prev)
+    names = {d["slug"]: d async for d in db.beaches.find({"slug": {"$in": list(now)}}, {"_id": 0, "slug": 1, "name": 1, "area": 1, "duplicate_of": 1})}
+    rows = [{"slug": k, "name": names.get(k, {}).get("name", k), "area": names.get(k, {}).get("area", ""), "duplicate": bool(names.get(k, {}).get("duplicate_of")),
+             **v, "pos": round(v["pos"], 1), "ctr": round(v["clicks"] / v["impressions"] * 100, 1) if v["impressions"] else 0,
+             "change": v["impressions"] - before.get(k, {}).get("impressions", 0)} for k, v in now.items()]
+    top = sorted(rows, key=lambda r: (-r["clicks"], -r["impressions"]))[:25]
+    low = sorted([r for r in rows if r["impressions"] >= 5 and r["ctr"] < 3 and r["pos"] <= 15], key=lambda r: -r["impressions"])[:20]
+    rising = sorted([r for r in rows if r["change"] >= 3], key=lambda r: -r["change"])[:10]
+    total = {"clicks": sum(r["clicks"] for r in pages), "impressions": sum(r["impressions"] for r in pages), "beach_pages": len(rows)}
+    return {"from": str(start), "to": str(end), "total": total, "top": top, "low": low, "rising": rising,
+            "queries": [{"q": r["keys"][0], "clicks": r["clicks"], "impressions": r["impressions"], "pos": round(r["position"], 1)} for r in queries]}
+
+
+def insights_html(d: dict, full: bool = True) -> str:
+    def table(rows, cols):
+        head = "".join(f"<th style='text-align:left;padding:4px 8px'>{c}</th>" for c, _ in cols)
+        body = "".join("<tr>" + "".join(f"<td style='padding:4px 8px;border-top:1px solid #1E3A57'>{f(r)}</td>" for _, f in cols) + "</tr>" for r in rows)
+        return f"<table style='border-collapse:collapse;font-size:13px'><tr>{head}</tr>{body}</table>" if rows else "<p>none this week</p>"
+    link = lambda r: f"<a style='color:#7DD3FC' href='{SITE}/beach/{escape(r['slug'])}'>{escape(r['name'])}</a>" + (" <small>(duplicate page)</small>" if r.get("duplicate") else "")
+    cols = [("beach", link), ("clicks", lambda r: r["clicks"]), ("impressions", lambda r: r["impressions"]), ("CTR", lambda r: f"{r['ctr']}%"), ("position", lambda r: r["pos"])]
+    t = d["total"]
+    rise = lambda r: "+" + str(r["change"])
+    return (f"<div style='font-family:sans-serif;color:#E6F0F8;background:#070F18;padding:20px'><h1 style='font-size:22px'>Tide on Google · {d['from']} to {d['to']}</h1>"
+            f"<p>{t['clicks']} clicks · {t['impressions']} impressions · {t['beach_pages']} beach pages shown in Google search</p>"
+            f"<h2 style='font-size:16px'>Beaches people found Tide through</h2>{table(d['top'][:25 if full else 10], cols)}"
+            f"<h2 style='font-size:16px'>Seen a lot, rarely clicked</h2><p style='font-size:12px;color:#8BA2B9'>5+ impressions, under 3% clicked, in Google's top 15</p>{table(d['low'][:20 if full else 8], cols)}"
+            f"<h2 style='font-size:16px'>Rising this week</h2>{table(d['rising'], cols + [('vs last week', rise)])}"
+            f"<h2 style='font-size:16px'>Top searches</h2>{table(d['queries'][:25 if full else 10], [('search', lambda r: escape(r['q'])), ('clicks', lambda r: r['clicks']), ('impressions', lambda r: r['impressions']), ('position', lambda r: r['pos'])])}"
+            "<p style='font-size:11px;color:#577390'>From Google Search Console (last 2 days still filling in).</p></div>")
+
+
+@api.get("/owner/search-insights")
+async def owner_search_insights(token: str = Query(...), days: int = Query(default=7, ge=1, le=90)):
+    if not secrets.compare_digest(token, await owner_token()):
+        raise HTTPException(403, "Not allowed")
+    try:
+        d = await search_insights(days)
+    except Exception as exc:
+        logger.info("search insights failed: %s", exc)
+        raise HTTPException(503, "Google Search Console is not reachable right now")
+    return Response(content=f"<!doctype html><html><head><meta charset=utf-8><meta name=robots content=noindex><title>Tide search insights</title></head><body style='margin:0;background:#070F18'>{insights_html(d)}</body></html>",
+                    media_type="text/html; charset=utf-8")
+
+
+async def insights_email_loop() -> None:
+    await asyncio.sleep(600)
+    while True:
+        now = datetime.now(timezone.utc)
+        week = now.strftime("%G-W%V")
+        if now.weekday() == 0 and now.hour >= 8 and os.environ.get("GSC_CONNECTION_ID") and not await db.cache.find_one({"_id": f"insights-sent-{week}"}):
+            try:
+                d = await search_insights(7)
+                link = f"{SITE}/api/owner/search-insights?token={await owner_token()}"
+                await send_email(to=[OWNER_EMAIL], subject=f"Tide on Google this week: {d['total']['clicks']} clicks, {d['total']['impressions']} impressions",
+                                 html=insights_html(d, full=False) + f"<p style='font-family:sans-serif'><a href='{link}'>open the full report</a> · <a href='{link}&days=28'>last 28 days</a></p>",
+                                 idempotency_key=f"insights-{week}")
+                await db.cache.insert_one({"_id": f"insights-sent-{week}", "at": time.time()})
+            except Exception as exc:
+                logger.info("insights email failed: %s", exc)
+        await asyncio.sleep(3600)
+
+
 FACT_WARM = {"busy": False}
 BEACH_TITLE = re.compile(r"(?i)\b(beach|beaches|bay|cove|sands|strand|playa|plage|praia|spiaggia|plaża|lido|shore|bucht|machair|lagoon)\b")
 BEACH_FACTS = {"fact.facts.0": {"$exists": True}, "fact.title": {"$regex": BEACH_TITLE.pattern}, "photo_count": {"$gt": 0}, "naturist": {"$ne": True}}
@@ -9372,6 +9461,7 @@ async def startup():
     spawn(recheck_stories())
     spawn(indexnow_sync())
     spawn(indexnow_recrawl())
+    spawn(insights_email_loop())
     app.state.index_task = asyncio.create_task(ensure_indexes())
     try:
         await seed_samples()
