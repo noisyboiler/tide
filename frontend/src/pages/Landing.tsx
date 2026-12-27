@@ -247,6 +247,7 @@ function LandingFooter() {
         <Link to="/privacy" data-testid="landing-privacy-link" className="hover:text-[#F0F9FF]">privacy</Link>
         <Link to="/data-deletion" data-testid="landing-data-deletion-link" className="hover:text-[#F0F9FF]">data deletion</Link>
         <Link to="/sitemap" data-testid="landing-sitemap-link" className="hover:text-[#F0F9FF]">beach list</Link>
+        <Link to="/surf-schools" data-testid="landing-surf-schools-link" className="hover:text-[#F0F9FF]">surf schools</Link>
         <a href="mailto:noisyboiler@googlemail.com" data-testid="landing-contact-link" className="hover:text-[#F0F9FF]">contact: noisyboiler@googlemail.com</a>
       </nav>
       <DataSources />

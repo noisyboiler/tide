@@ -82,6 +82,7 @@ export function SurfSafeBadge({ slug, name }: { slug: string; name: string }) {
         <ListedSchools slug={slug} />
         {s.beginner?.ok && <SurfSchools slug={slug} name={name} />}
         <ListSchoolForm slug={slug} name={name} />
+        <a href="/surf-schools" data-testid="surf-school-directory-link" className="ml-3 font-mono text-[11px] text-[#8BA2B9] hover:text-white hover:underline">all surf schools →</a>
       </div>
     </div>
   );

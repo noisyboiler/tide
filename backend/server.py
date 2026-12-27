@@ -2792,6 +2792,7 @@ SITE_PAGES = (
     ("/tidal-walks", "weekly", "0.6", "tidal walks: walks to islands and causeways you can only reach at low tide"),
     ("/cams", "hourly", "0.6", "live beach webcams from around the world"),
     ("/sunset-cams", "hourly", "0.5", "live webcams on beaches where the sun is setting right now"),
+    ("/surf-schools", "daily", "0.5", "surf schools by country, with lesson times, prices and board hire"),
     ("/sunrise-cams", "hourly", "0.5", "live webcams on beaches where the sun is rising right now"),
     ("/privacy", "yearly", "0.2", "privacy policy for Tide"),
     ("/data-deletion", "yearly", "0.2", "how to delete your Tide account and data"),
@@ -7754,6 +7755,39 @@ async def surf_school_pins():
     return {"items": [{**r, "beach": beaches[r["slug"]]["name"], "lat": beaches[r["slug"]]["lat"], "lon": beaches[r["slug"]]["lon"]} for r in rows if r["slug"] in beaches]}
 
 
+SCHOOL_DIR: dict = {}
+
+
+@api.get("/surf-school-directory")
+async def surf_school_directory():
+    if SCHOOL_DIR.get("at", 0) > time.time() - 600:
+        return SCHOOL_DIR["data"]
+    countries: dict = {}
+    rows = await db.surf_school_listings.find({"live": True}, {**SCHOOL_PUBLIC, "slug": 1}).to_list(2000)
+    beaches = {b["slug"]: b async for b in db.beaches.find({"slug": {"$in": list({r["slug"] for r in rows})}}, {"_id": 0, "slug": 1, "name": 1, "area": 1})}
+    listed = set()
+    for r in rows:
+        b = beaches.get(r["slug"])
+        if b:
+            listed.add(r["name"].lower())
+            countries.setdefault((b.get("area") or "").split(",")[-1].strip() or "elsewhere", []).append({**r, "beach": b["name"], "listed": True})
+    async for c in db.cache.find({"_id": {"$regex": "^surf-schools:"}, "data.items.0": {"$exists": True}}, {"data": 1}).limit(3000):
+        lat, lon = (float(x) for x in c["_id"].split(":")[1].split(","))
+        b = await db.beaches.find_one(near_box(lat, lon, 1), {"_id": 0, "slug": 1, "name": 1, "area": 1})
+        if not b:
+            continue
+        for x in c["data"]["items"]:
+            if x["name"].lower() in listed:
+                continue
+            listed.add(x["name"].lower())
+            countries.setdefault((b.get("area") or "").split(",")[-1].strip() or "elsewhere", []).append(
+                {"id": f"osm-{x['lat']:.4f},{x['lon']:.4f}", "name": x["name"], "website": x.get("website"), "phone": x.get("phone"), "kind": x["kind"], "slug": b["slug"], "beach": b["name"], "listed": False})
+    out = [{"country": k, "items": sorted(v, key=lambda r: (not r["listed"], r["name"].lower()))} for k, v in sorted(countries.items())]
+    data = {"countries": out, "listed": sum(1 for c in out for r in c["items"] if r["listed"]), "total": sum(len(c["items"]) for c in out)}
+    SCHOOL_DIR.update(at=time.time(), data=data)
+    return data
+
+
 @api.post("/beach-pages/{slug}/surf-school-listings")
 async def add_surf_school_listing(slug: str, body: SchoolListingIn, request: Request):
     from email_guard import _host_ok
@@ -7787,6 +7821,7 @@ async def add_surf_school_listing(slug: str, body: SchoolListingIn, request: Req
 @api.get("/surf-school-listings/confirm")
 async def confirm_surf_school(request: Request, token: str = Query(min_length=10, max_length=100)):
     d = await db.surf_school_listings.find_one_and_update({"token": token}, {"$set": {"live": True, "confirmed_at": now_iso()}})
+    SCHOOL_DIR.clear()
     if not d:
         return alert_page("Link not valid", "This confirmation link has expired or the listing was removed.")
     origin = d.get("origin") or app_origin(request) or SITE
@@ -7798,6 +7833,7 @@ async def confirm_surf_school(request: Request, token: str = Query(min_length=10
 @api.get("/surf-school-listings/remove")
 async def remove_surf_school(token: str = Query(min_length=10, max_length=100)):
     await db.surf_school_listings.delete_one({"token": token})
+    SCHOOL_DIR.clear()
     return alert_page("Listing removed", "Your surf school no longer shows on Tide.")
 
 
