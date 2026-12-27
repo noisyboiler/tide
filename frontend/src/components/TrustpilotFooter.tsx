@@ -1,22 +1,65 @@
+import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { Star } from "lucide-react";
+import { Star, X } from "lucide-react";
 
 const DOMAIN = "tide.cool";
+const BUSINESS_ID = "6b312459a5702842b7edc2df";
+const REVIEW_URL = `https://www.trustpilot.com/evaluate/${DOMAIN}`;
+declare global { interface Window { Trustpilot?: { loadFromElement: (el: HTMLElement, force?: boolean) => void } } }
+
+function TrustBox() {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let tries = 0;
+    const t = window.setInterval(() => {
+      if (window.Trustpilot && ref.current) { window.Trustpilot.loadFromElement(ref.current, true); window.clearInterval(t); }
+      else if (++tries > 20) window.clearInterval(t);
+    }, 500);
+    return () => window.clearInterval(t);
+  }, []);
+  return (
+    <div ref={ref} data-testid="trustpilot-widget" className="trustpilot-widget min-h-[24px] w-[240px]" data-locale="en-GB" data-template-id="56278e9abfbbba0bdcd568bc"
+      data-businessunit-id={BUSINESS_ID} data-style-height="24px" data-style-width="100%" data-theme="dark" data-token="">
+      <a href={`https://uk.trustpilot.com/review/${DOMAIN}`} target="_blank" rel="noopener noreferrer" className="font-mono text-[11px] text-[#00B67A]">review us on Trustpilot</a>
+    </div>
+  );
+}
 
 export function TrustpilotFooter() {
   const { pathname } = useLocation();
   if (pathname === "/map") return null;
   return (
-    <div data-testid="trustpilot-footer" className="bg-[#070F18] px-4 pb-28 pt-2 sm:px-10 md:pb-12">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-[#1E3A57] bg-[#0B1724]/70 px-4 py-3">
-        <span className="flex gap-0.5" aria-hidden>{[0, 1, 2, 3, 4].map((i) => <span key={i} className="flex h-5 w-5 items-center justify-center bg-[#00B67A]"><Star size={13} fill="#fff" stroke="#fff" /></span>)}</span>
-        <span className="text-sm text-[#C9DCEC]">enjoying Tide? tell others on <b className="text-white">Trustpilot</b></span>
-        <span className="ml-auto flex gap-2">
-          <a data-testid="trustpilot-read-reviews" href={`https://www.trustpilot.com/review/${DOMAIN}`} target="_blank" rel="noopener noreferrer"
-            className="rounded-full border border-[#1E3A57] px-3 py-1.5 font-mono text-[11px] text-[#C9DCEC] transition-colors hover:border-[#00B67A] hover:text-white">read reviews</a>
-          <a data-testid="trustpilot-write-review" href={`https://www.trustpilot.com/evaluate/${DOMAIN}`} target="_blank" rel="noopener noreferrer"
-            className="rounded-full bg-[#00B67A] px-3 py-1.5 font-mono text-[11px] font-semibold text-white transition-colors hover:bg-[#00A06B]">write a review</a>
-        </span>
+    <div data-testid="trustpilot-bar" className="relative z-30 flex items-center gap-3 border-b border-[#1E3A57]/60 bg-[#070F18] px-4 py-1.5 sm:px-6">
+      <span className="flex gap-0.5" aria-hidden>{[0, 1, 2, 3, 4].map((i) => <span key={i} className="flex h-4 w-4 items-center justify-center bg-[#00B67A]"><Star size={10} fill="#fff" stroke="#fff" /></span>)}</span>
+      <TrustBox />
+    </div>
+  );
+}
+
+export function ReviewPrompt() {
+  const { pathname } = useLocation();
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    if (localStorage.getItem("tide-review-asked")) return;
+    let seen = 0;
+    try { seen = JSON.parse(localStorage.getItem("tide-recent") || "[]").length; } catch { /* ignore */ }
+    if (seen >= 3 && pathname.startsWith("/beach/")) {
+      const t = window.setTimeout(() => setShow(true), 20000);
+      return () => window.clearTimeout(t);
+    }
+  }, [pathname]);
+  const close = () => { localStorage.setItem("tide-review-asked", "1"); setShow(false); };
+  if (!show) return null;
+  return (
+    <div data-testid="review-prompt" role="dialog" aria-label="Review Tide on Trustpilot"
+      className="fixed bottom-24 left-1/2 z-[1200] w-[min(92vw,380px)] -translate-x-1/2 rounded-2xl border border-[#00B67A]/50 bg-[#0B1724]/95 p-4 shadow-2xl backdrop-blur-md md:bottom-6 md:left-auto md:right-6 md:translate-x-0">
+      <button data-testid="review-prompt-close" onClick={close} aria-label="Close" className="absolute right-3 top-3 text-[#8BA2B9] hover:text-white"><X size={16} /></button>
+      <p className="pr-6 font-display text-base font-semibold text-white">enjoying Tide?</p>
+      <p className="mt-1 text-sm text-[#C9DCEC]">a quick review on Trustpilot helps more people find clean, safe beaches and keeps the sewage tracker going.</p>
+      <div className="mt-3 flex gap-2">
+        <a data-testid="review-prompt-write" href={REVIEW_URL} target="_blank" rel="noopener noreferrer" onClick={close}
+          className="rounded-full bg-[#00B67A] px-4 py-2 font-mono text-[11px] font-semibold text-white transition-colors hover:bg-[#00A06B]">write a review</a>
+        <button data-testid="review-prompt-later" onClick={close} className="rounded-full border border-[#1E3A57] px-4 py-2 font-mono text-[11px] text-[#C9DCEC] hover:text-white">not now</button>
       </div>
     </div>
   );

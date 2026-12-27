@@ -6,7 +6,7 @@ import ReviewPhoto from "./pages/ReviewPhoto";
 import { FeedLimits } from "./components/FeedLimits";
 import LakePage from "./pages/LakePage";
 import { SurfBanner } from "./components/SurfBanner";
-import { TrustpilotFooter } from "./components/TrustpilotFooter";
+import { TrustpilotFooter, ReviewPrompt } from "./components/TrustpilotFooter";
 import { HeaderShare, MobileShare } from "./components/HeaderShare";
 import { useEffect, useState } from "react";
 import SpeciesSearch from "./pages/SpeciesSearch";
@@ -122,6 +122,7 @@ export default function App() {
           for juliette
         </span>
         <ScrollToTop />
+        <TrustpilotFooter />
         <FloatingSearch />
         <HeaderShare searchPages={SEARCH_PAGES} />
         <Breadcrumbs />
@@ -132,7 +133,7 @@ export default function App() {
         <DonateButton />
         <Gate />
         <SurfBanner />
-        <TrustpilotFooter />
+        <ReviewPrompt />
         <FeedLimits />
         <SeaSoundsPlayer />
         <Toaster
