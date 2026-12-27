@@ -36,4 +36,4 @@ export function CommonsCarousel({ endpoint, label, testId, className = "mt-8" }:
   );
 }
 
-export const HugeWaves = () => <CommonsCarousel endpoint="/huge-waves" label="huge waves" testId="huge-waves" />;
+export const HugeWaves = () => <CommonsCarousel endpoint="/huge-waves" label="huge waves" testId="huge-waves" className="mt-0" />;

@@ -40,7 +40,6 @@ import { CoastlineLeague } from "../components/CoastlineLeague";
 import { CleanWaterLeague } from "../components/CleanWaterLeague";
 import { WarmestLeague } from "../components/WarmestLeague";
 import { PartyBeaches } from "../components/PartyBeaches";
-import { HugeWaves } from "../components/HugeWaves";
 import { LakeLeague } from "../components/LakeLeague";
 import { BigSwells } from "../components/BigSwells";
 import { IceSwimClub } from "../components/IceSwimClub";
@@ -252,7 +251,6 @@ function LandingFooter() {
       </nav>
       <DataSources />
     </footer>
-    <HugeWaves />
     </>
   );
 }
