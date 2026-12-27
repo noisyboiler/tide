@@ -50,6 +50,7 @@ import { BeachEvents } from "../components/BeachEvents";
 import { BeachWeather } from "../components/BeachWeather";
 import { BeachPlanner } from "../components/BeachPlanner";
 import { BeachWarnings, SurfSafeBadge } from "../components/BeachWarnings";
+import { BeachSurfVideos } from "../components/BeachSurfVideos";
 import { IceNotice } from "../components/IceNotice";
 import { WeatherAmbience } from "../components/WeatherAmbience";
 import { BeachDirections } from "../components/BeachDirections";
@@ -270,6 +271,7 @@ export default function BeachPage() {
             {b.safety?.kind === "ice" && <IceNotice text={b.safety.text} />}
             {b.safety?.level === "danger" && !b.safety.kind && <CalmerNearby slug={b.slug} />}
             {!b.inland && <SurfSafeBadge slug={b.slug} name={b.name} />}
+            {!b.inland && <BeachSurfVideos slug={b.slug} name={b.name} />}
           </div>
           <div className="flex flex-wrap items-end gap-3">
             <Link to={`/map?lat=${b.lat.toFixed(4)}&lon=${b.lon.toFixed(4)}&z=12`} data-testid="beach-page-map-link" aria-label={`Show ${b.name} on the coastal map`} title="open the coastal map here"

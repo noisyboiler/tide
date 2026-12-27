@@ -1,0 +1,146 @@
+{
+"nazare": [
+"(?i)nazar[eé]\\b",
+"yFEh_-tYTS0",
+"86 Feet / 26.21 Meters | Sebastian Steudtner Breaks Guinness World Record for Largest Surfed Wave",
+"SurferToday"
+],
+"pipeline": [
+"(?i)ehukai|banzai|pipeline",
+"Yd4W15l7aNY",
+"Pipeline on Christmas Eve 2026 | Billy Kemper, Jack Robinson, Jamie O'Brien",
+"freesurf magazine"
+],
+"teahupoo": [
+"(?i)teahupo",
+"26KzUnEbTUs",
+"Surfing the Heaviest Wave in the World - Teahupoo",
+"Red Bull"
+],
+"peahi": [
+"(?i)pe.?ahi|jaws",
+"zMqQ3Kdp7jg",
+"JAWS \"EDDIE AIKAU SWELL\" BIGGEST WAVES EVER SURFED ? (RAW CLIPS)",
+"MROD MAUI"
+],
+"mavericks": [
+"(?i)maverick|pillar point",
+"pnofv6aH03c",
+"SEND IT SATURDAY [RAW] /// MAVERICKS  session 12/19/26 #Surfing #MAVERICKS #POWERLINESPRODUCTIONS",
+"Powerlines Productions"
+],
+"jbay": [
+"(?i)jeffreys? bay|supertubes",
+"2IupfdsHtcc",
+"J-BAY PUMPING 8FT SUPER SESSION, JOHN PUTS ON A CLINIC WITH JORDY, ETHAN, JOAO AND MORE!",
+"Nathan Florence"
+],
+"uluwatu": [
+"(?i)uluwatu|suluban",
+"QEZwp00h6LQ",
+"Comprehensive Uluwatu Surf Guide - Bali, Indonesia",
+"Global Zoo - Surfing Videos"
+],
+"hossegor": [
+"(?i)hossegor|gravi[eè]re",
+"i_baJTi5CT4",
+"INSANE BARRELS at LA GRAVIÈRE 🔥 Best Hossegor Surf in 10 Years | RAW Surf Session",
+"RIPITUP"
+],
+"snapper": [
+"(?i)snapper rocks|rainbow bay|coolangatta",
+"cJ8XtzDsLI8",
+"The Best Section of The Superbank is No Longer Snapper Rocks",
+"Raw Surfing"
+],
+"bells": [
+"(?i)bells beach",
+"uxnEksXmGVM",
+"2024’s Swell Of The Winter At Bells Beach",
+"Surfline"
+],
+"supertubos": [
+"(?i)supertubos|peniche",
+"nYTrVfB86Ek",
+"POV SURF - PENICHE SUPERTUBOS IS FIRING",
+"Kai Noa"
+],
+"waimea": [
+"(?i)waimea bay",
+"lyzkWP14kBU",
+"WHY NOBODY GOES LEFT AT WAIMEA! ",
+"Koa Smith"
+],
+"sunset": [
+"(?i)^sunset beach.*(oahu|hawaii|honolulu)",
+"hUfksx7hUOM",
+"I Finally Took On Sunset Beach, Hawaii",
+"Ben Gravy"
+],
+"trestles": [
+"(?i)trestles|san onofre",
+"sxK7wiELRlg",
+"Surfing Lower Trestles: What's it Really Like?",
+"Dan Harmon"
+],
+"mundaka": [
+"(?i)mundaka",
+"aP-TIx4SM8E",
+"MUNDAKA an epic week with Kepa Acero, Natxo Gonzalez, Erwan Blouin, Pierre Rollet & Boris Romann",
+"OXBOW"
+],
+"bondi": [
+"(?i)^bondi beach",
+"5FUEm-23wdQ",
+"SURFING AT BONDI BEACH! FULL POV EXPERIENCE (SURF VLOG)",
+"Surfing With Noz"
+],
+"fistral": [
+"(?i)fistral",
+"tx8OIrsqNmE",
+"Fistral Pumps - Surfing Newquay, Cornwall.",
+"CoLab Surf Studios "
+],
+"huntington": [
+"(?i)huntington",
+"tM9nSnWdVC0",
+"The Truth About Surfing Huntington Beach",
+"Brad Jacobson"
+],
+"zicatela": [
+"(?i)zicatela|puerto escondido",
+"jjDAWqxWxpU",
+"WAVES OVER 20 FEET | Surfing XXL Puerto Escondido",
+"SoCal Surfer"
+],
+"raglan": [
+"(?i)raglan|manu bay|ngarunui",
+"5BMrAAW2ty8",
+"Rip Curl Raglan Pro 2019 | Finals Day | Manu Bay, New Zealand",
+"Rip Curl"
+],
+"bundoran": [
+"(?i)bundoran|mullaghmore",
+"qHbLTPi_5w0",
+"Conor Maguire Rides 60-Foot Monster Wave at Mullaghmore Head",
+"SurferToday"
+],
+"chicama": [
+"(?i)chicama|puerto malabrigo",
+"gvBC71MYGq4",
+"CHICAMA, THE LONGEST WAVE IN THE WORLD!",
+"maukasurfaris"
+],
+"anchor": [
+"(?i)anchor point|taghazout",
+"CkPJ5J52UZM",
+"ANCHOR POINT - SURFING TAGHAZOUT MASTERPIECE | VON FROTH",
+"Nic Von Rupp"
+],
+"arugam": [
+"(?i)arugam",
+"_AJSRk-c02Q",
+"Quick Tips for Surfing Arugam Bay...",
+"Dan Harmon"
+]
+}

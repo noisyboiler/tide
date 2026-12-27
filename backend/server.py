@@ -2460,9 +2460,14 @@ async def beach_page(slug: str):
     own = [{**{k: p[k] for k in SCENE_KEYS if p.get(k) is not None}, "km": round(km_between(here, (p["lat"], p["lon"])), 1)} for p in stored if p["url"] not in seen]
     best = [p for p in own if p.get("quality")]
     photos = (await no_people(best + sorted([p for p in own if not p.get("quality")] + picked, key=lambda p: p["km"])))[:12]
+    gallery = [visitor_out(v) async for v in db.visitor_photos.find({"slug": slug, "status": "approved"}, {"_id": 0}).sort("created_at", -1).limit(12)] + [coastal_out(p, owners.get(p["owner_id"])) for p in ups] + photos
+    top = b.get("scenic_best")
+    if top is None and not b.get("naturist") and photos:
+        spawn(pick_scenic_best(slug, [p["url"] for p in photos if p.get("url")][:4]))
+    elif top:
+        gallery = sorted(gallery, key=lambda p: p.get("url") != top)
     return {**{k: b[k] for k in ("slug", "name", "area", "lat", "lon")}, "inland": bool(b.get("inland")), "unnamed": bool(b.get("unnamed")), "naturist": bool(b.get("naturist")), "conditions": conditions, "safety": swim_safety(conditions, b["lat"]),
-            "photos": [visitor_out(v) async for v in db.visitor_photos.find({"slug": slug, "status": "approved"}, {"_id": 0}).sort("created_at", -1).limit(12)]
-                      + [coastal_out(p, owners.get(p["owner_id"])) for p in ups] + photos}
+            "photos": gallery}
 
 
 async def beach_gallery(b: dict) -> list[dict]:
@@ -4432,6 +4437,32 @@ async def scenic_photo(url: str) -> Optional[bool]:
     ok = bool(verdict.get("beautiful"))
     await db.photo_scenic.update_one({"url": url}, {"$set": {"url": url, "ok": ok, "reason": str(verdict.get("reason", ""))[:200], "at": now_iso()}}, upsert=True)
     return ok
+
+
+SCENIC_BUSY: set = set()
+
+
+async def pick_scenic_best(slug: str, urls: list) -> None:
+    if slug in SCENIC_BUSY or not urls:
+        return
+    SCENIC_BUSY.add(slug)
+    try:
+        day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        best = ""
+        for u in urls:
+            if not await db.photo_scenic.find_one({"url": u}, {"_id": 1}):
+                n = (await db.cache.find_one_and_update({"_id": f"scenic-quota-{day}"}, {"$inc": {"n": 1}}, upsert=True, return_document=True))["n"]
+                if n > 400:
+                    return
+            ok = await scenic_photo(u)
+            if ok is None:
+                return
+            if ok:
+                best = u
+                break
+        await db.beaches.update_one({"slug": slug}, {"$set": {"scenic_best": best}})
+    finally:
+        SCENIC_BUSY.discard(slug)
 
 
 @api.get("/photo-of-the-day")
@@ -7537,6 +7568,49 @@ async def surf_map():
     data = {"grid": GRID, "cells": cells, "spilling": spilling, "km": SPILL_KM}
     SURF_MAP.update(at=time.time(), data=data)
     return data
+
+
+SURF_SPOT_VIDEOS = json.loads((ROOT_DIR / "surf_spot_videos.json").read_text())
+
+
+@api.get("/beach-pages/{slug}/surf-videos")
+async def beach_surf_videos(slug: str):
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "name": 1, "area": 1, "inland": 1, "naturist": 1})
+    if not b or b.get("inland") or b.get("naturist"):
+        return {"items": []}
+    text = f"{b['name']}, {b.get('area', '')}"
+    return {"items": [{"id": v[1], "title": v[2], "author": v[3]} for k, v in SURF_SPOT_VIDEOS.items() if re.search(v[0], b["name"]) or (k in ("nazare", "hossegor", "supertubos", "jbay", "uluwatu", "zicatela", "raglan", "anchor", "arugam") and re.search(v[0], text))][:3]}
+
+
+FRESH_TOPICS = ("big wave surfing", "Nazare surfing", "Pipeline surfing", "Teahupoo surfing", "best surfing waves this week", "barrel surfing")
+
+
+@api.get("/surf-videos")
+async def fresh_surf_videos():
+    saved = await db.cache.find_one({"_id": "fresh-surf-videos"})
+    if saved and saved.get("at", 0) > time.time() - 7 * 86400:
+        return saved["data"]
+    if saved and saved.get("tried", 0) > time.time() - 86400:
+        return saved.get("data") or {"items": []}
+    items, seen = [], set()
+    after = (datetime.now(timezone.utc) - timedelta(days=14)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    async with httpx.AsyncClient(timeout=20) as client:
+        for q in FRESH_TOPICS:
+            r = await yt_get(client, "search", {"part": "snippet", "q": q, "type": "video", "videoEmbeddable": "true", "order": "viewCount",
+                                                "publishedAfter": after, "maxResults": 3, "safeSearch": "strict", "relevanceLanguage": "en"}, search=True)
+            for x in r.get("items") or []:
+                vid = (x.get("id") or {}).get("videoId")
+                sn = x.get("snippet") or {}
+                if vid and vid not in seen:
+                    seen.add(vid)
+                    items.append({"id": vid, "title": html.unescape(sn.get("title", "")), "author": sn.get("channelTitle", ""), "topic": q, "published": sn.get("publishedAt", "")})
+                    break
+    if len(items) >= 4:
+        data = {"items": items, "at": now_iso()}
+        await db.cache.update_one({"_id": "fresh-surf-videos"}, {"$set": {"data": data, "at": time.time(), "tried": time.time()}}, upsert=True)
+        return data
+    await db.cache.update_one({"_id": "fresh-surf-videos"}, {"$set": {"tried": time.time()}}, upsert=True)
+    return (saved or {}).get("data") or {"items": []}
 
 
 @api.get("/beach-pages/{slug}/warnings")
