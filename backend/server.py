@@ -1446,6 +1446,10 @@ def country_alias(slug: str) -> str:
     return slug
 
 
+async def page_slugs(slug: str) -> list:
+    return [slug] + [d["slug"] async for d in db.beaches.find({"duplicate_of": slug}, {"_id": 0, "slug": 1}).limit(50)]
+
+
 async def mark_duplicate_beaches() -> None:
     groups = db.beaches.aggregate([{"$match": {"naturist": {"$ne": True}}},
                                    {"$group": {"_id": {"n": "$name", "la": {"$round": ["$lat", 2]}, "lo": {"$round": ["$lon", 2]}}, "c": {"$sum": 1},
@@ -2473,12 +2477,18 @@ async def beach_page(slug: str):
         b.update(tide_ok=sea is not None, **({} if sea else {"inland": True}))
         await db.beaches.update_one({"slug": slug}, {"$set": {"tide_ok": sea is not None, **({} if sea else {"inland": True})}})
     conditions, _, _ = await asyncio.gather(conds(), photos_for_visit(b) if b.get("photos_version") != PHOTOS_VERSION else asyncio.sleep(0), tide_check())
-    stored = (await db.beach_photos.find_one({"slug": slug}, {"_id": 0, "photos": 1}) or {}).get("photos", [])
+    slugs = await page_slugs(slug)
+    stored, urls = [], set()
+    async for d in db.beach_photos.find({"slug": {"$in": slugs}}, {"_id": 0, "photos": 1}):
+        for p in d.get("photos", []):
+            if p.get("url") and p["url"] not in urls:
+                urls.add(p["url"])
+                stored.append(p)
     seen = {p["url"] for p in picked}
     own = [{**{k: p[k] for k in SCENE_KEYS if p.get(k) is not None}, "km": round(km_between(here, (p["lat"], p["lon"])), 1)} for p in stored if p["url"] not in seen]
     best = [p for p in own if p.get("quality")]
     photos = (await no_people(best + sorted([p for p in own if not p.get("quality")] + picked, key=lambda p: p["km"])))[:12]
-    gallery = [visitor_out(v) async for v in db.visitor_photos.find({"slug": slug, "status": "approved"}, {"_id": 0}).sort("created_at", -1).limit(12)] + [coastal_out(p, owners.get(p["owner_id"])) for p in ups] + photos
+    gallery = [visitor_out(v) async for v in db.visitor_photos.find({"slug": {"$in": slugs}, "status": "approved"}, {"_id": 0}).sort("created_at", -1).limit(12)] + [coastal_out(p, owners.get(p["owner_id"])) for p in ups] + photos
     top = b.get("scenic_best")
     if top is None and not b.get("naturist") and photos:
         spawn(pick_scenic_best(slug, [p["url"] for p in photos if p.get("url")][:4]))
@@ -2575,7 +2585,7 @@ async def html_beach(slug: str):
     here = (b["lat"], b["lon"])
     area = b.get("area") or ""
     country = area.split(",")[-1].strip()
-    photos = [p for p in (await db.beach_photos.find_one({"slug": slug}, {"_id": 0, "photos": 1}) or {}).get("photos", [])
+    photos = [p for d in await db.beach_photos.find({"slug": {"$in": await page_slugs(slug)}}, {"_id": 0, "photos": 1}).to_list(50) for p in d.get("photos", [])
               if p.get("url", "").startswith("http") and (p.get("lat") is None or km_between(here, (p["lat"], p["lon"])) <= 5)][:12]
     near = sorted((d for d in await db.beaches.find({**near_box(b["lat"], b["lon"], 15), "naturist": {"$ne": True}, "slug": {"$ne": slug}, "unnamed": {"$ne": True}},
                                                     {"_id": 0, "slug": 1, "name": 1, "lat": 1, "lon": 1}).to_list(200)), key=lambda d: km_between(here, (d["lat"], d["lon"])))[:10]
@@ -2593,7 +2603,7 @@ async def html_beach(slug: str):
         parts.append("<p>This is a lake or river beach, so there are no sea tides here.</p>")
     bw = water.get("bathing")
     if (b.get("summary") or {}).get("text"):
-        parts.insert(1, f'<h2>About {escape(b["name"])}</h2><p>{escape(b["summary"]["text"])} <small>Summarised from <a href="{escape(b["summary"]["url"])}">Wikipedia</a></small></p>')
+        parts.insert(1, f'<h2>About {escape(b["name"])}</h2><p>{escape(b["summary"]["text"])}' + (f' <small>Summarised from <a href="{escape(b["summary"]["url"])}">Wikipedia</a></small>' if b["summary"].get("url") else " <small>Written from map data</small>") + "</p>")
     parts.append("<h2>Water quality and sewage</h2><p>" + escape(
         (f"Official rating {bw.get('year') or ''}: {bw['cls']} ({bw['name']}, {bw['source']}). " if bw and bw.get("cls") else "No official water-quality rating nearby. ")
         + (f"{len(water['spilling'])} storm overflows within {water['km']} km were spilling when this page was made." if water["spilling"] else "")) + "</p>")
@@ -5601,6 +5611,60 @@ async def beach_fact(slug: str):
 SUMMARY_LOCK = asyncio.Semaphore(3)
 
 
+GRIM_TITLE = re.compile(r"(?i)\b(1\d{3}|20\d{2})\b|crash|ambush|clash|battle|massacre|attack|bombing|shooting|disaster|murder|killing|siege|war\b")
+
+
+async def map_facts(b: dict) -> list:
+    here = (b["lat"], b["lon"])
+    town = (b.get("area") or "").split(",")[0].strip()
+    facts = [f"Location: {b.get('area') or 'unknown area'} (coordinates {b['lat']:.3f}, {b['lon']:.3f}).",
+             "It is on a lake or river, not the sea, so there are no sea tides." if b.get("inland") else "It is on the sea coast."]
+    if b.get("unnamed") and town:
+        facts.append(f"It has no official name; Tide calls it 'beach near {town}'.")
+    near = sorted(((km_between(here, (d["lat"], d["lon"])), d["name"]) for d in await db.beaches.find(
+        {**near_box(b["lat"], b["lon"], 6), "slug": {"$ne": b["slug"]}, "unnamed": {"$ne": True}, "naturist": {"$ne": True}, "duplicate_of": {"$exists": False}},
+        {"_id": 0, "name": 1, "lat": 1, "lon": 1}).limit(60).to_list(60)), key=lambda t: t[0])
+    near = [(k, n) for k, n in near if k <= 6 and n != b["name"]][:4]
+    if near:
+        facts.append("Named beaches nearby: " + "; ".join(f"{n} ({k:.1f} km)" for k, n in near) + ".")
+    try:
+        async with httpx.AsyncClient(timeout=10, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool; noisyboiler@googlemail.com)"}) as client:
+            r = await client.get(WIKI_API, params={"action": "query", "list": "geosearch", "gscoord": f"{b['lat']}|{b['lon']}", "gsradius": 5000, "gslimit": 8, "format": "json"})
+            geo = r.json().get("query", {}).get("geosearch", [])
+    except (httpx.HTTPError, ValueError):
+        geo = []
+    geo = [g for g in geo if not GRIM_TITLE.search(g["title"])]
+    if geo:
+        facts.append("Places with Wikipedia articles nearby: " + "; ".join(f"{g['title']} ({g['dist'] / 1000:.1f} km)" for g in geo[:6]) + ".")
+    return facts
+
+
+async def map_summary(slug: str) -> dict:
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0})
+    facts = await map_facts(b)
+    if not any(f.startswith(("Named beaches nearby", "Places with Wikipedia")) for f in facts):
+        doc = {"text": None, "kind": "map", "at": time.time()}
+        await db.beaches.update_one({"slug": slug}, {"$set": {"summary": doc}})
+        return doc
+    from emergentintegrations.llm.chat import LlmChat, UserMessage
+    try:
+        async with SUMMARY_LOCK:
+            chat = LlmChat(api_key=os.environ["EMERGENT_LLM_KEY"], session_id=f"mapsum-{slug}-{int(time.time())}",
+                           system_message="You write short, accurate place summaries strictly from the facts given, in plain friendly British English.").with_model("anthropic", "claude-sonnet-5-5")
+            reply = await chat.send_message(UserMessage(text=(
+                f"Beach: {b['name']}\nFacts:\n- " + "\n- ".join(facts) + "\n\n"
+                "Write a 2 sentence summary (max 55 words) for someone thinking of visiting: where it is and what is close by. "
+                "Use ONLY the facts above. Do not describe sand, scenery, facilities, crowds, safety or water quality unless a fact states it. "
+                "Never guess, never mention coordinates, and never mention missing information. Answer with the summary only.")))
+    except (ValueError, KeyError) as exc:
+        logger.info("map summary %s: %s", slug, exc)
+        return {"text": None}
+    out = (reply or "").strip().strip('"')
+    doc = {"text": out if 20 < len(out) <= 500 else None, "kind": "map", "title": None, "url": None, "at": time.time()}
+    await db.beaches.update_one({"slug": slug}, {"$set": {"summary": doc}})
+    return doc
+
+
 @api.get("/beach-pages/{slug}/summary")
 async def beach_ai_summary(slug: str):
     b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "name": 1, "area": 1, "summary": 1, "naturist": 1})
@@ -5609,9 +5673,13 @@ async def beach_ai_summary(slug: str):
     if b.get("summary") and b["summary"].get("at", 0) > time.time() - 180 * 86400:
         return b["summary"]
     wiki = await beach_wiki(slug)
-    if not wiki.get("title"):
-        return {"text": None}
     day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    if not wiki.get("title"):
+        if b.get("naturist"):
+            return {"text": None}
+        if (await db.cache.find_one_and_update({"_id": f"summary-quota-{day}"}, {"$inc": {"n": 1}}, upsert=True, return_document=True))["n"] > 1500:
+            return {"text": None}
+        return await map_summary(slug)
     if (await db.cache.find_one_and_update({"_id": f"summary-quota-{day}"}, {"$inc": {"n": 1}}, upsert=True, return_document=True))["n"] > 1500:
         return {"text": None}
     from emergentintegrations.llm.chat import LlmChat, UserMessage
@@ -7462,7 +7530,7 @@ async def add_sewage_report(slug: str, body: SewageReportIn, request: Request):
 @api.get("/beach-pages/{slug}/sewage-reports")
 async def beach_sewage_reports(slug: str):
     since = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
-    return {"kinds": SEWAGE_KINDS, "items": [sewage_out(r) async for r in db.sewage_reports.find({"slug": slug, "hidden": False, "created_at": {"$gt": since}}, {"_id": 0}).sort("created_at", -1).limit(20)]}
+    return {"kinds": SEWAGE_KINDS, "items": [sewage_out(r) async for r in db.sewage_reports.find({"slug": {"$in": await page_slugs(slug)}, "hidden": False, "created_at": {"$gt": since}}, {"_id": 0}).sort("created_at", -1).limit(20)]}
 
 
 @api.get("/sewage-reports/recent")
@@ -8369,6 +8437,31 @@ app.add_middleware(
 )
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+
+
+async def indexnow_recrawl() -> None:
+    key = os.environ.get("INDEXNOW_KEY")
+    if not key or await db.seed_runs.find_one({"run": "indexnow-dedupe-2026-12", "done": True}):
+        return
+    await asyncio.sleep(900)
+    try:
+        async with httpx.AsyncClient(timeout=30) as client:
+            live = (await client.get("https://tide.cool/api/sitemap-index.xml")).text
+            if "html-beaches-" in live or "<sitemapindex" not in live:
+                return
+            q = {"naturist": {"$ne": True}, "$or": [{"duplicate_of": {"$exists": True}}, {"unnamed": {"$ne": True}, "photo_count": {"$gt": 0}}]}
+            slugs = [d["slug"] async for d in db.beaches.find(q, {"_id": 0, "slug": 1}).limit(100000)]
+            for i in range(0, len(slugs), 10000):
+                r = await client.post("https://api.indexnow.org/indexnow", json={"host": "tide.cool", "key": key, "keyLocation": f"https://tide.cool/{key}.txt",
+                                                                                  "urlList": [f"https://tide.cool/beach/{x}" for x in slugs[i:i + 10000]]})
+                logger.info("indexnow recrawl %d-%d -> %s", i, i + 10000, r.status_code)
+                if r.status_code not in (200, 202):
+                    return
+                await asyncio.sleep(60)
+    except httpx.HTTPError as exc:
+        logger.info("indexnow recrawl failed: %s", exc)
+        return
+    await db.seed_runs.update_one({"run": "indexnow-dedupe-2026-12"}, {"$set": {"done": True, "n": len(slugs), "at": time.time()}}, upsert=True)
 
 
 async def indexnow_sync() -> None:
@@ -9278,6 +9371,7 @@ async def startup():
     spawn(secret_story_sweep())
     spawn(recheck_stories())
     spawn(indexnow_sync())
+    spawn(indexnow_recrawl())
     app.state.index_task = asyncio.create_task(ensure_indexes())
     try:
         await seed_samples()

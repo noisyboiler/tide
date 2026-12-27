@@ -17,6 +17,7 @@ export function BeachSummary({ slug, name }: { slug: string; name: string }) {
       <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#7DD3FC]">{w.kind === "place" && w.title ? `about ${w.title}` : `about ${name}`}</p>
       <p data-testid="beach-summary-text" onClick={() => setFull(!full)} className={`mt-1 cursor-pointer text-sm leading-relaxed text-[#E0F2FE] ${full ? "" : "line-clamp-3"}`}>{w.text}</p>
       {w.url && <p className="mt-1 text-[10px] text-[#8BA2B9]">AI summary of the <a data-testid="beach-summary-source" href={w.url} target="_blank" rel="noreferrer" className="underline-offset-2 hover:text-white hover:underline">Wikipedia article</a> (CC BY-SA 4.0)</p>}
+      {w.kind === "map" && <p data-testid="beach-summary-source" className="mt-1 text-[10px] text-[#8BA2B9]">AI summary written from map data (© OpenStreetMap contributors) and nearby Wikipedia places</p>}
     </div>
   );
 }
