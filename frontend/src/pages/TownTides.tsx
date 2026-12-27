@@ -7,7 +7,7 @@ import { usePageMeta } from "../lib/seo";
 interface Town {
   slug: string; name: string; region: string; country: string; inland: boolean; count: number;
   main: { slug: string; name: string };
-  beaches: { slug: string; name: string; inland?: boolean | null; unnamed?: boolean | null }[];
+  beaches: { slug: string; name: string; lat: number; lon: number; inland?: boolean | null; unnamed?: boolean | null }[];
   tides?: { events: { type: string; time: string; height: number }[]; sunrise?: string; sunset?: string; timezone?: string; date?: string };
   water_temp?: number | null; wave_height?: number | null;
 }
@@ -37,6 +37,19 @@ export function TownsIndex() {
         <TopTowns title="popular towns" />
         <p className="mt-10 text-sm"><Link to="/beaches" className="text-[#7DD3FC] hover:underline">browse every country and region →</Link></p>
       </div>
+    </div>
+  );
+}
+
+function UnnamedBeaches({ town, list }: { town: string; list: Town["beaches"] }) {
+  if (!list.length) return null;
+  return (
+    <div data-testid="town-unnamed-beaches" className="mt-4 rounded-2xl border border-[#1E3A57] bg-[#0B1724]/60 px-4 py-3">
+      <p className="text-sm text-[#C9DCEC]">{list.length} smaller unnamed {list.length === 1 ? "beach" : "beaches"} near {town}</p>
+      <p className="mt-2 flex flex-wrap gap-1.5">{list.map((b, i) => (
+        <Link key={b.slug} data-testid={`town-unnamed-${i}`} to={`/beach/${b.slug}`} title={`${b.name} · ${b.lat.toFixed(3)}, ${b.lon.toFixed(3)}`}
+          className="rounded-full border border-[#1E3A57] px-2.5 py-0.5 font-mono text-[11px] text-[#8BA2B9] transition-colors hover:border-[#38BDF8] hover:text-white">
+          {b.inland ? "lake " : ""}beach {i + 1}</Link>))}</p>
     </div>
   );
 }
@@ -76,9 +89,10 @@ export default function TownTides() {
           </section>
         )}
         <h2 className="mt-12 font-mono text-xs uppercase tracking-[0.25em] text-[#7DD3FC]">{t.count} beaches in {t.name}</h2>
-        <ul data-testid="town-beaches" className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{t.beaches.map((b) => (
+        <ul data-testid="town-beaches" className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{t.beaches.filter((b) => !b.unnamed).map((b) => (
           <li key={b.slug}><Link data-testid={`town-beach-${b.slug}`} to={`/beach/${b.slug}`} className="block rounded-2xl border border-[#1E3A57] px-4 py-3 text-sm transition-colors hover:border-[#38BDF8]">
             {b.name}<span className="block font-mono text-[10px] text-[#577390]">{b.inland ? "lake or river beach" : "tide times, sea temp, swim safety"}</span></Link></li>))}</ul>
+        <UnnamedBeaches town={t.name} list={t.beaches.filter((b) => b.unnamed).sort((a, b) => a.lon - b.lon)} />
         <TopTowns title="other towns people look up" limit={24} />
       </div>
     </div>
