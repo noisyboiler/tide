@@ -310,7 +310,7 @@ export default function BeachPage() {
           <Conditions b={b} />
         </div>
         <Watersports slug={b.slug} />
-        <LocalWatersports slug={b.slug} />
+        <LocalWatersports slug={b.slug} name={b.name} />
         <SwellWeek slug={b.slug} />
         <BeachWeather lat={b.lat} lon={b.lon} name={b.name} />
         <BeachPlanner slug={b.slug} name={b.name} />

@@ -1,5 +1,6 @@
 import { SewageLayer, SpillLeagueLayer } from "../components/MapSewage";
 import { SurfSchoolLayer } from "../components/MapSurfSchools";
+import { WatersportsLayer } from "../components/MapWatersports";
 import { SwellLayer } from "../components/MapSwells";
 import { CAM_CATEGORIES } from "../lib/camCategories";
 import { setNudeMode } from "../lib/secret";
@@ -235,6 +236,8 @@ export default function ExploreMap() {
   const [spillsOn, setSpillsOn] = useState(false);
   const [schoolsOn, setSchoolsOn] = useState(false);
   const [schoolCount, setSchoolCount] = useState<number | null>(null);
+  const [wsOn, setWsOn] = useState(false);
+  const [wsCount, setWsCount] = useState<number | null>(null);
   const [sewageCount, setSewageCount] = useState<number | null>(null);
   const [swellCount, setSwellCount] = useState<number | null>(null);
   const [wildOn, setWildOn] = useState(false);
@@ -403,6 +406,10 @@ export default function ExploreMap() {
             className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${schoolsOn ? "border-[#4ADE80] bg-[#4ADE80] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#4ADE80]"}`}>
             <Waves size={13} /> surf schools
           </button>
+          <button data-testid="map-watersports-toggle" onClick={() => setWsOn((v) => !v)} aria-pressed={wsOn} aria-label="Show watersports clubs and hire places"
+            className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${wsOn ? "border-[#22D3EE] bg-[#22D3EE] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#22D3EE]"}`}>
+            <Anchor size={13} /> watersports
+          </button>
           <button data-testid="map-swells-toggle" onClick={() => setSwellsOn((v) => !v)} aria-pressed={swellsOn} aria-label="Show this week's biggest swells"
             className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${swellsOn ? "border-[#F97316] bg-[#F97316] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#F97316]"}`}>
             <Waves size={13} /> big swells
@@ -456,6 +463,7 @@ export default function ExploreMap() {
         {!secret && sewageOn && <SewageLayer onCount={setSewageCount} />}
         {!secret && spillsOn && <SpillLeagueLayer />}
         {!secret && schoolsOn && <SurfSchoolLayer onCount={setSchoolCount} />}
+        {!secret && wsOn && <WatersportsLayer onCount={setWsCount} />}
         {!secret && wildOn && <WildlifeLayer onHint={setWildHint} />}
         {!secret && eventsOn && <EventsLayer onPick={(x) => navigate(`/beach/${x.slug}`)} onSearching={setEvSearch} />}
         {!secret && pins.photos && placed.map((p) => (
@@ -516,6 +524,7 @@ export default function ExploreMap() {
         </div>
       )}
       {!secret && sewageOn && sewageCount !== null && <p data-testid="map-sewage-hint" className="absolute bottom-48 left-1/2 z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#0B1724]/90 px-3 py-1.5 font-mono text-[10px] text-[#FCA5A5]">{sewageCount < 0 ? "sewage reports are out of reach right now" : sewageCount ? `${sewageCount} visitor sewage report${sewageCount === 1 ? "" : "s"} in the last 7 days` : "no sewage reported by visitors in the last 7 days"}</p>}
+      {!secret && wsOn && wsCount !== null && <p data-testid="map-watersports-hint" className="absolute bottom-40 left-1/2 z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#0B1724]/90 px-3 py-1.5 font-mono text-[10px] text-[#67E8F9]">{wsCount < 0 ? "watersports places are out of reach right now" : wsCount ? `${wsCount} watersports clubs and hire places · more appear as people open beach pages` : "no watersports places found yet · they appear as people open beach pages"}</p>}
       {!secret && schoolsOn && schoolCount !== null && <p data-testid="map-surf-schools-hint" className="absolute bottom-32 left-1/2 z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#0B1724]/90 px-3 py-1.5 font-mono text-[10px] text-[#86EFAC]">{schoolCount < 0 ? "surf schools are out of reach right now" : schoolCount ? `${schoolCount} surf school${schoolCount > 1 ? "s" : ""} listed on Tide · tap a pin for lesson times and prices` : "no surf schools have listed yet · schools can add themselves on any beach page"}</p>}
       {!secret && swellsOn && swellCount !== null && <p data-testid="map-swells-hint" className="absolute bottom-40 left-1/2 z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#0B1724]/90 px-3 py-1.5 font-mono text-[10px] text-[#FDBA74]">{swellCount < 0 ? "swell forecasts are out of reach right now" : `${swellCount} beaches with swells of 2.5 m or more this week · tap a ring`}</p>}
       {!secret && wrecksOn && wreckHint && <p data-testid="map-wreck-hint" className="absolute bottom-28 left-1/2 z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#0B1724]/90 px-3 py-1.5 font-mono text-[10px] text-[#C9DCEC]">{wreckHint === "zoom" ? "zoom in on a stretch of coast to see its shipwrecks" : wreckHint === "error" ? "shipwrecks are out of reach right now, try again in a moment" : "no shipwrecks mapped here yet"}</p>}

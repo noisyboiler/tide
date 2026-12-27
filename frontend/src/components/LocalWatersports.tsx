@@ -3,6 +3,7 @@ import { Anchor, ExternalLink, LocateFixed, MapPin, Phone } from "lucide-react";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import { requestLocation, useMyLocation } from "../lib/location";
+import { ListedSchools, ListSchoolForm } from "./SchoolListings";
 
 interface Place { name: string; kind: string; km: number; website?: string | null; phone?: string | null }
 interface Near { beach: { slug: string; name: string; area: string; km: number } | null; conditions?: { ratings: Record<string, number>; wind: number; wave: number | null }; places?: { items: Place[]; error?: string } }
@@ -31,7 +32,7 @@ function Ratings({ r }: { r: Record<string, number> }) {
 const shell = "rounded-3xl border border-[#38BDF8]/25 bg-[#0B1724]/75 p-4 backdrop-blur-md";
 const head = (t: string) => <h2 className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.25em] text-[#7DD3FC]"><Anchor size={12} /> {t}</h2>;
 
-export function LocalWatersports({ slug }: { slug: string }) {
+export function LocalWatersports({ slug, name }: { slug: string; name: string }) {
   const [d, setD] = useState<{ items: Place[]; error?: string } | null>(null);
   useEffect(() => { setD(null); api<{ items: Place[]; error?: string }>(`/beach-pages/${slug}/watersports-places`).then(setD).catch(() => setD({ items: [] })); }, [slug]);
   if (!d) return null;
@@ -39,7 +40,9 @@ export function LocalWatersports({ slug }: { slug: string }) {
     <section data-testid="local-watersports" className={`mt-4 ${shell}`}>
       {head("local watersports")}
       <p className="mt-1 text-xs text-[#8BA2B9]">clubs, schools, dive centres and kayak, paddleboard and boat hire within 15 km</p>
+      <ListedSchools slug={slug} ws />
       <Places items={d.items} error={d.error} />
+      <ListSchoolForm slug={slug} name={name} ws />
       <p className="mt-2 text-[10px] text-[#577390]">places from © OpenStreetMap contributors · check opening times before you go</p>
     </section>
   );

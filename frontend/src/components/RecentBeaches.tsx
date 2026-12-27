@@ -5,7 +5,7 @@ import { Bell, Check, History, Star } from "lucide-react";
 import { api } from "../lib/api";
 
 interface Saved { slug: string; name: string; area: string; lat?: number; lon?: number }
-type Cond = Record<string, { water_temp?: number | null; score?: number | null; lake?: boolean; surf?: Pick<SurfSafety, "level" | "label"> }>;
+type Cond = Record<string, { water_temp?: number | null; score?: number | null; lake?: boolean; surf?: Pick<SurfSafety, "level" | "label">; sport?: { name: string; rating: number } }>;
 const read = (key: string): Saved[] => { try { return JSON.parse(localStorage.getItem(key) || "[]"); } catch { return []; } };
 const pick = (b: Saved) => ({ slug: b.slug, name: b.name, area: b.area, lat: b.lat, lon: b.lon });
 
@@ -31,6 +31,8 @@ function Chips({ items, cond, prefix }: { items: Saved[]; cond: Cond; prefix: st
           className={`ml-1.5 shrink-0 rounded-full px-1.5 font-mono text-[10px] ${cond[b.slug].score! >= 70 ? "bg-[#4ADE80]/15 text-[#86EFAC]" : cond[b.slug].score! >= 40 ? "bg-[#FBBF24]/15 text-[#FCD34D]" : "bg-[#F87171]/15 text-[#FCA5A5]"}`}>swim {cond[b.slug].score}</span>}
         {cond[b.slug]?.surf && <span data-testid={`${prefix}-${i}-surf`} title="surf safety today for average surfers"
           className={`ml-1.5 shrink-0 rounded-full border px-1.5 font-mono text-[10px] ${SURF_TONE[cond[b.slug].surf!.level]}`}>{cond[b.slug].surf!.label}</span>}
+        {cond[b.slug]?.sport && <span data-testid={`${prefix}-${i}-sport`} title="best watersport here today, from the live wind and wave forecast"
+          className={`ml-1.5 shrink-0 rounded-full px-1.5 font-mono text-[10px] ${cond[b.slug].sport!.rating >= 5 ? "bg-[#4ADE80] text-[#070F18]" : cond[b.slug].sport!.rating >= 4 ? "bg-[#86EFAC]/20 text-[#86EFAC]" : "bg-[#FBBF24]/15 text-[#FBBF24]"}`}>best today: {cond[b.slug].sport!.name} · {["", "poor", "fair", "ok", "good", "great"][cond[b.slug].sport!.rating]}</span>}
       </Link>))}
     </div>
   );

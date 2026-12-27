@@ -3164,6 +3164,13 @@ async def recent_conditions(slugs: str = Query(max_length=600)):
                 surf = None
             if surf:
                 out.setdefault(b["slug"], {})["surf"] = {"level": surf["level"], "label": surf["label"]}
+        try:
+            ws = await beach_watersports(b["slug"])
+            top = max(ws["ratings"].items(), key=lambda kv: kv[1], default=None)
+            if top and top[1] >= 3:
+                out.setdefault(b["slug"], {})["sport"] = {"name": top[0], "rating": top[1]}
+        except (httpx.HTTPError, HTTPException):
+            pass
     return {"items": out}
 
 
@@ -8236,19 +8243,40 @@ class SchoolListingIn(BaseModel):
     board_hire: bool = False
     hire_from: Optional[float] = Field(default=None, ge=0, le=5000)
     company: str = Field(default="", max_length=0)
+    kind: str = Field(default="surf school", pattern=r"^(surf school|kayak & paddleboard hire|dive centre|sailing school or club|windsurf or kitesurf school|boat hire|other watersports)$")
 
 
-SCHOOL_PUBLIC = {"_id": 0, "id": 1, "name": 1, "website": 1, "lessons": 1, "phone": 1, "confirmed_at": 1, "price_from": 1, "currency": 1, "board_hire": 1, "hire_from": 1}
+SCHOOL_PUBLIC = {"_id": 0, "id": 1, "kind": 1, "name": 1, "website": 1, "lessons": 1, "phone": 1, "confirmed_at": 1, "price_from": 1, "currency": 1, "board_hire": 1, "hire_from": 1}
 
 
 @api.get("/beach-pages/{slug}/surf-school-listings")
 async def surf_school_listings(slug: str):
-    return {"items": await db.surf_school_listings.find({"slug": slug, "live": True}, SCHOOL_PUBLIC).sort("confirmed_at", 1).to_list(20)}
+    return {"items": await db.surf_school_listings.find({"slug": slug, "live": True, "kind": {"$in": [None, "surf school"]}}, SCHOOL_PUBLIC).sort("confirmed_at", 1).to_list(20)}
+
+
+@api.get("/beach-pages/{slug}/watersports-listings")
+async def watersports_listings(slug: str):
+    return {"items": await db.surf_school_listings.find({"slug": slug, "live": True, "kind": {"$nin": [None, "surf school"]}}, SCHOOL_PUBLIC).sort("confirmed_at", 1).to_list(20)}
+
+
+@api.get("/watersports-pins")
+async def watersports_pins():
+    pins, seen = [], set()
+    async for d in db.cache.find({"_id": {"$regex": "^ws-places2:"}}, {"data.items": 1}):
+        for x in d.get("data", {}).get("items", []):
+            k = (x["name"].lower(), round(x["lat"], 3), round(x["lon"], 3))
+            if k not in seen:
+                seen.add(k)
+                pins.append({k2: x.get(k2) for k2 in ("name", "kind", "lat", "lon", "website", "phone")})
+    rows = await db.surf_school_listings.find({"live": True, "kind": {"$nin": [None, "surf school"]}}, {**SCHOOL_PUBLIC, "slug": 1}).to_list(2000)
+    beaches = {b["slug"]: b async for b in db.beaches.find({"slug": {"$in": list({r["slug"] for r in rows})}}, {"_id": 0, "slug": 1, "name": 1, "lat": 1, "lon": 1})}
+    listed = [{**r, "listed": True, "beach": beaches[r["slug"]]["name"], "lat": beaches[r["slug"]]["lat"], "lon": beaches[r["slug"]]["lon"]} for r in rows if r["slug"] in beaches]
+    return {"items": listed + pins[:8000], "source": "OpenStreetMap contributors and businesses listed on Tide"}
 
 
 @api.get("/surf-school-pins")
 async def surf_school_pins():
-    rows = await db.surf_school_listings.find({"live": True}, {**SCHOOL_PUBLIC, "slug": 1}).to_list(2000)
+    rows = await db.surf_school_listings.find({"live": True, "kind": {"$in": [None, "surf school"]}}, {**SCHOOL_PUBLIC, "slug": 1}).to_list(2000)
     beaches = {b["slug"]: b async for b in db.beaches.find({"slug": {"$in": list({r["slug"] for r in rows})}}, {"_id": 0, "slug": 1, "name": 1, "lat": 1, "lon": 1})}
     return {"items": [{**r, "beach": beaches[r["slug"]]["name"], "lat": beaches[r["slug"]]["lat"], "lon": beaches[r["slug"]]["lon"]} for r in rows if r["slug"] in beaches]}
 
@@ -8303,14 +8331,15 @@ async def add_surf_school_listing(slug: str, body: SchoolListingIn, request: Req
         raise HTTPException(429, "Too many listings today, please try tomorrow")
     email = body.email.strip().lower()
     token = secrets.token_urlsafe(24)
-    doc = {"id": secrets.token_hex(8), "slug": slug, "name": " ".join(body.name.split()), "email": email, "website": site, "lessons": " ".join(body.lessons.split()),
+    doc = {"id": secrets.token_hex(8), "slug": slug, "kind": body.kind, "name": " ".join(body.name.split()), "email": email, "website": site, "lessons": " ".join(body.lessons.split()),
            "phone": body.phone.strip(), "price_from": body.price_from, "currency": body.currency, "board_hire": body.board_hire,
            "hire_from": body.hire_from if body.board_hire else None, "token": token, "live": False, "who": who, "created_at": now_iso()}
     origin = app_origin(request) or SITE
     await db.surf_school_listings.update_one({"slug": slug, "email": email}, {"$set": {**doc, "origin": origin}}, upsert=True)
     link = f"{origin}/api/surf-school-listings/confirm?token={token}"
-    await send_email(to=[email], subject=f"Confirm your surf school listing on Tide for {b['name']}", idempotency_key=f"school-confirm-{token}",
-                     html=alert_mail(f"<p>Confirm this email address to show <b>{html.escape(doc['name'])}</b> in the \"learn to surf nearby\" box on the {html.escape(b['name'])} page.</p>"
+    surf = body.kind == "surf school"
+    await send_email(to=[email], subject=f"Confirm your {'surf school' if surf else 'watersports'} listing on Tide for {b['name']}", idempotency_key=f"school-confirm-{token}",
+                     html=alert_mail(f"<p>Confirm this email address to show <b>{html.escape(doc['name'])}</b> in the \"{'learn to surf nearby' if surf else 'local watersports'}\" box on the {html.escape(b['name'])} page.</p>"
                                      f'<p><a href="{html.escape(link)}" style="display:inline-block;background:#4ADE80;color:#070F18;padding:12px 18px;border-radius:999px;text-decoration:none;font-weight:bold">Confirm my listing</a></p>'
                                      "<p style=\"font-size:12px;color:#888\">If you didn't ask for this, ignore this email and nothing will be shown.</p>").replace("because you asked for watersports alerts", "because someone listed a surf school with this email"))
     return {"status": "confirm"}
