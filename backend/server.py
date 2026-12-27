@@ -1446,6 +1446,24 @@ def country_alias(slug: str) -> str:
     return slug
 
 
+async def mark_duplicate_beaches() -> None:
+    groups = db.beaches.aggregate([{"$match": {"naturist": {"$ne": True}}},
+                                   {"$group": {"_id": {"n": "$name", "la": {"$round": ["$lat", 2]}, "lo": {"$round": ["$lon", 2]}}, "c": {"$sum": 1},
+                                               "b": {"$push": {"slug": "$slug", "lat": "$lat", "lon": "$lon", "p": {"$ifNull": ["$photo_count", 0]}, "t": "$created_at"}}}},
+                                   {"$match": {"c": {"$gt": 1}}}], allowDiskUse=True)
+    n = 0
+    async for g in groups:
+        keep: list = []
+        for x in sorted(g["b"], key=lambda x: (-x["p"], x.get("t") or "", x["slug"])):
+            main = next((k for k in keep if km_between((k["lat"], k["lon"]), (x["lat"], x["lon"])) <= 0.25), None)
+            if main:
+                await db.beaches.update_one({"slug": x["slug"]}, {"$set": {"duplicate_of": main["slug"]}})
+                n += 1
+            else:
+                keep.append(x)
+    logger.info("duplicate beaches marked: %d", n)
+
+
 async def fix_country_names() -> None:
     n = 0
     async for d in db.beaches.find({"country_slug": {"$in": list(OLD_COUNTRY_SLUGS)}}, {"_id": 0, "slug": 1, "area": 1, "lat": 1, "lon": 1, "country_slug": 1}):
@@ -2466,7 +2484,7 @@ async def beach_page(slug: str):
         spawn(pick_scenic_best(slug, [p["url"] for p in photos if p.get("url")][:4]))
     elif top:
         gallery = sorted(gallery, key=lambda p: p.get("url") != top)
-    return {**{k: b[k] for k in ("slug", "name", "area", "lat", "lon")}, "inland": bool(b.get("inland")), "unnamed": bool(b.get("unnamed")), "naturist": bool(b.get("naturist")), "conditions": conditions, "safety": swim_safety(conditions, b["lat"]),
+    return {**{k: b[k] for k in ("slug", "name", "area", "lat", "lon")}, "canonical": b.get("duplicate_of") or slug, "inland": bool(b.get("inland")), "unnamed": bool(b.get("unnamed")), "naturist": bool(b.get("naturist")), "conditions": conditions, "safety": swim_safety(conditions, b["lat"]),
             "photos": gallery}
 
 
@@ -2574,6 +2592,8 @@ async def html_beach(slug: str):
     if b.get("inland"):
         parts.append("<p>This is a lake or river beach, so there are no sea tides here.</p>")
     bw = water.get("bathing")
+    if (b.get("summary") or {}).get("text"):
+        parts.insert(1, f'<h2>About {escape(b["name"])}</h2><p>{escape(b["summary"]["text"])} <small>Summarised from <a href="{escape(b["summary"]["url"])}">Wikipedia</a></small></p>')
     parts.append("<h2>Water quality and sewage</h2><p>" + escape(
         (f"Official rating {bw.get('year') or ''}: {bw['cls']} ({bw['name']}, {bw['source']}). " if bw and bw.get("cls") else "No official water-quality rating nearby. ")
         + (f"{len(water['spilling'])} storm overflows within {water['km']} km were spilling when this page was made." if water["spilling"] else "")) + "</p>")
@@ -2603,7 +2623,7 @@ async def html_beach(slug: str):
     if near:
         parts.append("<h2>Beaches nearby</h2><ul>" + "".join(f'<li><a href="{HTML_BASE}/beach/{escape(d["slug"])}">{escape(d["name"])}</a> · {km_between(here, (d["lat"], d["lon"])):.1f} km</li>' for d in near) + "</ul>")
     parts.append(f"<p><small>Location {b['lat']:.4f}, {b['lon']:.4f}</small></p>")
-    return html_doc(f"{b['name']}, {country} · beach guide · Tide", desc, f"{SITE}/beach/{slug}", "".join(parts), ld)
+    return html_doc(f"{b['name']}, {country} · beach guide · Tide", desc, f"{SITE}/beach/{b.get('duplicate_of') or slug}", "".join(parts), ld)
 
 
 @api.get("/html/beaches/{country}")
@@ -2776,13 +2796,11 @@ async def sitemap_index():
              *(f"{xml_comment(lc_note(c))}<sitemap><loc>{SITE}/api/sitemaps/lake-beaches-{c['_id']}.xml</loc><lastmod>{today}</lastmod></sitemap>" for c in await lake_countries()),
              f"{xml_comment('live webcams and the beach pages that show them')}<sitemap><loc>{SITE}/api/sitemaps/webcams.xml</loc><lastmod>{today}</lastmod></sitemap>",
              f"{xml_comment('world map and the map of each country')}<sitemap><loc>{SITE}/api/sitemaps/maps.xml</loc><lastmod>{today}</lastmod></sitemap>",
-             f"{xml_comment('plain HTML pages that work without JavaScript: countries, lakes, webcams, map')}<sitemap><loc>{SITE}/api/sitemaps/html.xml</loc><lastmod>{today}</lastmod></sitemap>",
-             *(f"{xml_comment(html_note(c))}<sitemap><loc>{SITE}/api/sitemaps/html-beaches-{c['_id']}.xml</loc><lastmod>{today}</lastmod></sitemap>" for c in countries)]
+             ]
     for c in await sitemap_countries():
         name = (c.get("area") or "").split(",")[-1].strip()
         note = xml_comment(f"{name}: {c['n']:,} beach pages with photos")
         items.append(f"{note}<sitemap><loc>{SITE}/api/sitemaps/beaches-{c['_id']}.xml</loc><lastmod>{today}</lastmod></sitemap>")
-        items.append(f"{xml_comment(f'{name}: plain HTML beach guides')}<sitemap><loc>{SITE}/api/sitemaps/html-{c['_id']}.xml</loc><lastmod>{today}</lastmod></sitemap>")
     return xml_resp('<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + "".join(items) + "</sitemapindex>")
 
 
@@ -2818,7 +2836,7 @@ async def lake_countries() -> list:
 
 @api.get("/sitemaps/lake-beaches-{country}.xml")
 async def lake_beaches_sitemap(country: str):
-    docs = await db.beaches.find({"inland": True, "country_slug": country, "naturist": {"$ne": True}}, {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1, "inland": 1}).sort("slug", 1).to_list(50000)
+    docs = await db.beaches.find({"inland": True, "country_slug": country, "naturist": {"$ne": True}, "duplicate_of": {"$exists": False}}, {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1, "inland": 1}).sort("slug", 1).to_list(50000)
     if not docs:
         raise HTTPException(404, "No lake beaches for that country")
     name = docs[0]["area"].split(",")[-1].strip()
@@ -2909,7 +2927,7 @@ async def places_sitemap():
 
 @api.get("/sitemaps/beaches-{country}.xml")
 async def country_beach_sitemap(country: str):
-    docs = await db.beaches.find({"country_slug": country, "naturist": {"$ne": True}}, {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1, "inland": 1}).sort("slug", 1).to_list(50000)
+    docs = await db.beaches.find({"country_slug": country, "naturist": {"$ne": True}, "duplicate_of": {"$exists": False}}, {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1, "inland": 1}).sort("slug", 1).to_list(50000)
     if not docs:
         raise HTTPException(404, "No beaches for that country")
     name = docs[0]["area"].split(",")[-1].strip()
@@ -2927,7 +2945,7 @@ async def country_html_sitemap(country: str):
 
 @api.get("/sitemap-beaches.xml")
 async def beach_sitemap(page: int = Query(default=1, ge=1, le=200)):
-    docs = await db.beaches.find({"naturist": {"$ne": True}}, {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1, "inland": 1}).sort("slug", 1).skip((page - 1) * SITEMAP_PAGE).limit(SITEMAP_PAGE).to_list(SITEMAP_PAGE)
+    docs = await db.beaches.find({"naturist": {"$ne": True}, "duplicate_of": {"$exists": False}}, {"_id": 0, "slug": 1, "name": 1, "area": 1, "lat": 1, "lon": 1, "inland": 1}).sort("slug", 1).skip((page - 1) * SITEMAP_PAGE).limit(SITEMAP_PAGE).to_list(SITEMAP_PAGE)
     return xml_resp(SITEMAP_NS + "".join(await beach_entries(docs)) + "</urlset>")
 
 
@@ -5577,6 +5595,47 @@ async def beach_fact(slug: str):
              and isinstance(g.get("quote"), str) and len(g["quote"]) > 20 and squash(g["quote"]) in squash(text)][:5]
     doc = {"fact": facts[0] if facts else None, "facts": facts, "source": wiki["url"] if facts else None, "title": wiki["title"], "at": time.time()}
     await db.beaches.update_one({"slug": slug}, {"$set": {"fact": doc}})
+    return doc
+
+
+SUMMARY_LOCK = asyncio.Semaphore(3)
+
+
+@api.get("/beach-pages/{slug}/summary")
+async def beach_ai_summary(slug: str):
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "name": 1, "area": 1, "summary": 1, "naturist": 1})
+    if not b:
+        raise HTTPException(404, "Beach not found")
+    if b.get("summary") and b["summary"].get("at", 0) > time.time() - 180 * 86400:
+        return b["summary"]
+    wiki = await beach_wiki(slug)
+    if not wiki.get("title"):
+        return {"text": None}
+    day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    if (await db.cache.find_one_and_update({"_id": f"summary-quota-{day}"}, {"$inc": {"n": 1}}, upsert=True, return_document=True))["n"] > 1500:
+        return {"text": None}
+    from emergentintegrations.llm.chat import LlmChat, UserMessage
+    about = f"the beach {b['name']}" if wiki.get("kind") == "beach" else f"{wiki['title']}, the place where {b['name']} is"
+    try:
+        async with httpx.AsyncClient(timeout=12, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool; noisyboiler@googlemail.com)"}) as client:
+            r = await client.get(WIKI_API, params={"action": "query", "prop": "extracts", "explaintext": 1, "titles": wiki["title"], "format": "json", "redirects": 1})
+            text = next(iter((r.json().get("query", {}).get("pages") or {}).values()), {}).get("extract", "")[:8000]
+        if len(text) < 150:
+            return {"text": None}
+        async with SUMMARY_LOCK:
+            chat = LlmChat(api_key=os.environ["EMERGENT_LLM_KEY"], session_id=f"summary-{slug}-{int(time.time())}",
+                           system_message="You write short, accurate summaries strictly from the text you are given, in plain friendly British English.").with_model("anthropic", "claude-sonnet-5-5")
+            reply = await chat.send_message(UserMessage(text=(
+                f"Here is the Wikipedia article '{wiki['title']}' about {about} ({b.get('area', '')}).\n\n{text}\n\n"
+                "Write a 2 to 3 sentence summary (max 70 words) for someone thinking of visiting, in your own words: what it is, where, and what makes it notable. "
+                "Use ONLY facts in the text. No opinions, no marketing words, no invented details, no tide or safety claims. "
+                "Answer with the summary only. If the text is not about this place, answer NONE.")))
+    except (httpx.HTTPError, ValueError, KeyError) as exc:
+        logger.info("beach summary %s: %s", slug, exc)
+        return {"text": None}
+    out = (reply or "").strip().strip('"')
+    doc = {"text": None if not out or out.upper().startswith("NONE") or len(out) > 600 else out, "title": wiki["title"], "kind": wiki.get("kind"), "url": wiki["url"], "at": time.time()}
+    await db.beaches.update_one({"slug": slug}, {"$set": {"summary": doc}})
     return doc
 
 
@@ -9206,6 +9265,7 @@ async def startup():
     spawn(payments.sync_catalog_on_startup())
     spawn(surf_alert_loop())
     spawn(fix_country_names())
+    spawn(mark_duplicate_beaches())
     spawn(missing_country_beaches_once())
     spawn(seed_zimbabwe_beaches())
     spawn(fix_areas())

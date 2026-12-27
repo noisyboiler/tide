@@ -67,6 +67,7 @@ import { tidyTitle } from "../components/PhotoInfoCard";
 
 interface BeachData {
   slug: string; name: string; area: string; lat: number; lon: number;
+  canonical?: string;
   inland?: boolean;
   naturist?: boolean;
   unnamed?: boolean;
@@ -222,9 +223,11 @@ export default function BeachPage() {
     return () => { live = false; };
   }, [slug]);
   useEffect(() => { setSeaWave(b?.conditions?.wave_height ?? null); return () => setSeaWave(null); }, [b]);
-  usePageMeta(b ? `${b.name} tide times today${b.area ? ` · ${b.area.split(",")[0]}` : ""} · Tide` : "Beach tide times · Tide",
-    b ? `${b.name} tide times today and for 7 days, with sea temperature, waves, swim safety, live webcams, walks and things to do near ${b.area ? b.area.split(",").slice(0, 2).join(",") : b.name}.`.slice(0, 200) : undefined,
-    `/beach/${slug}`);
+  const spot = b?.unnamed ? ` (${formatCoords(b.lat, b.lon)})` : "";
+  usePageMeta(b ? `${b.name}${spot} ${b.inland ? "lake beach: water temperature and weather" : "tide times today"}${b.area ? ` · ${b.area.split(",")[0]}` : ""} · Tide` : "Beach tide times · Tide",
+    b ? (b.inland ? `${b.name}${spot}: water temperature, weather, wind, swim safety, photos and things to do near ${b.area ? b.area.split(",").slice(0, 2).join(",") : b.name}.`
+      : `${b.name}${spot} tide times today and for 7 days, with sea temperature, waves, swim safety, live webcams, walks and things to do near ${b.area ? b.area.split(",").slice(0, 2).join(",") : b.name}.`).slice(0, 200) : undefined,
+    `/beach/${b?.canonical || slug}`);
   useBeachLd(b || null);
   const viewed = useRef("");
   useEffect(() => {
@@ -262,7 +265,7 @@ export default function BeachPage() {
           <div className="tide-rise">
             <Breadcrumbs area={b.area} />
             <h1 data-testid="beach-page-name" className="mt-2 font-display text-4xl font-bold tracking-tight sm:text-5xl lg:text-6xl">{b.name}</h1>
-            <BeachSummary slug={b.slug} />
+            <BeachSummary slug={b.slug} name={b.name} />
             <BeachNameStory slug={b.slug} />
             <p className="mt-2 flex items-center gap-1.5 text-sm text-[#C9DCEC]"><MapPin size={14} className="text-[#FF6B6B]" />{b.area || formatCoords(b.lat, b.lon)}</p>
             {b.area && <SwimRankBadge area={b.area} />}

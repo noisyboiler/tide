@@ -7,7 +7,9 @@ const setMeta = (selector: string, attr: string, value: string) => document.quer
 export function usePageMeta(title: string, description?: string, path = window.location.pathname) {
   useEffect(() => {
     document.title = title;
-    setMeta('link[rel="canonical"]', "href", `${SITE}${path}`);
+    let link = document.querySelector('link[rel="canonical"]');
+    if (!link) { link = document.createElement("link"); link.setAttribute("rel", "canonical"); document.head.appendChild(link); }
+    link.setAttribute("href", `${SITE}${path}`);
     setMeta('meta[property="og:url"]', "content", `${SITE}${path}`);
     setMeta('meta[property="og:title"]', "content", title);
     if (description) {

@@ -5,14 +5,19 @@ import { api } from "../lib/api";
 interface Wiki { title: string | null; kind?: string | null; url?: string | null; summary?: string | null }
 interface Fact { fact: string | null; facts?: string[]; source?: string | null; title?: string }
 
-export function BeachSummary({ slug }: { slug: string }) {
-  const [w, setW] = useState<Wiki | null>(null);
-  useEffect(() => { setW(null); api<Wiki>(`/beach-pages/${slug}/wiki`).then(setW).catch(() => {}); }, [slug]);
-  if (!w?.summary) return null;
+interface Summary { text: string | null; title?: string; kind?: string | null; url?: string }
+
+export function BeachSummary({ slug, name }: { slug: string; name: string }) {
+  const [w, setW] = useState<Summary | null>(null);
+  const [full, setFull] = useState(false);
+  useEffect(() => { setW(null); setFull(false); api<Summary>(`/beach-pages/${slug}/summary`).then(setW).catch(() => {}); }, [slug]);
+  if (!w?.text) return null;
   return (
-    <p data-testid="beach-story" className="mt-2 line-clamp-2 max-w-2xl text-sm text-[#C9DCEC] [text-shadow:0_1px_8px_rgba(2,6,23,0.8)]" title={w.summary}>
-      {w.kind === "place" && <span className="text-[#8BA2B9]">{w.title}: </span>}{w.summary}
-    </p>
+    <div data-testid="beach-summary" className="mt-3 max-w-2xl rounded-2xl border border-white/10 bg-[#070F18]/55 px-4 py-3 backdrop-blur-md">
+      <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#7DD3FC]">{w.kind === "place" && w.title ? `about ${w.title}` : `about ${name}`}</p>
+      <p data-testid="beach-summary-text" onClick={() => setFull(!full)} className={`mt-1 cursor-pointer text-sm leading-relaxed text-[#E0F2FE] ${full ? "" : "line-clamp-3"}`}>{w.text}</p>
+      {w.url && <p className="mt-1 text-[10px] text-[#8BA2B9]">AI summary of the <a data-testid="beach-summary-source" href={w.url} target="_blank" rel="noreferrer" className="underline-offset-2 hover:text-white hover:underline">Wikipedia article</a> (CC BY-SA 4.0)</p>}
+    </div>
   );
 }
 
