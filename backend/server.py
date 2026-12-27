@@ -7747,6 +7747,13 @@ async def surf_school_listings(slug: str):
     return {"items": await db.surf_school_listings.find({"slug": slug, "live": True}, SCHOOL_PUBLIC).sort("confirmed_at", 1).to_list(20)}
 
 
+@api.get("/surf-school-pins")
+async def surf_school_pins():
+    rows = await db.surf_school_listings.find({"live": True}, {**SCHOOL_PUBLIC, "slug": 1}).to_list(2000)
+    beaches = {b["slug"]: b async for b in db.beaches.find({"slug": {"$in": list({r["slug"] for r in rows})}}, {"_id": 0, "slug": 1, "name": 1, "lat": 1, "lon": 1})}
+    return {"items": [{**r, "beach": beaches[r["slug"]]["name"], "lat": beaches[r["slug"]]["lat"], "lon": beaches[r["slug"]]["lon"]} for r in rows if r["slug"] in beaches]}
+
+
 @api.post("/beach-pages/{slug}/surf-school-listings")
 async def add_surf_school_listing(slug: str, body: SchoolListingIn, request: Request):
     from email_guard import _host_ok
