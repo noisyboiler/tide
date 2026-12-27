@@ -270,7 +270,7 @@ export default function BeachPage() {
         </div>
         <BeachWarnings slug={b.slug} />
         <div className="relative z-20 mt-12 flex flex-wrap items-end justify-between gap-6 sm:mt-24">
-          <div className="tide-rise">
+          <div className="tide-rise min-w-0 max-w-full">
             <Breadcrumbs area={b.area} />
             <h1 data-testid="beach-page-name" className="mt-2 font-display text-4xl font-bold tracking-tight sm:text-5xl lg:text-6xl">{b.name}</h1>
             <BeachSummary slug={b.slug} name={b.name} />

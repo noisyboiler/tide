@@ -16,26 +16,32 @@ export function BeachSearch({ className = "", go = false, small = false, onPick 
   const focus = useFocusPlace();
   const me = useMyLocation();
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const ask = useRef(0);
 
   useEffect(() => {
     clearTimeout(timer.current);
+    const id = ++ask.current;
     setResults(null);
     if (q.trim().length < 2) return;
     const bias = me.lat !== undefined && me.lon !== undefined ? `&lat=${me.lat}&lon=${me.lon}` : "";
     timer.current = setTimeout(() => {
       setBusy(true);
       api<FocusPlace[]>(`/beaches?q=${encodeURIComponent(q.trim())}${bias}`)
-        .then((r) => { setResults(r); track("beach_search", { search_term: q.trim(), results_count: r.length }); })
-        .catch(() => setResults([])).finally(() => setBusy(false));
+        .then((r) => { if (id !== ask.current) return; setResults(r); track("beach_search", { search_term: q.trim(), results_count: r.length }); })
+        .catch(() => id === ask.current && setResults([])).finally(() => id === ask.current && setBusy(false));
     }, 350);
     return () => clearTimeout(timer.current);
   }, [q, me.lat, me.lon]);
 
   const pick = (b: FocusPlace) => {
     track("beach_select", { beach_name: b.name, beach_area: b.area });
+    ask.current++;
     setQ("");
+    setResults(null);
+    setBusy(false);
+    (document.activeElement as HTMLElement | null)?.blur();
     if (onPick) onPick(b);
-    else if (go && b.slug) navigate(`/beach/${b.slug}`);
+    else if (b.slug) navigate(`/beach/${b.slug}`);
     else setFocusPlace(b);
   };
 
