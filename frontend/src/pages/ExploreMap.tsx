@@ -68,13 +68,17 @@ function WaveLegend() {
   );
 }
 
-function TempLegend({ colourBy, setColourBy }: { colourBy: "temp" | "score"; setColourBy: (v: "temp" | "score") => void }) {
-  const scaleItems: [string, string][] = colourBy === "temp" ? TEMP_SCALE.map(([, c, l]) => [c, l]) : SCORE_SCALE;
+type ColourBy = "temp" | "score" | "surf";
+const SURF_COLOUR: Record<string, string> = { safe: "#22C55E", caution: "#F59E0B", unsafe: "#EF4444", flat: "#94A3B8" };
+const SURF_SCALE: [string, string][] = [[SURF_COLOUR.safe, "safe to surf"], [SURF_COLOUR.caution, "surf with caution"], [SURF_COLOUR.unsafe, "not safe"], [SURF_COLOUR.flat, "too flat"]];
+
+function TempLegend({ colourBy, setColourBy }: { colourBy: ColourBy; setColourBy: (v: ColourBy) => void }) {
+  const scaleItems: [string, string][] = colourBy === "temp" ? TEMP_SCALE.map(([, c, l]) => [c, l]) : colourBy === "surf" ? SURF_SCALE : SCORE_SCALE;
   const [open, setOpen] = useState(false);
   return (
     <div data-testid="map-temp-legend" className="fixed bottom-24 left-4 z-[1000] max-w-[calc(100vw-5.5rem)] rounded-xl border border-[#1E3A57] bg-[#0B1724]/90 px-2 py-1.5 text-[10px] backdrop-blur-md sm:bottom-4 sm:px-3 sm:py-2 sm:text-xs">
       <div role="radiogroup" aria-label="Colour pins by" data-testid="map-colour-toggle" className="flex gap-1 font-mono text-[9px] uppercase tracking-[0.2em]">
-        {([["temp", "sea temperature"], ["score", "swim score"]] as const).map(([v, label]) => (
+        {([["temp", "sea temperature"], ["score", "swim score"], ["surf", "surf safety"]] as const).map(([v, label]) => (
           <button key={v} role="radio" aria-checked={colourBy === v} data-testid={`map-colour-${v}`} onClick={() => setColourBy(v)}
             className={`rounded-full px-2 py-1 transition-colors ${colourBy === v ? "bg-[#38BDF8] text-[#070F18]" : "text-[#8BA2B9] hover:text-[#F0F9FF]"}`}>{label}</button>
         ))}
@@ -85,6 +89,7 @@ function TempLegend({ colourBy, setColourBy }: { colourBy: "temp" | "score"; set
           <span key={label} className="flex items-center gap-1 font-mono text-[10px] text-[#C9DCEC]"><span className="h-2.5 w-2.5 rounded-full" style={{ background: c }} />{label}</span>
         ))}
         <span className="flex items-center gap-1 font-mono text-[10px] text-[#8BA2B9]"><span className="h-2.5 w-2.5 rounded-full bg-[#577390]" />no reading</span>
+        {colourBy === "surf" && <span data-testid="map-surf-legend-note" className="w-full font-mono text-[9px] text-[#8BA2B9]">today's waves for average surfers, red within 3 km of a live sewage spill · wind, storms and beginner advice on each beach page</span>}
       </div>
     </div>
   );
@@ -161,11 +166,12 @@ function MapHandle({ set }: { set: (m: L.Map) => void }) {
   return null;
 }
 
-function PinTip({ b, t, sc }: { b: BeachPin; t?: number; sc?: number }) {
+function PinTip({ b, t, sc, surf }: { b: BeachPin; t?: number; sc?: number; surf?: string }) {
   return (
     <div data-testid="map-pin-tip">
       <p className="font-display text-sm font-semibold text-[#F0F9FF]">{b.name}</p>
       <p className="font-mono text-[10px] text-[#C9DCEC]">{t !== undefined ? `sea ${Math.round(t)}°C` : "no sea reading yet"}{sc !== undefined ? ` · score ${sc}` : ""}{b.n > 1 ? ` · +${b.n - 1} nearby, zoom in` : ""}</p>
+      {surf && <p data-testid="map-pin-tip-surf" className="font-mono text-[10px] font-semibold" style={{ color: SURF_COLOUR[surf] }}>{SURF_SCALE.find(([c]) => c === SURF_COLOUR[surf])?.[1]} · average surfers</p>}
       <p className="font-mono text-[10px] text-[#7DD3FC]">tap for tides &amp; photos</p>
     </div>
   );
@@ -190,7 +196,17 @@ export default function ExploreMap() {
   const [inView, setInView] = useState(0);
   const [temps, setTemps] = useState<{ grid: number; temps: Record<string, number> }>({ grid: 0.5, temps: {} });
   const [scores, setScores] = useState<{ grid: number; scores: Record<string, SwimScore> }>({ grid: 0.5, scores: {} });
-  const [colourBy, setColourBy] = useState<"temp" | "score">("temp");
+  const [colourBy, setColourBy] = useState<ColourBy>("temp");
+  const [surfMap, setSurfMap] = useState<{ grid: number; cells: Record<string, string>; spilling: [number, number][]; km: number } | null>(null);
+  useEffect(() => { if (colourBy === "surf" && !surfMap) api<NonNullable<typeof surfMap>>("/surf-map").then(setSurfMap).catch(() => {}); }, [colourBy, surfMap]);
+  const surfLevel = (b: { lat: number; lon: number }) => {
+    if (!surfMap) return undefined;
+    const lvl = surfMap.cells[gridKey(b.lat, b.lon, surfMap.grid)];
+    if (!lvl) return undefined;
+    const k = Math.cos((b.lat * Math.PI) / 180);
+    const near = surfMap.spilling.some(([la, lo]) => Math.hypot(la - b.lat, (lo - b.lon) * k) * 111 <= surfMap.km);
+    return near ? "unsafe" : lvl;
+  };
   const [wavesOn, setWavesOn] = useState(false);
   const [warmOn, setWarmOn] = useState(false);
   const [zoom, setZoom] = useState(4);
@@ -376,6 +392,10 @@ export default function ExploreMap() {
             className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${spillsOn ? "border-[#B91C1C] bg-[#B91C1C] text-white" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#B91C1C]"}`}>
             <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-[#B91C1C] font-mono text-[8px] font-bold text-white ring-1 ring-white">1</span> worst spills
           </button>
+          <button data-testid="map-surf-safety-toggle" onClick={() => { setColourBy((v) => (v === "surf" ? "temp" : "surf")); setPins((p) => ({ ...p, beaches: true })); }} aria-pressed={colourBy === "surf"} aria-label="Colour beaches by surf safety today"
+            className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${colourBy === "surf" ? "border-[#22C55E] bg-[#22C55E] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#22C55E]"}`}>
+            <span className="flex gap-0.5"><span className="h-2 w-2 rounded-full bg-[#22C55E]" /><span className="h-2 w-2 rounded-full bg-[#F59E0B]" /><span className="h-2 w-2 rounded-full bg-[#EF4444]" /></span> safe to surf
+          </button>
           <button data-testid="map-swells-toggle" onClick={() => setSwellsOn((v) => !v)} aria-pressed={swellsOn} aria-label="Show this week's biggest swells"
             className={`flex h-10 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] backdrop-blur-md transition-colors ${swellsOn ? "border-[#F97316] bg-[#F97316] text-[#070F18]" : "border-[#1E3A57] bg-[#0B1724]/90 text-[#C9DCEC] hover:border-[#F97316]"}`}>
             <Waves size={13} /> big swells
@@ -438,10 +458,11 @@ export default function ExploreMap() {
         {!secret && pins.beaches && beaches.map((b) => {
           const t = own[b.slug]?.temp ?? temps.temps[gridKey(b.lat, b.lon, temps.grid)];
           const sc = scores.scores[gridKey(b.lat, b.lon, scores.grid)]?.score;
-          const c = colourBy === "temp" ? tempColour(t) : sc === undefined ? "#577390" : scoreColour(sc);
+          const sl = colourBy === "surf" ? surfLevel(b) : undefined;
+          const c = colourBy === "temp" ? tempColour(t) : colourBy === "surf" ? (sl ? SURF_COLOUR[sl] : "#577390") : sc === undefined ? "#577390" : scoreColour(sc);
           return (
             <Marker key={b.slug} position={[b.lat, b.lon]} icon={pinIcon(b, c, !!sewage?.has(b.slug))} eventHandlers={{ click: () => navigate(`/beach/${b.slug}`), contextmenu: (e) => e.target.openPopup() }}>
-              <Tooltip direction="top" offset={[0, -20]} className="tide-tip"><PinTip b={b} t={t} sc={sc} /><span className="block font-mono text-[9px] text-[#8BA2B9]">right-click or long-press for directions</span></Tooltip>
+              <Tooltip direction="top" offset={[0, -20]} className="tide-tip"><PinTip b={b} t={t} sc={sc} surf={sl} /><span className="block font-mono text-[9px] text-[#8BA2B9]">right-click or long-press for directions</span></Tooltip>
               <Popup className="tide-pop" closeButton={false} offset={[0, -16]}>
                 <span className="flex flex-col gap-1.5 p-1">
                   <a href={`/beach/${b.slug}`} onClick={(e) => { e.preventDefault(); navigate(`/beach/${b.slug}`); }} className="text-sm font-bold text-[#070F18] hover:underline">{b.name}</a>

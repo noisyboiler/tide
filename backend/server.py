@@ -7370,6 +7370,26 @@ def surf_safety(wave: Optional[float], period: Optional[float], wind: float, gus
     elif level == "caution":
         care.append("sewage spilled nearby recently or heavy rain may have washed pollution into the sea")
     stats = f"waves {wave:.1f} m" + (f" every {round(period)} s" if period else "") + f", wind {round(wind)} km/h"
+    out = surf_level(bad, care, wave, stats)
+    out["beginner"] = beginner_surf(bad, care, wave, wind, gusts)
+    return out
+
+
+def beginner_surf(bad: list, care: list, wave: float, wind: float, gusts: float) -> dict:
+    if bad:
+        return {"ok": False, "label": "not safe for beginners", "why": "conditions are unsafe for everyone today"}
+    if wave < 0.3:
+        return {"ok": False, "label": "too flat for beginners", "why": "almost no waves to learn on"}
+    if round(wave, 1) > 1.2:
+        return {"ok": False, "label": "too big for beginners", "why": f"waves around {wave:.1f} m. beginners are best in waves under about 1.2 m"}
+    if wind > 20 or gusts > 35:
+        return {"ok": False, "label": "too windy for beginners", "why": f"wind {round(wind)} km/h makes the waves messy. beginners do best under 20 km/h"}
+    if care:
+        return {"ok": False, "label": "not ideal for beginners", "why": care[0]}
+    return {"ok": True, "label": "good for beginners", "why": "small, clean waves. take a lesson or stay in the white water between the flags"}
+
+
+def surf_level(bad: list, care: list, wave: float, stats: str) -> dict:
     if bad:
         return {"level": "unsafe", "label": "not safe to surf", "reasons": bad, "stats": stats,
                 "advice": "stay out of the water today and check again tomorrow"}
@@ -7413,6 +7433,21 @@ async def beach_warnings_for(b: dict) -> dict:
             warnings.append({"level": "danger" if wave > 4 else "warn", "kind": "big-waves", "text": f"big waves around {wave:.1f} m. dangerous for swimmers and most surfers"})
     storm = any(x["kind"] == "thunder" for x in warnings)
     return {"surf": surf_safety(wave, period, cur.get("wind") or 0, cur.get("gusts") or 0, storm, wq), "warnings": warnings}
+
+
+SURF_MAP: dict = {}
+
+
+@api.get("/surf-map")
+async def surf_map():
+    if SURF_MAP.get("at", 0) > time.time() - 900:
+        return SURF_MAP["data"]
+    cells = {g["cell"]: surf_safety(g["wave"], g.get("period"), 0, 0, False, None)["level"] for g in await sea_grid() if g.get("wave") is not None}
+    fresh = datetime.now(timezone.utc) - timedelta(hours=6)
+    spilling = [[round(o["lat"], 4), round(o["lon"], 4)] for o in await db.overflows.find({"status": 1, "at": {"$gte": fresh}}, {"_id": 0, "lat": 1, "lon": 1}).to_list(5000)]
+    data = {"grid": GRID, "cells": cells, "spilling": spilling, "km": SPILL_KM}
+    SURF_MAP.update(at=time.time(), data=data)
+    return data
 
 
 @api.get("/beach-pages/{slug}/warnings")

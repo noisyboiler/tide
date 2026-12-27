@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { AlertTriangle, CloudLightning, Droplets, Waves, Wind } from "lucide-react";
 import { api } from "../lib/api";
 
-export interface SurfSafety { level: "safe" | "caution" | "unsafe" | "flat"; label: string; reasons?: string[]; stats?: string; advice?: string }
+export interface SurfSafety { level: "safe" | "caution" | "unsafe" | "flat"; label: string; reasons?: string[]; stats?: string; advice?: string; beginner?: { ok: boolean; label: string; why: string } }
 interface Warn { level: "danger" | "warn"; kind: string; text: string }
 interface Bundle { surf: SurfSafety | null; warnings: Warn[] }
 
@@ -52,6 +52,9 @@ export function SurfSafeBadge({ slug }: { slug: string }) {
       </span>
       <span className="ml-2 font-mono text-[11px] text-[#8BA2B9]">for average surfers · {s.stats}</span>
       <p data-testid="surf-safety-advice" className="mt-1.5 text-sm text-[#C9DCEC]">{s.reasons?.length ? `${s.reasons.join("; ")}. ` : ""}{s.advice}</p>
+      {s.beginner && <p data-testid="surf-safety-beginner" className="mt-2 flex flex-wrap items-center gap-2 text-sm text-[#C9DCEC]">
+        <span data-testid="surf-safety-beginner-badge" className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider ${s.beginner.ok ? SURF_TONE.safe : s.level === "unsafe" ? SURF_TONE.unsafe : SURF_TONE.caution}`}>{s.beginner.label}</span>
+        <span>{s.beginner.why}</span></p>}
     </div>
   );
 }
