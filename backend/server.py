@@ -4402,21 +4402,70 @@ async def naturist_cams(lat: float = Query(ge=-90, le=90), lon: float = Query(ge
     return data
 
 
+SCENIC_CHECK = ("You pick the daily 'photo of the day' for a beach website. Reply with only JSON: "
+                '{"beautiful": true/false, "reason": "one short sentence"}. beautiful = an attractive, scenic photo where the beach, sand, sea, lake or coast is the clear subject. '
+                "false if it mainly shows construction or building sites, fences, barriers, cranes, roadworks, car parks, roads, signs, rubbish, industrial or harbour structures, "
+                "close-ups of buildings, people as the main subject, a dull grey blurry or dark shot, a map, a document or a screenshot.")
+PHOTO_DAY_SKIP = re.compile(r"(?i)\.svg|\b(map|logo|signs?|panneau|schild|construction|building site|works|fences?|fencing|cranes?|demolition|parking|car ?park|roads?|street|harbou?r|factory|sewage|outfall|pipes?|bunker|memorial|plaque|church|hotel|apartments?)\b")
+
+
+async def scenic_photo(url: str) -> Optional[bool]:
+    hit = await db.photo_scenic.find_one({"url": url}, {"_id": 0, "ok": 1})
+    if hit:
+        return hit["ok"]
+    try:
+        from emergentintegrations.llm.chat import ImageContent as _Img, LlmChat as _Chat, UserMessage as _Msg
+        async with httpx.AsyncClient(timeout=30, follow_redirects=True, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool)"}) as client:
+            r = await client.get(re.sub(r"/\d+px-", "/500px-", url))
+            r.raise_for_status()
+        img = Image.open(io.BytesIO(r.content))
+        img.thumbnail((768, 768))
+        buf = io.BytesIO()
+        img.convert("RGB").save(buf, "JPEG", quality=80)
+        async with VISIT_AI_LOCK:
+            chat = _Chat(api_key=os.environ["EMERGENT_LLM_KEY"], session_id=f"scenic-{secrets.token_hex(4)}", system_message=SCENIC_CHECK).with_model("anthropic", "claude-sonnet-5-5")
+            reply = await chat.send_message(_Msg(text="Candidate photo of the day.", file_contents=[_Img(image_base64=base64.b64encode(buf.getvalue()).decode())]))
+        verdict = json.loads(re.search(r"\{.*\}", str(reply), re.S).group(0))
+    except Exception as exc:
+        logger.info("scenic check failed %s: %s", url[-60:], exc)
+        return None
+    ok = bool(verdict.get("beautiful"))
+    await db.photo_scenic.update_one({"url": url}, {"$set": {"url": url, "ok": ok, "reason": str(verdict.get("reason", ""))[:200], "at": now_iso()}}, upsert=True)
+    return ok
+
+
 @api.get("/photo-of-the-day")
 async def photo_of_the_day():
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     hit = await db.photo_of_day.find_one({"date": today}, {"_id": 0})
-    if hit and (await safe_photo_pages([hit.get("page") or ""])).get(hit.get("page") or "") is not False:
+    if hit and (await safe_photo_pages([hit.get("page") or ""])).get(hit.get("page") or "") is not False and await scenic_photo(hit["url"]) is not False:
         return hit
     if hit:
         await db.photo_of_day.delete_one({"date": today})
     recent = [d["slug"] async for d in db.photo_of_day.find({}, {"_id": 0, "slug": 1}).sort("date", -1).limit(120)]
     pool = await db.beaches.aggregate([{"$match": {"photo_count": {"$gte": 5}, "naturist": {"$ne": True}, "unnamed": {"$ne": True}, "slug": {"$nin": recent}}},
                                        {"$sample": {"size": 12}}, {"$project": {"_id": 0, "slug": 1, "name": 1, "area": 1}}]).to_list(12)
+    checks, fallback = 0, None
     for b in pool:
         photos = (await db.beach_photos.find_one({"slug": b["slug"]}, {"_id": 0, "photos": 1}) or {}).get("photos") or []
         safe = await safe_photo_pages([x.get("page") or "" for x in photos[:15]])
-        p = next((x for x in photos[:15] if safe.get(x.get("page") or "") and x.get("artist") and x.get("url") and not re.search(r"(?i)map|logo|sign|panneau|schild|\.svg", f"{x.get('title', '')} {x['url']}")), None)
+        p = None
+        for x in photos[:15]:
+            if not (safe.get(x.get("page") or "") and x.get("artist") and x.get("url")) or PHOTO_DAY_SKIP.search(f"{x.get('title', '')} {x['url']}"):
+                continue
+            if checks >= 8:
+                break
+            checks += 1
+            ok = await scenic_photo(x["url"])
+            if ok:
+                p = x
+                break
+            if ok is None and not fallback:
+                fallback = (b, x)
+            if ok is False:
+                continue
+        if not p and checks >= 8 and fallback:
+            b, p = fallback
         if not p:
             continue
         doc = {"date": today, **b, "url": re.sub(r"/\d+px-", "/960px-", p["url"]), "title": p.get("title") or "", "artist": p["artist"],
