@@ -3044,6 +3044,13 @@ async def recent_conditions(slugs: str = Query(max_length=600)):
             out[b["slug"]] = {"water_temp": round(g["temp"]), "score": sc["score"]}
         elif b.get("inland"):
             out[b["slug"]] = {"water_temp": None, "score": None, "lake": True}
+        if not b.get("inland"):
+            try:
+                surf = (await beach_warnings_for(b))["surf"]
+            except (httpx.HTTPError, HTTPException):
+                surf = None
+            if surf:
+                out.setdefault(b["slug"], {})["surf"] = {"level": surf["level"], "label": surf["label"]}
     return {"items": out}
 
 
@@ -7339,6 +7346,81 @@ async def beach_watersports(slug: str):
     suit = None if temp is None else "no wetsuit needed" if temp >= 22 else "shorty or 3/2 wetsuit" if temp >= 17 else "full 4/3 wetsuit" if temp >= 12 else "5/4 wetsuit, boots and gloves"
     return {"ratings": sport_rate(wind, gusts, wave, period), "wind": wind, "gusts": gusts, "wind_dir": cur.get("wind_dir"), "wave": wave, "period": period,
             "water_temp": temp, "wetsuit": suit, "saved_at": w.get("saved_at")}
+
+
+def surf_safety(wave: Optional[float], period: Optional[float], wind: float, gusts: float, storm: bool, wq: Optional[dict]) -> Optional[dict]:
+    if wave is None:
+        return None
+    bad, care = [], []
+    level = (wq or {}).get("level")
+    if storm:
+        bad.append("thunderstorms are forecast today")
+    if wave > 3:
+        bad.append(f"waves around {wave:.1f} m are too big for average surfers")
+    elif wave > 2.5:
+        care.append(f"waves around {wave:.1f} m are at the top end for average surfers")
+    if wind > 45 or gusts > 65:
+        bad.append(f"wind {round(wind)} km/h with gusts to {round(gusts)} km/h is too strong")
+    elif wind > 30 or gusts > 50:
+        care.append(f"wind is strong at {round(wind)} km/h, gusting {round(gusts)} km/h")
+    if (wq or {}).get("spilling"):
+        bad.append("sewage is spilling into the sea nearby right now")
+    elif level == "danger":
+        bad.append("water quality here is poor")
+    elif level == "caution":
+        care.append("sewage spilled nearby recently or heavy rain may have washed pollution into the sea")
+    stats = f"waves {wave:.1f} m" + (f" every {round(period)} s" if period else "") + f", wind {round(wind)} km/h"
+    if bad:
+        return {"level": "unsafe", "label": "not safe to surf", "reasons": bad, "stats": stats,
+                "advice": "stay out of the water today and check again tomorrow"}
+    if wave < 0.4:
+        return {"level": "flat", "label": "too flat to surf", "reasons": care, "stats": stats,
+                "advice": "safe but almost no waves, try paddleboarding or a swim instead"}
+    if care:
+        return {"level": "caution", "label": "surf with caution", "reasons": care, "stats": stats,
+                "advice": "only paddle out if you're confident here, stay near lifeguards and shower after surfing"}
+    return {"level": "safe", "label": "safe to surf", "reasons": [], "stats": stats,
+            "advice": "good for average surfers. surf with a friend, watch for rips and follow the lifeguard flags"}
+
+
+async def beach_warnings_for(b: dict) -> dict:
+    try:
+        w = await get_weather(b["lat"], b["lon"])
+    except HTTPException:
+        w = {}
+    cur = w.get("current") or {}
+    warnings = [dict(x) for x in (w.get("warnings") or [])]
+    wq = await water_near(b["lat"], b["lon"])
+    if wq.get("spilling"):
+        n = len(wq["spilling"])
+        warnings.insert(0, {"level": "danger", "kind": "sewage", "text": f"sewage is spilling from {n} storm overflow{'s' if n > 1 else ''} within {wq['km']} km right now. avoid swimming and surfing"})
+    elif wq.get("level") == "danger" and wq.get("bathing"):
+        warnings.insert(0, {"level": "danger", "kind": "water", "text": (wq["bathing"].get("advice") or f"bathing water here is rated {wq['bathing'].get('cls', 'poor').lower()}. swimming is not advised")[:220]})
+    elif wq.get("recent"):
+        warnings.append({"level": "warn", "kind": "sewage-recent", "text": f"sewage spilled from a storm overflow within {wq['km']} km in the last 48 hours. take care in the water"})
+    elif (wq.get("rain") or {}).get("warn"):
+        warnings.append({"level": "warn", "kind": "rain-pollution", "text": "recent heavy rain may have washed pollution into the water. avoid swallowing water"})
+    since = (datetime.now(timezone.utc) - timedelta(hours=48)).isoformat()
+    reports = await db.sewage_reports.count_documents({"slug": b["slug"], "hidden": False, "created_at": {"$gt": since}})
+    if reports:
+        warnings.append({"level": "warn", "kind": "reports", "text": f"{reports} visitor sewage report{'s' if reports > 1 else ''} here in the last 48 hours (not checked by officials)"})
+    wave = period = None
+    if not b.get("inland"):
+        async with httpx.AsyncClient(timeout=15) as client:
+            c = await cached_conditions(client, b["lat"], b["lon"])
+        wave, period = (c or {}).get("wave_height"), (c or {}).get("wave_period")
+        if wave is not None and wave > 3:
+            warnings.append({"level": "danger" if wave > 4 else "warn", "kind": "big-waves", "text": f"big waves around {wave:.1f} m. dangerous for swimmers and most surfers"})
+    storm = any(x["kind"] == "thunder" for x in warnings)
+    return {"surf": surf_safety(wave, period, cur.get("wind") or 0, cur.get("gusts") or 0, storm, wq), "warnings": warnings}
+
+
+@api.get("/beach-pages/{slug}/warnings")
+async def beach_warnings(slug: str):
+    b = await db.beaches.find_one({"slug": slug}, {"_id": 0, "slug": 1, "lat": 1, "lon": 1, "inland": 1})
+    if not b:
+        raise HTTPException(404, "We couldn't find that beach")
+    return await beach_warnings_for(b)
 
 
 @api.get("/beach-pages/{slug}/swell-week")

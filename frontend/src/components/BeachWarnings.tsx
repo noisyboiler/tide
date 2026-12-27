@@ -1,0 +1,57 @@
+import { useEffect, useState } from "react";
+import { AlertTriangle, CloudLightning, Droplets, Waves, Wind } from "lucide-react";
+import { api } from "../lib/api";
+
+export interface SurfSafety { level: "safe" | "caution" | "unsafe" | "flat"; label: string; reasons?: string[]; stats?: string; advice?: string }
+interface Warn { level: "danger" | "warn"; kind: string; text: string }
+interface Bundle { surf: SurfSafety | null; warnings: Warn[] }
+
+const cache: Record<string, Promise<Bundle>> = {};
+export function useBeachWarnings(slug: string) {
+  const [d, setD] = useState<Bundle | null>(null);
+  useEffect(() => {
+    setD(null);
+    (cache[slug] ||= api<Bundle>(`/beach-pages/${slug}/warnings`)).then(setD).catch(() => { delete cache[slug]; });
+  }, [slug]);
+  return d;
+}
+
+export const SURF_TONE: Record<string, string> = {
+  safe: "border-[#4ADE80]/50 bg-[#4ADE80]/15 text-[#86EFAC]",
+  caution: "border-[#FBBF24]/50 bg-[#FBBF24]/15 text-[#FCD34D]",
+  unsafe: "border-[#F87171]/60 bg-[#F87171]/15 text-[#FCA5A5]",
+  flat: "border-[#8BA2B9]/40 bg-[#8BA2B9]/10 text-[#C9DCEC]",
+};
+const ICON: Record<string, typeof Wind> = { thunder: CloudLightning, gusts: Wind, "big-waves": Waves, sewage: Droplets, "sewage-recent": Droplets, reports: Droplets, water: Droplets, "rain-pollution": Droplets };
+
+export function BeachWarnings({ slug }: { slug: string }) {
+  const d = useBeachWarnings(slug);
+  if (!d?.warnings.length) return null;
+  return (
+    <div data-testid="beach-warnings" role="alert" className="relative z-20 mt-6 space-y-2">
+      {d.warnings.map((x) => {
+        const Icon = ICON[x.kind] || AlertTriangle;
+        const tone = x.level === "danger" ? "border-[#FF6B6B]/60 bg-[#3A0F14]/85 text-[#FFB4B4]" : "border-[#FBBF24]/50 bg-[#2A2108]/85 text-[#FCD34D]";
+        return (
+          <p key={x.kind} data-testid={`beach-warning-${x.kind}`} className={`flex items-start gap-2 rounded-2xl border px-4 py-3 text-sm font-semibold backdrop-blur-md sm:text-base ${tone}`}>
+            <Icon size={18} className="mt-0.5 shrink-0" /> {x.text}
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
+export function SurfSafeBadge({ slug }: { slug: string }) {
+  const s = useBeachWarnings(slug)?.surf;
+  if (!s) return null;
+  return (
+    <div data-testid="surf-safety" className="mt-3 max-w-xl">
+      <span data-testid="surf-safety-badge" className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-xs font-semibold uppercase tracking-wider ${SURF_TONE[s.level]}`}>
+        <Waves size={13} /> {s.label}
+      </span>
+      <span className="ml-2 font-mono text-[11px] text-[#8BA2B9]">for average surfers · {s.stats}</span>
+      <p data-testid="surf-safety-advice" className="mt-1.5 text-sm text-[#C9DCEC]">{s.reasons?.length ? `${s.reasons.join("; ")}. ` : ""}{s.advice}</p>
+    </div>
+  );
+}

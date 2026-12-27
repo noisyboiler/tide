@@ -49,7 +49,7 @@ import { BeachFunFacts, BeachSummary } from "../components/BeachStory";
 import { BeachEvents } from "../components/BeachEvents";
 import { BeachWeather } from "../components/BeachWeather";
 import { BeachPlanner } from "../components/BeachPlanner";
-import { WeatherWarning } from "../components/WeatherWarning";
+import { BeachWarnings, SurfSafeBadge } from "../components/BeachWarnings";
 import { IceNotice } from "../components/IceNotice";
 import { WeatherAmbience } from "../components/WeatherAmbience";
 import { BeachDirections } from "../components/BeachDirections";
@@ -256,6 +256,7 @@ export default function BeachPage() {
             <Link to="/beaches" data-testid="beach-page-all" className="flex items-center gap-1.5 font-mono text-[11px] text-[#C9DCEC] hover:text-white sm:text-xs"><ArrowLeft size={13} /> all beaches</Link>
           </nav>
         </div>
+        <BeachWarnings slug={b.slug} />
         <div className="relative z-20 mt-12 flex flex-wrap items-end justify-between gap-6 sm:mt-24">
           <div className="tide-rise">
             <Breadcrumbs area={b.area} />
@@ -268,7 +269,7 @@ export default function BeachPage() {
             {b.safety && <div className="mt-3"><SafetyBadge s={b.safety} testId="beach-page-safety" big /></div>}
             {b.safety?.kind === "ice" && <IceNotice text={b.safety.text} />}
             {b.safety?.level === "danger" && !b.safety.kind && <CalmerNearby slug={b.slug} />}
-            <WeatherWarning lat={b.lat} lon={b.lon} />
+            {!b.inland && <SurfSafeBadge slug={b.slug} />}
           </div>
           <div className="flex flex-wrap items-end gap-3">
             <Link to={`/map?lat=${b.lat.toFixed(4)}&lon=${b.lon.toFixed(4)}&z=12`} data-testid="beach-page-map-link" aria-label={`Show ${b.name} on the coastal map`} title="open the coastal map here"
