@@ -7502,7 +7502,7 @@ def surf_days(pts: list) -> dict:
 
 @api.get("/watersports-league")
 async def watersports_league():
-    saved = await db.cache.find_one({"_id": "ws-league"})
+    saved = await db.cache.find_one({"_id": "ws-league-2"})
     if saved and saved.get("at", 0) > time.time() - 3 * 3600:
         return saved["data"]
     pool, cells = [], set()
@@ -7536,10 +7536,19 @@ async def watersports_league():
                              "period": mc.get("wave_period"), "surf": r.get("surfing", 0), "kite": r["kitesurfing"]})
     def top(key: str, order) -> list:
         return sorted([r for r in rows if r[key] >= 4], key=order)[:8]
+    easy = sorted([r for r in rows if r["wave"] is not None and beginner_surf([], [], r["wave"], r["wind"], r["gusts"])["ok"]],
+                  key=lambda r: (round(abs(r["wave"] - 0.8), 1), r["wind"], -(r["period"] or 0)))
+    beginner = []
+    for r in easy:
+        wq = await water_near(r["lat"], r["lon"])
+        if not wq.get("spilling") and wq.get("level") not in ("danger", "caution"):
+            beginner.append(r)
+        if len(beginner) >= 8:
+            break
     data = {"surfing": top("surf", lambda r: (-r["surf"], -(r["period"] or 0))), "kitesurfing": top("kite", lambda r: (-r["kite"], abs(r["wind"] - 28))),
-            "checked": len(rows), "at": now.isoformat()}
+            "beginner": beginner, "checked": len(rows), "at": now.isoformat()}
     if rows:
-        await db.cache.update_one({"_id": "ws-league"}, {"$set": {"data": data, "at": time.time()}}, upsert=True)
+        await db.cache.update_one({"_id": "ws-league-2"}, {"$set": {"data": data, "at": time.time()}}, upsert=True)
     elif saved:
         return saved["data"]
     return data

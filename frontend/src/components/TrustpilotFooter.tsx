@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { Star, X } from "lucide-react";
+import { X } from "lucide-react";
 
 const DOMAIN = "tide.cool";
 const BUSINESS_ID = "6b312459a5702842b7edc2df";
@@ -18,7 +18,7 @@ function TrustBox() {
     return () => window.clearInterval(t);
   }, []);
   return (
-    <div ref={ref} data-testid="trustpilot-widget" className="trustpilot-widget min-h-[24px] w-[240px]" data-locale="en-GB" data-template-id="56278e9abfbbba0bdcd568bc"
+    <div ref={ref} data-testid="trustpilot-widget" className="trustpilot-widget min-h-[24px] w-[220px]" data-locale="en-GB" data-template-id="5419b732fbfb950b10de65e5"
       data-businessunit-id={BUSINESS_ID} data-style-height="24px" data-style-width="100%" data-theme="dark" data-token="">
       <a href={`https://uk.trustpilot.com/review/${DOMAIN}`} target="_blank" rel="noopener noreferrer" className="font-mono text-[11px] text-[#00B67A]">review us on Trustpilot</a>
     </div>
@@ -30,8 +30,9 @@ export function TrustpilotFooter() {
   if (pathname === "/map") return null;
   return (
     <div data-testid="trustpilot-bar" className="relative z-30 flex items-center gap-3 border-b border-[#1E3A57]/60 bg-[#070F18] px-4 py-1.5 sm:px-6">
-      <span className="flex gap-0.5" aria-hidden>{[0, 1, 2, 3, 4].map((i) => <span key={i} className="flex h-4 w-4 items-center justify-center bg-[#00B67A]"><Star size={10} fill="#fff" stroke="#fff" /></span>)}</span>
       <TrustBox />
+      <a data-testid="trustpilot-write-review" href={REVIEW_URL} target="_blank" rel="noopener noreferrer"
+        className="shrink-0 rounded-full bg-[#00B67A] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-white transition-colors hover:bg-[#00A06B]">write a review</a>
     </div>
   );
 }
