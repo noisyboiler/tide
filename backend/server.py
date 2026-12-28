@@ -3877,13 +3877,16 @@ def unique_photos(photos: list) -> list:
     return out
 
 
-BONUS_CHECK = ("You review photos for an 18+ naturist beach gallery. Reply with only JSON: {\"ok\": true|false, \"reason\": \"<8 words\"}. "
-               "ok=true only if ALL hold: a real photo of nude or topless people sunbathing, swimming or relaxing outdoors at a beach, lake or naturist place; "
+BONUS_CHECK = ("You review photos for a fun, non-sexual 18+ naturist gallery. Reply with only JSON: {\"ok\": true|false, \"level\": \"cheeky\"|\"full\", \"reason\": \"<8 words\"}. "
+               "level=cheeky when nudity is mild (bare bottoms, topless, seen from behind or far away, skinny-dipping), full when full frontal nudity is clearly visible. "
+               "ok=true only if ALL hold: a real photo of nude or topless people sunbathing, swimming or relaxing outdoors at a beach, lake or naturist place, "
+               "or taking part in a public, good-humoured nude event (naked bike ride, naked charity run, nude volleyball, skinny-dipping); "
                "every person is clearly an adult; nothing sexual (no sexual acts, arousal or sexual posing); not a close-up of genitals; "
                "it looks like an open public naturist setting, not a private or hidden-camera shot. Same-sex couples and groups are welcome. If you are unsure about any of these, ok=false.")
 BONUS_TERMS = ('"nude sunbathing"', '"naturist beach"', '"nudist beach"', 'FKK Strand', '"naked sunbathing"', '"clothing optional beach"', 'plage naturiste', 'playa nudista',
                '"gay nude beach"', '"gay naturist"', 'gay nudist beach', '"lesbian naturist"', 'lesbian nude beach', 'gay beach nude', 'lesbian beach nude',
-               'incategory:"Nude men at beaches"', 'incategory:"Nude women at beaches"')
+               'incategory:"Nude men at beaches"', 'incategory:"Nude women at beaches"', '"World Naked Bike Ride"', '"naked bike ride"', '"skinny dipping"',
+               '"nude volleyball"', '"Bay to Breakers" nude', '"naked run"', '"nude swim"', 'incategory:"Skinny dipping"')
 BONUS_OPENVERSE = ("gay nude beach", "gay naturist", "lesbian naturist beach", "gay nudist", "naturist beach sunbathing")
 
 
@@ -3911,7 +3914,7 @@ async def bonus_ok(url: str) -> Optional[bool]:
         logger.info("bonus check failed %s: %s", url[-60:], exc)
         return None
     ok = verdict.get("ok") is True
-    await db.naturist_bonus_check.update_one({"url": url}, {"$set": {"url": url, "ok": ok, "reason": str(verdict.get("reason", ""))[:120], "at": now_iso()}}, upsert=True)
+    await db.naturist_bonus_check.update_one({"url": url}, {"$set": {"url": url, "ok": ok, "level": "cheeky" if verdict.get("level") == "cheeky" else "full", "reason": str(verdict.get("reason", ""))[:120], "at": now_iso()}}, upsert=True)
     return ok
 
 
@@ -4023,10 +4026,13 @@ async def _refresh_bonus():
     found.sort(key=lambda p: not p["lgbt"])
     keep = [p for p in unique_photos(list((saved or {}).get("photos", []))) if photo_key(p["url"]) not in hidden]
     for p in [p for p in unique_photos(found) if photo_key(p["url"]) not in hidden]:
-        if len(keep) >= 50:
+        if len(keep) >= 80:
             break
         if len(unique_photos(keep + [p])) > len(keep) and await bonus_ok(p["url"]):
             keep.append(p)
+    levels = {d["url"]: d.get("level") async for d in db.naturist_bonus_check.find({"url": {"$in": [p["url"] for p in keep]}}, {"_id": 0, "url": 1, "level": 1})}
+    for p in keep:
+        p["level"] = levels.get(p["url"]) or p.get("level")
     await db.cache.update_one({"_id": "naturist-bonus-2"}, {"$set": {"photos": keep, "at": time.time()}}, upsert=True)
     return {"photos": random.sample(keep, len(keep))}
 

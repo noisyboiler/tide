@@ -1,6 +1,7 @@
 import { useLocation } from "react-router-dom";
 import { nudeMode } from "../lib/secret";
 import { CommonsCarousel, HugeWaves } from "./HugeWaves";
+import { StudlandTreat } from "./StudlandTreat";
 
 export function SurfBanner() {
   const { pathname } = useLocation();
@@ -9,6 +10,7 @@ export function SurfBanner() {
     <div className="bg-[#070F18] px-4 pb-24 pt-6 sm:px-10 md:pb-10">
       {pathname === "/" && <div className="mx-auto mb-6 max-w-6xl"><HugeWaves /></div>}
       <div className="mx-auto max-w-6xl"><CommonsCarousel endpoint="/surf-images" label="surfing around the world" testId="surf-banner" className="mt-0" /></div>
+      <StudlandTreat />
     </div>
   );
 }

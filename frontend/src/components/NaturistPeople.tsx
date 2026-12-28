@@ -6,11 +6,19 @@ import { photoKey, uniquePics } from "../lib/photoKey";
 import { ownerToken } from "../lib/owner";
 import { Shuffle, Sparkles } from "lucide-react";
 
-interface Pic { url: string; title: string; artist: string | null; license: string | null; page: string | null; source?: string | null }
+interface Pic { url: string; title: string; artist: string | null; license: string | null; page: string | null; source?: string | null; level?: string | null }
 
 
 const BONUS_SET = 8;
 const shuffled = <T,>(a: T[]) => a.map((x) => [Math.random(), x] as const).sort((x, y) => x[0] - y[0]).map((x) => x[1]);
+const surpriseMix = (a: Pic[]) => {
+  const full = shuffled(a.filter((p) => p.level === "full")), mild = shuffled(a.filter((p) => p.level !== "full")), out: Pic[] = [];
+  while (full.length || mild.length) {
+    for (let i = 0; i < 3 && mild.length; i++) out.push(mild.shift() as Pic);
+    if (full.length) out.push(full.shift() as Pic);
+  }
+  return out;
+};
 
 function BonusGallery({ testId, skipKey }: { testId: string; skipKey: string }) {
   const [all, setAll] = useState<Pic[] | null>(null);
@@ -30,7 +38,7 @@ function BonusGallery({ testId, skipKey }: { testId: string; skipKey: string }) 
       <div className="flex items-center justify-between gap-2">
         <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#FDBA74]">bonus gallery</p>
         <div className="flex gap-2">
-        <button type="button" data-testid={`${testId}-surprise`} onClick={() => { setOpen(null); setSurprise(shuffled(all)); setSurpriseAt(0); }}
+        <button type="button" data-testid={`${testId}-surprise`} onClick={() => { setOpen(null); setSurprise(surpriseMix(all)); setSurpriseAt(0); }}
           className="flex items-center gap-1 rounded-full bg-[#FDBA74] px-3 py-1 font-mono text-[10px] font-semibold text-[#070F18] transition-transform hover:scale-105">
           <Sparkles className="h-3 w-3" /> surprise me
         </button>
@@ -102,7 +110,7 @@ export function SurpriseButton({ testId }: { testId: string }) {
   const [at, setAt] = useState(0);
   const [busy, setBusy] = useState(false);
   if (!nudeMode()) return null;
-  const go = () => { setBusy(true); api<{ photos: Pic[] }>("/naturist-bonus").then((r) => { const u = shuffled(uniquePics(r.photos, new Set())); if (u.length) { setAt(0); setPics(u); } }).catch(() => {}).finally(() => setBusy(false)); };
+  const go = () => { setBusy(true); api<{ photos: Pic[] }>("/naturist-bonus").then((r) => { const u = surpriseMix(uniquePics(r.photos, new Set())); if (u.length) { setAt(0); setPics(u); } }).catch(() => {}).finally(() => setBusy(false)); };
   return (<>
     <button type="button" data-testid={testId} onClick={go} disabled={busy}
       className="flex items-center gap-1.5 rounded-full bg-[#FDBA74] px-4 py-2 font-mono text-[11px] font-semibold text-[#070F18] transition-transform hover:scale-105 disabled:opacity-60">
