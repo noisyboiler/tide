@@ -77,7 +77,9 @@ export function StudlandTreat() {
         </Link>
         <div className="flex flex-col justify-center gap-3 p-6 sm:p-8">
           <p className="font-mono text-[10px] uppercase tracking-[0.25em] text-[#FDBA74]">you scrolled all the way down · here's a treat</p>
-          <h2 className="font-display text-2xl font-bold text-[#F0F9FF] sm:text-3xl">{t.name}</h2>
+          <h2 className="font-display text-2xl font-bold text-[#F0F9FF] sm:text-3xl">
+            <Link to={`/beach/${t.slug}`} data-testid="studland-treat-name" className="underline decoration-[#FDBA74]/40 decoration-2 underline-offset-4 transition-colors hover:text-[#FDBA74] hover:decoration-[#FDBA74]">{t.name}</Link>
+          </h2>
           <p className="text-sm leading-relaxed text-[#C9DCEC]">{t.text}</p>
           <Link to={`/beach/${t.slug}`} data-testid="studland-treat-link" className="w-fit rounded-full bg-[#FDBA74] px-4 py-2 font-mono text-[11px] font-semibold text-[#070F18] transition-transform hover:scale-105">tides and weather at {t.short} →</Link>
           <a href={t.src} target="_blank" rel="noreferrer" data-testid="studland-treat-credit" className="font-mono text-[9px] text-[#577390] hover:text-[#8BA2B9]">{t.credit} · via Wikimedia Commons</a>
