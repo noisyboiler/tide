@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { api } from "../lib/api";
+import { nudeMode } from "../lib/secret";
 import { PhotoViewer, picCredit } from "./PhotoViewer";
 
 interface Treat { key: string; slug: string; name: string; short: string; text: string; img: string; alt: string; credit: string; src: string }
@@ -34,8 +35,8 @@ const TREATS: Treat[] = [
     credit: "© Martin Lindner, CC BY-SA 3.0", src: "https://commons.wikimedia.org/wiki/File:Village_Naturiste_Cap_d%27Agde-3.JPG" },
 ];
 
-function SkinnyDips() {
-  const [on, setOn] = useState(false);
+export function SkinnyDips({ auto = false }: { auto?: boolean }) {
+  const [on, setOn] = useState(auto);
   const [pics, setPics] = useState<Pic[] | null>(null);
   const [open, setOpen] = useState<number | null>(null);
   useEffect(() => { if (on) api<{ photos: Pic[] }>("/skinny-dips").then((r) => setPics(r.photos.slice(0, 8))).catch(() => setPics([])); }, [on]);
@@ -85,7 +86,7 @@ export function StudlandTreat() {
           <a href={t.src} target="_blank" rel="noreferrer" data-testid="studland-treat-credit" className="font-mono text-[9px] text-[#577390] hover:text-[#8BA2B9]">{t.credit} · via Wikimedia Commons</a>
         </div>
       </section>
-      <SkinnyDips />
+      {nudeMode() && <SkinnyDips />}
     </div>
   );
 }
