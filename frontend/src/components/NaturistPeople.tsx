@@ -17,7 +17,7 @@ function BonusGallery({ testId, skipKey }: { testId: string; skipKey: string }) 
   if (!pics?.length) return null;
   return (
     <div data-testid={testId} className="mt-3">
-      <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#FDBA74]">bonus gallery · naturists sunbathing around the world</p>
+      <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#FDBA74]">bonus gallery</p>
       <div className="no-scrollbar mt-2 flex gap-2 overflow-x-auto">
         {open !== null && <PhotoViewer pics={pics} index={open} onIndex={setOpen} onClose={() => setOpen(null)} />}
         {pics.map((p, i) => (
@@ -53,12 +53,14 @@ export function NaturistPeople({ lat, lon, name, town, testId, skipUrls = [] }: 
     </button>
   );
   if (pics === null) return <p className="mt-3 font-mono text-[10px] text-[#8BA2B9]">looking for nude and naturist photos from this beach…</p>;
-  if (!pics.length && busy) return <p data-testid={`${testId}-limit`} className="mt-3 font-mono text-[10px] text-[#FDBA74]">the photo libraries' free limit has been reached for now · try again in a few minutes</p>;
+  const bonusSkip = [skipKey, ...pics.map((p) => p.url)].filter(Boolean).join("|");
+  const bonus = nudeMode() && <BonusGallery testId={`${testId}-bonus`} skipKey={bonusSkip} />;
   if (!pics.length) return (<>
-    <p data-testid={`${testId}-none`} className="mt-3 font-mono text-[10px] text-[#8BA2B9]">no freely licensed nude photos from this beach found yet</p>
-    {nudeMode() && <BonusGallery testId={`${testId}-bonus`} skipKey={skipKey} />}
+    {busy ? <p data-testid={`${testId}-limit`} className="mt-3 font-mono text-[10px] text-[#FDBA74]">the photo libraries' free limit has been reached for now · try again in a few minutes</p>
+      : <p data-testid={`${testId}-none`} className="mt-3 font-mono text-[10px] text-[#8BA2B9]">no freely licensed nude photos from this beach found yet</p>}
+    {bonus}
   </>);
-  return (
+  return (<>
     <div data-testid={testId} className="no-scrollbar mt-3 flex gap-2 overflow-x-auto">
       {open !== null && <PhotoViewer pics={pics} index={open} onIndex={setOpen} onClose={() => setOpen(null)} />}
       {pics.map((p, i) => (
@@ -68,5 +70,6 @@ export function NaturistPeople({ lat, lon, name, town, testId, skipUrls = [] }: 
         </button>
       ))}
     </div>
-  );
+    {bonus}
+  </>);
 }

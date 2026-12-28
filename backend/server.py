@@ -3882,7 +3882,8 @@ BONUS_CHECK = ("You review photos for an 18+ naturist beach gallery. Reply with 
                "every person is clearly an adult; nothing sexual (no sexual acts, arousal or sexual posing); not a close-up of genitals; "
                "it looks like an open public naturist setting, not a private or hidden-camera shot. Same-sex couples and groups are welcome. If you are unsure about any of these, ok=false.")
 BONUS_TERMS = ('"nude sunbathing"', '"naturist beach"', '"nudist beach"', 'FKK Strand', '"naked sunbathing"', '"clothing optional beach"', 'plage naturiste', 'playa nudista',
-               '"gay nude beach"', '"gay naturist"', 'gay nudist beach', '"lesbian naturist"', 'lesbian nude beach')
+               '"gay nude beach"', '"gay naturist"', 'gay nudist beach', '"lesbian naturist"', 'lesbian nude beach', 'gay beach nude', 'lesbian beach nude',
+               'incategory:"Nude men at beaches"', 'incategory:"Nude women at beaches"')
 BONUS_OPENVERSE = ("gay nude beach", "gay naturist", "lesbian naturist beach", "gay nudist", "naturist beach sunbathing")
 
 
@@ -3953,19 +3954,25 @@ async def hide_bonus_photo(body: OwnerHideIn):
 async def naturist_bonus():
     hidden = await bonus_hidden()
     saved = await db.cache.find_one({"_id": "naturist-bonus-2"})
-    if saved and saved.get("at", 0) > time.time() - (7 * 86400 if len(saved["photos"]) >= 20 else 3600):
+    if saved and saved.get("at", 0) > time.time() - (7 * 86400 if len(saved["photos"]) >= 20 and any(p.get("lgbt") for p in saved["photos"]) else 3600):
         uniq = [p for p in unique_photos(saved["photos"]) if photo_key(p["url"]) not in hidden]
         return {"photos": random.sample(uniq, len(uniq))}
     found, seen = [], set()
     api_ = "https://commons.wikimedia.org/w/api.php"
     async with httpx.AsyncClient(timeout=25, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool; noisyboiler@googlemail.com)"}) as client:
         for term in BONUS_TERMS:
-            try:
-                r = await client.get(api_, params={"action": "query", "format": "json", "generator": "search", "gsrnamespace": 6, "gsrlimit": 20,
-                                                   "gsrsearch": f"{term} filetype:bitmap", "prop": "imageinfo", "iiprop": "url|extmetadata|mime", "iiurlwidth": 800})
-                pages_ = ((r.json().get("query") or {}).get("pages") or {}).values()
-            except (httpx.HTTPError, ValueError):
-                continue
+            pages_ = []
+            for attempt in range(3):
+                try:
+                    r = await client.get(api_, params={"action": "query", "format": "json", "generator": "search", "gsrnamespace": 6, "gsrlimit": 20,
+                                                       "gsrsearch": f"{term} filetype:bitmap", "prop": "imageinfo", "iiprop": "url|extmetadata|mime", "iiurlwidth": 800})
+                    d = r.json()
+                except (httpx.HTTPError, ValueError):
+                    break
+                if "too-busy" not in str((d.get("error") or {}).get("code", "")):
+                    pages_ = ((d.get("query") or {}).get("pages") or {}).values()
+                    break
+                await asyncio.sleep(2 + attempt * 3)
             for pg in pages_:
                 info = (pg.get("imageinfo") or [{}])[0]
                 meta = info.get("extmetadata") or {}
@@ -3975,7 +3982,7 @@ async def naturist_bonus():
                     continue
                 seen.add(url)
                 found.append({"url": url, "title": pg["title"].removeprefix("File:").rsplit(".", 1)[0], "license": lic, "page": info.get("descriptionurl"),
-                              "artist": strip_html((meta.get("Artist") or {}).get("value", ""))[:120] or None, "source": "Wikimedia Commons"})
+                              "artist": strip_html((meta.get("Artist") or {}).get("value", ""))[:120] or None, "source": "Wikimedia Commons", "lgbt": bool(re.search(r"(?i)gay|lesbian", term))})
         if OPENVERSE["until"] < time.time():
             for term in BONUS_OPENVERSE:
                 try:
@@ -3991,11 +3998,12 @@ async def naturist_bonus():
                     seen.add(url)
                     lic = f"CC {(x.get('license') or '').upper()} {x.get('license_version') or ''}".strip().replace("CC PDM", "Public domain").replace("CC CC0", "CC0")
                     found.append({"url": url, "title": x.get("title") or term, "artist": (x.get("creator") or "")[:120] or None, "license": lic,
-                                  "page": x.get("foreign_landing_url") or x.get("url"), "source": x.get("source")})
+                                  "page": x.get("foreign_landing_url") or x.get("url"), "source": x.get("source"), "lgbt": bool(re.search(r"(?i)gay|lesbian", term))})
     random.shuffle(found)
+    found.sort(key=lambda p: not p["lgbt"])
     keep = [p for p in unique_photos(list((saved or {}).get("photos", []))) if photo_key(p["url"]) not in hidden]
     for p in [p for p in unique_photos(found) if photo_key(p["url"]) not in hidden]:
-        if len(keep) >= 40:
+        if len(keep) >= 50:
             break
         if len(unique_photos(keep + [p])) > len(keep) and await bonus_ok(p["url"]):
             keep.append(p)
