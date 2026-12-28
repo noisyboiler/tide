@@ -6,6 +6,27 @@ import { PhotoViewer, picCredit as credit } from "./PhotoViewer";
 interface Pic { url: string; title: string; artist: string | null; license: string | null; page: string | null; source?: string | null }
 
 
+function BonusGallery({ testId }: { testId: string }) {
+  const [pics, setPics] = useState<Pic[] | null>(null);
+  const [open, setOpen] = useState<number | null>(null);
+  useEffect(() => { api<{ photos: Pic[] }>("/naturist-bonus").then((r) => setPics(r.photos)).catch(() => setPics([])); }, []);
+  if (!pics?.length) return null;
+  return (
+    <div data-testid={testId} className="mt-3">
+      <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#FDBA74]">bonus gallery · naturists sunbathing around the world</p>
+      <div className="no-scrollbar mt-2 flex gap-2 overflow-x-auto">
+        {open !== null && <PhotoViewer pics={pics} index={open} onIndex={setOpen} onClose={() => setOpen(null)} />}
+        {pics.map((p, i) => (
+          <button key={p.url} type="button" onClick={() => setOpen(i)} aria-label={`Open ${p.title} full screen`} data-testid={`${testId}-${i}`} className="block w-40 shrink-0 text-left">
+            <img src={p.url} alt={p.title} loading="lazy" title={credit(p)} data-copyright={credit(p)} data-license={p.license || undefined} className="h-28 w-40 rounded-lg object-cover" />
+            <span className="mt-0.5 block truncate font-mono text-[9px] text-[#8BA2B9]">{credit(p)}</span>
+          </button>))}
+      </div>
+      <p className="mt-1 text-[9px] text-[#577390]">not from this beach · freely licensed photos from Wikimedia Commons, checked to show adults only in public naturist settings</p>
+    </div>
+  );
+}
+
 export function NaturistPeople({ lat, lon, name, town, testId }: { lat: number; lon: number; name: string; town: string; testId: string }) {
   const [adult, setAdult] = useState(() => nudeMode() || sessionStorage.getItem("tide-adult") === "1");
   const [pics, setPics] = useState<Pic[] | null>(null);
@@ -25,7 +46,10 @@ export function NaturistPeople({ lat, lon, name, town, testId }: { lat: number; 
   );
   if (pics === null) return <p className="mt-3 font-mono text-[10px] text-[#8BA2B9]">looking for nude and naturist photos from this beach…</p>;
   if (!pics.length && busy) return <p data-testid={`${testId}-limit`} className="mt-3 font-mono text-[10px] text-[#FDBA74]">the photo libraries' free limit has been reached for now · try again in a few minutes</p>;
-  if (!pics.length) return <p data-testid={`${testId}-none`} className="mt-3 font-mono text-[10px] text-[#8BA2B9]">no freely licensed nude photos from this beach found yet</p>;
+  if (!pics.length) return (<>
+    <p data-testid={`${testId}-none`} className="mt-3 font-mono text-[10px] text-[#8BA2B9]">no freely licensed nude photos from this beach found yet</p>
+    {nudeMode() && <BonusGallery testId={`${testId}-bonus`} />}
+  </>);
   return (
     <div data-testid={testId} className="no-scrollbar mt-3 flex gap-2 overflow-x-auto">
       {open !== null && <PhotoViewer pics={pics} index={open} onIndex={setOpen} onClose={() => setOpen(null)} />}

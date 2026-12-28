@@ -3844,6 +3844,76 @@ async def naturist_people(lat: float = Query(ge=-90, le=90), lon: float = Query(
     await db.naturist_people.update_one({"key": k}, {"$set": data}, upsert=True)
     return data
 
+BONUS_CHECK = ("You review photos for an 18+ naturist beach gallery. Reply with only JSON: {\"ok\": true|false, \"reason\": \"<8 words\"}. "
+               "ok=true only if ALL hold: a real photo of nude or topless people sunbathing, swimming or relaxing outdoors at a beach, lake or naturist place; "
+               "every person is clearly an adult; nothing sexual (no sexual acts, arousal or sexual posing); not a close-up of genitals; "
+               "it looks like an open public naturist setting, not a private or hidden-camera shot. If you are unsure about any of these, ok=false.")
+BONUS_TERMS = ('"nude sunbathing"', '"naturist beach"', '"nudist beach"', 'FKK Strand', '"naked sunbathing"', '"clothing optional beach"', 'plage naturiste', 'playa nudista')
+
+
+async def bonus_ok(url: str) -> Optional[bool]:
+    hit = await db.naturist_bonus_check.find_one({"url": url}, {"_id": 0, "ok": 1})
+    if hit:
+        return hit["ok"]
+    day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    if (await db.cache.find_one_and_update({"_id": f"bonus-quota-{day}"}, {"$inc": {"n": 1}}, upsert=True, return_document=True))["n"] > 120:
+        return None
+    try:
+        from emergentintegrations.llm.chat import ImageContent as _Img, LlmChat as _Chat, UserMessage as _Msg
+        async with httpx.AsyncClient(timeout=30, follow_redirects=True, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool)"}) as client:
+            r = await client.get(url)
+            r.raise_for_status()
+        img = Image.open(io.BytesIO(r.content))
+        img.thumbnail((768, 768))
+        buf = io.BytesIO()
+        img.convert("RGB").save(buf, "JPEG", quality=80)
+        async with VISIT_AI_LOCK:
+            chat = _Chat(api_key=os.environ["EMERGENT_LLM_KEY"], session_id=f"bonus-{secrets.token_hex(4)}", system_message=BONUS_CHECK).with_model("anthropic", "claude-sonnet-5-5")
+            reply = await chat.send_message(_Msg(text="Candidate photo.", file_contents=[_Img(image_base64=base64.b64encode(buf.getvalue()).decode())]))
+        verdict = json.loads(re.search(r"\{.*\}", str(reply), re.S).group(0))
+    except Exception as exc:
+        logger.info("bonus check failed %s: %s", url[-60:], exc)
+        return None
+    ok = verdict.get("ok") is True
+    await db.naturist_bonus_check.update_one({"url": url}, {"$set": {"url": url, "ok": ok, "reason": str(verdict.get("reason", ""))[:120], "at": now_iso()}}, upsert=True)
+    return ok
+
+
+@api.get("/naturist-bonus")
+async def naturist_bonus():
+    saved = await db.cache.find_one({"_id": "naturist-bonus"})
+    if saved and saved.get("at", 0) > time.time() - (7 * 86400 if len(saved["photos"]) >= 12 else 3600):
+        return {"photos": saved["photos"]}
+    found, seen = [], set()
+    api_ = "https://commons.wikimedia.org/w/api.php"
+    async with httpx.AsyncClient(timeout=25, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool; noisyboiler@googlemail.com)"}) as client:
+        for term in BONUS_TERMS:
+            try:
+                r = await client.get(api_, params={"action": "query", "format": "json", "generator": "search", "gsrnamespace": 6, "gsrlimit": 20,
+                                                   "gsrsearch": f"{term} filetype:bitmap", "prop": "imageinfo", "iiprop": "url|extmetadata|mime", "iiurlwidth": 800})
+                pages_ = ((r.json().get("query") or {}).get("pages") or {}).values()
+            except (httpx.HTTPError, ValueError):
+                continue
+            for pg in pages_:
+                info = (pg.get("imageinfo") or [{}])[0]
+                meta = info.get("extmetadata") or {}
+                url = info.get("thumburl") or info.get("url")
+                lic = (meta.get("LicenseShortName") or {}).get("value") or ""
+                if not url or url in seen or info.get("mime") not in ("image/jpeg", "image/png", "image/webp") or not re.search(r"(?i)cc|public domain|pd", lic):
+                    continue
+                seen.add(url)
+                found.append({"url": url, "title": pg["title"].removeprefix("File:").rsplit(".", 1)[0], "license": lic, "page": info.get("descriptionurl"),
+                              "artist": strip_html((meta.get("Artist") or {}).get("value", ""))[:120] or None, "source": "Wikimedia Commons"})
+    keep = list((saved or {}).get("photos", []))
+    for p in found:
+        if len(keep) >= 30:
+            break
+        if p["url"] not in {k["url"] for k in keep} and await bonus_ok(p["url"]):
+            keep.append(p)
+    await db.cache.update_one({"_id": "naturist-bonus"}, {"$set": {"photos": keep, "at": time.time()}}, upsert=True)
+    return {"photos": keep}
+
+
 class NudeRatingIn(BaseModel):
     key: str = Field(pattern=r"^-?\d{1,2}\.\d{4},-?\d{1,3}\.\d{4}$")
     device: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9-]+$")
