@@ -1,6 +1,6 @@
 export function photoKey(url: string): string {
   const u = url.split("?")[0];
-  const wm = u.match(/upload\.wikimedia\.org\/wikipedia\/[^/]+\/(?:thumb\/)?[0-9a-f]\/[0-9a-f]{2}\/([^/]+)/);
+  const wm = u.match(/(?:upload|thumb)\.wikimedia\.org\/wikipedia\/[^/]+\/(?:thumb\/)?[0-9a-f]\/[0-9a-f]{2}\/([^/]+)/);
   if (wm) return `wm:${decodeURIComponent(wm[1]).toLowerCase()}`;
   const fl = u.match(/staticflickr\.com\/(?:\d+\/)*(\d+)_/);
   if (fl) return `fl:${fl[1]}`;

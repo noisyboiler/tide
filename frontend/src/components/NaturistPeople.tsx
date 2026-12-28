@@ -3,6 +3,7 @@ import { api } from "../lib/api";
 import { nudeMode } from "../lib/secret";
 import { PhotoViewer, picCredit as credit } from "./PhotoViewer";
 import { photoKey, uniquePics } from "../lib/photoKey";
+import { ownerToken } from "../lib/owner";
 
 interface Pic { url: string; title: string; artist: string | null; license: string | null; page: string | null; source?: string | null }
 
@@ -10,6 +11,8 @@ interface Pic { url: string; title: string; artist: string | null; license: stri
 function BonusGallery({ testId, skipKey }: { testId: string; skipKey: string }) {
   const [pics, setPics] = useState<Pic[] | null>(null);
   const [open, setOpen] = useState<number | null>(null);
+  const owner = ownerToken();
+  const hide = (p: Pic) => api("/naturist-bonus/hide", { method: "POST", json: { token: owner, url: p.url } }).then(() => setPics((x) => (x || []).filter((y) => y.url !== p.url))).catch(() => {});
   useEffect(() => { api<{ photos: Pic[] }>("/naturist-bonus").then((r) => setPics(uniquePics(r.photos, new Set(skipKey ? skipKey.split("|").map(photoKey) : [])))).catch(() => setPics([])); }, [skipKey]);
   if (!pics?.length) return null;
   return (
@@ -18,10 +21,13 @@ function BonusGallery({ testId, skipKey }: { testId: string; skipKey: string }) 
       <div className="no-scrollbar mt-2 flex gap-2 overflow-x-auto">
         {open !== null && <PhotoViewer pics={pics} index={open} onIndex={setOpen} onClose={() => setOpen(null)} />}
         {pics.map((p, i) => (
-          <button key={p.url} type="button" onClick={() => setOpen(i)} aria-label={`Open ${p.title} full screen`} data-testid={`${testId}-${i}`} className="block w-40 shrink-0 text-left">
-            <img src={p.url} alt={p.title} loading="lazy" title={credit(p)} data-copyright={credit(p)} data-license={p.license || undefined} className="h-28 w-40 rounded-lg object-cover" />
-            <span className="mt-0.5 block truncate font-mono text-[9px] text-[#8BA2B9]">{credit(p)}</span>
-          </button>))}
+          <div key={p.url} className="relative w-40 shrink-0">
+            <button type="button" onClick={() => setOpen(i)} aria-label={`Open ${p.title} full screen`} data-testid={`${testId}-${i}`} className="block w-40 text-left">
+              <img src={p.url} alt={p.title} loading="lazy" title={credit(p)} data-copyright={credit(p)} data-license={p.license || undefined} className="h-28 w-40 rounded-lg object-cover" />
+              <span className="mt-0.5 block truncate font-mono text-[9px] text-[#8BA2B9]">{credit(p)}</span>
+            </button>
+            {owner && <button type="button" data-testid={`${testId}-hide-${i}`} onClick={() => hide(p)} className="absolute right-1 top-1 rounded-full bg-black/75 px-2 py-0.5 font-mono text-[10px] text-white hover:bg-[#F87171]">hide</button>}
+          </div>))}
       </div>
       <p className="mt-1 text-[9px] text-[#577390]">not from this beach · freely licensed photos from Wikimedia Commons, checked to show adults only in public naturist settings</p>
     </div>

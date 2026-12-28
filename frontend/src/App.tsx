@@ -6,6 +6,7 @@ import ReviewPhoto from "./pages/ReviewPhoto";
 import { FeedLimits } from "./components/FeedLimits";
 import LakePage from "./pages/LakePage";
 import SurfSchools from "./pages/SurfSchools";
+import OwnerPage from "./pages/OwnerPage";
 import TownTides, { TownsIndex } from "./pages/TownTides";
 import { SurfBanner } from "./components/SurfBanner";
 import { TrustpilotFooter, ReviewPrompt } from "./components/TrustpilotFooter";
@@ -63,6 +64,7 @@ function Gate() {
   if (location.pathname === "/species") return <SpeciesSearch />;
   if (location.pathname === "/sunset-cams") return <SunsetCams key="sunset" phase="sunset" />;
   if (location.pathname === "/surf-schools") return <SurfSchools />;
+  if (location.pathname === "/owner") return <OwnerPage />;
   if (location.pathname === "/tides") return <TownsIndex />;
   if (location.pathname.startsWith("/tides/")) return <Routes><Route path="/tides/:town" element={<TownTides />} /></Routes>;
   if (location.pathname === "/sunrise-cams") return <SunsetCams key="sunrise" phase="sunrise" />;

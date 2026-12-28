@@ -3858,7 +3858,7 @@ async def naturist_people(lat: float = Query(ge=-90, le=90), lon: float = Query(
 
 def photo_key(url: str) -> str:
     u = (url or "").split("?")[0]
-    m = re.search(r"upload\.wikimedia\.org/wikipedia/[^/]+/(?:thumb/)?[0-9a-f]/[0-9a-f]{2}/([^/]+)", u)
+    m = re.search(r"(?:upload|thumb)\.wikimedia\.org/wikipedia/[^/]+/(?:thumb/)?[0-9a-f]/[0-9a-f]{2}/([^/]+)", u)
     if m:
         return "wm:" + unquote(m.group(1)).lower()
     m = re.search(r"staticflickr\.com/(?:\d+/)*(\d+)_", u)
@@ -3914,11 +3914,47 @@ async def bonus_ok(url: str) -> Optional[bool]:
     return ok
 
 
+class OwnerHideIn(BaseModel):
+    token: str = Field(min_length=10, max_length=100)
+    url: str = Field(min_length=8, max_length=1000)
+
+
+async def bonus_hidden() -> set:
+    return set((await db.cache.find_one({"_id": "naturist-bonus-hidden"}) or {}).get("keys", []))
+
+
+@api.post("/owner/send-link")
+async def owner_send_link():
+    day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    if (await db.cache.find_one_and_update({"_id": f"owner-link-{day}"}, {"$inc": {"n": 1}}, upsert=True, return_document=True))["n"] > 3:
+        raise HTTPException(429, "An owner link was already sent today")
+    link = f"{SITE}/owner?token={await owner_token()}"
+    await send_email(to=[OWNER_EMAIL], subject="Your Tide owner link", idempotency_key=f"owner-link-{day}-{secrets.token_hex(3)}",
+                     html=f"<p>Open this link on any device to switch on owner controls (like hiding bonus gallery photos):</p><p><a href='{link}'>{link}</a></p><p>Keep it private.</p>")
+    return {"status": "sent"}
+
+
+@api.get("/owner/check")
+async def owner_check(token: str = Query(min_length=10, max_length=100)):
+    return {"ok": secrets.compare_digest(token, await owner_token())}
+
+
+@api.post("/naturist-bonus/hide")
+async def hide_bonus_photo(body: OwnerHideIn):
+    if not secrets.compare_digest(body.token, await owner_token()):
+        raise HTTPException(403, "Not allowed")
+    key = photo_key(body.url)
+    await db.cache.update_one({"_id": "naturist-bonus-hidden"}, {"$addToSet": {"keys": key}}, upsert=True)
+    await db.cache.update_one({"_id": "naturist-bonus-2"}, {"$pull": {"photos": {"url": body.url}}})
+    return {"hidden": key}
+
+
 @api.get("/naturist-bonus")
 async def naturist_bonus():
+    hidden = await bonus_hidden()
     saved = await db.cache.find_one({"_id": "naturist-bonus-2"})
     if saved and saved.get("at", 0) > time.time() - (7 * 86400 if len(saved["photos"]) >= 20 else 3600):
-        uniq = unique_photos(saved["photos"])
+        uniq = [p for p in unique_photos(saved["photos"]) if photo_key(p["url"]) not in hidden]
         return {"photos": random.sample(uniq, len(uniq))}
     found, seen = [], set()
     api_ = "https://commons.wikimedia.org/w/api.php"
@@ -3957,8 +3993,8 @@ async def naturist_bonus():
                     found.append({"url": url, "title": x.get("title") or term, "artist": (x.get("creator") or "")[:120] or None, "license": lic,
                                   "page": x.get("foreign_landing_url") or x.get("url"), "source": x.get("source")})
     random.shuffle(found)
-    keep = unique_photos(list((saved or {}).get("photos", [])))
-    for p in unique_photos(found):
+    keep = [p for p in unique_photos(list((saved or {}).get("photos", []))) if photo_key(p["url"]) not in hidden]
+    for p in [p for p in unique_photos(found) if photo_key(p["url"]) not in hidden]:
         if len(keep) >= 40:
             break
         if len(unique_photos(keep + [p])) > len(keep) and await bonus_ok(p["url"]):
