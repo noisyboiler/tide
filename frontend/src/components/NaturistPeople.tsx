@@ -4,20 +4,43 @@ import { nudeMode } from "../lib/secret";
 import { PhotoViewer, picCredit as credit } from "./PhotoViewer";
 import { photoKey, uniquePics } from "../lib/photoKey";
 import { ownerToken } from "../lib/owner";
+import { Shuffle, Sparkles } from "lucide-react";
 
 interface Pic { url: string; title: string; artist: string | null; license: string | null; page: string | null; source?: string | null }
 
 
+const BONUS_SET = 8;
+const shuffled = <T,>(a: T[]) => a.map((x) => [Math.random(), x] as const).sort((x, y) => x[0] - y[0]).map((x) => x[1]);
+
 function BonusGallery({ testId, skipKey }: { testId: string; skipKey: string }) {
-  const [pics, setPics] = useState<Pic[] | null>(null);
+  const [all, setAll] = useState<Pic[] | null>(null);
+  const [page, setPage] = useState(0);
   const [open, setOpen] = useState<number | null>(null);
+  const [surprise, setSurprise] = useState<Pic[] | null>(null);
+  const [surpriseAt, setSurpriseAt] = useState(0);
   const owner = ownerToken();
-  const hide = (p: Pic) => api("/naturist-bonus/hide", { method: "POST", json: { token: owner, url: p.url } }).then(() => setPics((x) => (x || []).filter((y) => y.url !== p.url))).catch(() => {});
-  useEffect(() => { api<{ photos: Pic[] }>("/naturist-bonus").then((r) => setPics(uniquePics(r.photos, new Set(skipKey ? skipKey.split("|").map(photoKey) : [])))).catch(() => setPics([])); }, [skipKey]);
-  if (!pics?.length) return null;
+  const hide = (p: Pic) => api("/naturist-bonus/hide", { method: "POST", json: { token: owner, url: p.url } }).then(() => setAll((x) => (x || []).filter((y) => y.url !== p.url))).catch(() => {});
+  useEffect(() => { api<{ photos: Pic[] }>("/naturist-bonus").then((r) => setAll(uniquePics(r.photos, new Set(skipKey ? skipKey.split("|").map(photoKey) : [])))).catch(() => setAll([])); }, [skipKey]);
+  if (!all?.length) return null;
+  const pages = Math.ceil(all.length / BONUS_SET);
+  const pics = all.slice((page % pages) * BONUS_SET, (page % pages) * BONUS_SET + BONUS_SET);
+  const shuffle = () => { setOpen(null); if (page + 1 >= pages) { setAll(shuffled(all)); setPage(0); } else setPage(page + 1); };
   return (
     <div data-testid={testId} className="mt-3">
-      <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#FDBA74]">bonus gallery</p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#FDBA74]">bonus gallery</p>
+        <div className="flex gap-2">
+        <button type="button" data-testid={`${testId}-surprise`} onClick={() => { setOpen(null); setSurprise(shuffled(all)); setSurpriseAt(0); }}
+          className="flex items-center gap-1 rounded-full bg-[#FDBA74] px-3 py-1 font-mono text-[10px] font-semibold text-[#070F18] transition-transform hover:scale-105">
+          <Sparkles className="h-3 w-3" /> surprise me
+        </button>
+        {all.length > BONUS_SET && <button type="button" data-testid={`${testId}-shuffle`} onClick={shuffle}
+          className="flex items-center gap-1 rounded-full border border-[#FDBA74]/40 px-3 py-1 font-mono text-[10px] text-[#FDBA74] transition-colors hover:bg-[#FDBA74]/10">
+          <Shuffle className="h-3 w-3" /> shuffle
+        </button>}
+        </div>
+      </div>
+      {surprise && <PhotoViewer pics={surprise} index={surpriseAt} onIndex={setSurpriseAt} onClose={() => setSurprise(null)} />}
       <div className="no-scrollbar mt-2 flex gap-2 overflow-x-auto">
         {open !== null && <PhotoViewer pics={pics} index={open} onIndex={setOpen} onClose={() => setOpen(null)} />}
         {pics.map((p, i) => (
