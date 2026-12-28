@@ -7,6 +7,7 @@ import { NudeVideos } from "./NudeVideos";
 export function SurfBanner() {
   const { pathname } = useLocation();
   if (pathname === "/map") return null;
+  if (nudeMode() && pathname.startsWith("/beach/")) return null;
   if (nudeMode()) return <div className="bg-[#070F18] px-4 pb-24 pt-6 sm:px-10 md:pb-10"><NudeVideos /></div>;
   return (
     <div className="bg-[#070F18] px-4 pb-24 pt-6 sm:px-10 md:pb-10">

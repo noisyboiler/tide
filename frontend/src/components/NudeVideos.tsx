@@ -13,13 +13,13 @@ const VIDEOS: [string, string, string][] = [
   ["GekxqWX8kb0", "Gay naked camp: a weekend with Gay Naturists International", "Ravi Round The World"],
 ];
 
-export function NudeVideos() {
+export function NudeVideos({ testId = "nude-videos", title = "bonus videos" }: { testId?: string; title?: string }) {
   const [open, setOpen] = useState<PopupVideo | null>(null);
   return (
-    <section data-testid="nude-videos" className="mx-auto max-w-6xl rounded-3xl border border-[#E879F9]/30 bg-[#0B1724]/80 p-5">
-      <h2 className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.25em] text-[#F0ABFC]"><Play size={12} /> LGBTQ+ naturist videos</h2>
-      <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{VIDEOS.map(([id, title, author], i) => (
-        <li key={id}><button data-testid={`nude-video-${i}`} onClick={() => setOpen({ id, title, author })}
+    <section data-testid={testId} className="mx-auto max-w-6xl rounded-3xl border border-[#E879F9]/30 bg-[#0B1724]/80 p-5">
+      <h2 className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.25em] text-[#F0ABFC]"><Play size={12} /> {title}</h2>
+      <ul className="no-scrollbar mt-4 flex gap-3 overflow-x-auto sm:grid sm:grid-cols-2 lg:grid-cols-4">{VIDEOS.map(([id, title, author], i) => (
+        <li key={id} className="w-60 shrink-0 sm:w-auto"><button data-testid={`${testId}-${i}`} onClick={() => setOpen({ id, title, author })}
           className="group block w-full overflow-hidden rounded-2xl border border-[#1E3A57] text-left transition-colors hover:border-[#E879F9]/70">
           <span className="relative block aspect-video overflow-hidden">
             <img src={`https://i.ytimg.com/vi/${id}/mqdefault.jpg`} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110" />

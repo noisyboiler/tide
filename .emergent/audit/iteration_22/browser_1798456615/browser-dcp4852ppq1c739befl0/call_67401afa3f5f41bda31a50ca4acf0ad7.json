@@ -1,0 +1,16 @@
+{
+ "agent_key": "browser-dcp4852ppq1c739befl0",
+ "submitted_at": "2026-12-28T11:14:04Z",
+ "findings": [
+  {
+   "title": "Rainbow pin unexpectedly navigates to a beach page instead of opening the map card",
+   "severity": "HIGH",
+   "screen": "Mobile map /map?lat=38.6855\u0026lon=-9.3658\u0026z=9\u0026nude=1",
+   "steps": "1. Set nude/adult session flags and open nude map on 390x844 viewport. 2. Pan the map. 3. Click a visible rainbow-gradient N pin.",
+   "observed": "The rainbow pin opens a full beach page, bypassing the required map naturist card and badge.",
+   "expected": "A rainbow pin click should keep the user on the map and open the selected beach's [data-testid=map-naturist-card] with [data-testid=map-naturist-card-rainbow] and the correct name.",
+   "evidence": "On mobile map with 3 rainbow-gradient .tide-acc pins, clicking the last rainbow pin navigated from /map?lat=38.6855\u0026lon=-9.3658\u0026z=9\u0026nude=1 to /beach/praia-19-portugal. No [data-testid=map-naturist-card] was present (count 0)."
+  }
+ ],
+ "coverage": "Retested a rainbow pin on mobile after panning; direct click reached the selected beach page instead of the requested map card. This is additional evidence of the navigation mismatch."
+}

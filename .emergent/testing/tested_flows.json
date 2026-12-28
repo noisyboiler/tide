@@ -1,0 +1,79 @@
+{
+  "flows": [
+    {
+      "flow": "A",
+      "name": "Discover an LGBT-friendly beach and use bonus gallery",
+      "run": "50992a989ad30645fad67696fb7780bdd6709eb8",
+      "screens": [
+        "/beach/wreck-beach-metro-vancouver",
+        "/beach/praia-do-barril"
+      ],
+      "requirements": [
+        "R-833",
+        "R-846",
+        "R-850",
+        "R-852",
+        "R-858",
+        "R-859",
+        "R-866"
+      ],
+      "why": "Rainbow beach badge and bonus gallery changed",
+      "status": "failed"
+    },
+    {
+      "flow": "B",
+      "name": "Browse the naturist directory and league",
+      "run": "50992a989ad30645fad67696fb7780bdd6709eb8",
+      "screens": [
+        "/naturist"
+      ],
+      "requirements": [
+        "R-835",
+        "R-837",
+        "R-838",
+        "R-848",
+        "R-850",
+        "R-860"
+      ],
+      "why": "Directory and league badge ordering and surprise changed",
+      "status": "not finished"
+    },
+    {
+      "flow": "C",
+      "name": "Find LGBT-friendly naturist beaches on the map",
+      "run": "50992a989ad30645fad67696fb7780bdd6709eb8",
+      "screens": [
+        "/map"
+      ],
+      "requirements": [
+        "R-840",
+        "R-850",
+        "R-852",
+        "R-856",
+        "R-862"
+      ],
+      "why": "Map rainbow markers and cards changed",
+      "status": "failed"
+    },
+    {
+      "flow": "D",
+      "name": "Watch naturist videos and browse ordinary footer",
+      "run": "50992a989ad30645fad67696fb7780bdd6709eb8",
+      "screens": [
+        "/"
+      ],
+      "requirements": [
+        "R-842",
+        "R-844",
+        "R-853",
+        "R-854",
+        "R-855",
+        "R-857",
+        "R-867",
+        "R-868"
+      ],
+      "why": "Mode-specific video gallery and Studland footer changed",
+      "status": "failed"
+    }
+  ]
+}

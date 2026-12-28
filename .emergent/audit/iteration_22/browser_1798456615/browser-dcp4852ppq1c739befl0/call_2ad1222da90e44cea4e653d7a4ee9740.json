@@ -1,0 +1,16 @@
+{
+ "agent_key": "browser-dcp4852ppq1c739befl0",
+ "submitted_at": "2026-12-28T11:13:04Z",
+ "findings": [
+  {
+   "title": "Rainbow naturist pin does not open the required badged details card",
+   "severity": "HIGH",
+   "screen": "Map /map?lat=38.6000\u0026lon=-9.2000\u0026z=9\u0026nude=1",
+   "steps": "1. Set sessionStorage tide-nude=1 and tide-adult=1, reload map. 2. Wait for naturist markers. 3. Click visible N marker at the rainbow-gradient cluster using the normal accessible marker button.",
+   "observed": "Rainbow marker is visible, but clicking the marker does not open any naturist details card.",
+   "expected": "Clicking a visible rainbow-gradient naturist pin opens [data-testid=map-naturist-card] with [data-testid=map-naturist-card-rainbow] and the selected beach name.",
+   "evidence": "After clicking visible marker button [167] \"N\", page remained on /map?nude=1; ui.text() contained only map controls and marker buttons, and page.locator('[data-testid=\"map-naturist-card\"]').count() returned 0."
+  }
+ ],
+ "coverage": "Tested nude map after session flags, waited for 1,625 naturist markers, and clicked visible N/rainbow marker. Card opening requirement could not be completed."
+}

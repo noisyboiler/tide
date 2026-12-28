@@ -3878,11 +3878,12 @@ def unique_photos(photos: list) -> list:
     return out
 
 
-BONUS_CHECK = ("You review photos for a fun, non-sexual 18+ naturist gallery. Reply with only JSON: {\"ok\": true|false, \"level\": \"cheeky\"|\"full\", \"reason\": \"<8 words\"}. "
+BONUS_CHECK = ("You review photos for a fun, non-sexual 18+ naturist gallery. Reply with only JSON: {\"ok\": true|false, \"level\": \"cheeky\"|\"full\", \"dip\": true|false, \"reason\": \"<8 words\"}. "
+               "dip=true when the people are skinny-dipping, i.e. swimming, wading or splashing naked in the sea, a lake or a river. "
                "level=cheeky when nudity is mild (bare bottoms, topless, seen from behind or far away, skinny-dipping), full when full frontal nudity is clearly visible. "
                "ok=true only if ALL hold: a real photo of nude or topless people sunbathing, swimming or relaxing outdoors at a beach, lake or naturist place, "
                "or taking part in a public, good-humoured nude event (naked bike ride, naked charity run, nude volleyball, skinny-dipping); "
-               "every person is clearly an adult; nothing sexual (no sexual acts, arousal or sexual posing); not a close-up of genitals; "
+               "every person is clearly an adult; every person looks slim or athletic, nobody is overweight; nothing sexual (no sexual acts, arousal or sexual posing); not a close-up of genitals; "
                "it looks like an open public naturist setting, not a private or hidden-camera shot. Same-sex couples and groups are welcome. If you are unsure about any of these, ok=false.")
 BONUS_TERMS = ('"nude sunbathing"', '"naturist beach"', '"nudist beach"', 'FKK Strand', '"naked sunbathing"', '"clothing optional beach"', 'plage naturiste', 'playa nudista',
                '"gay nude beach"', '"gay naturist"', 'gay nudist beach', '"lesbian naturist"', 'lesbian nude beach', 'gay beach nude', 'lesbian beach nude',
@@ -3892,11 +3893,11 @@ BONUS_OPENVERSE = ("gay nude beach", "gay naturist", "lesbian naturist beach", "
 
 
 async def bonus_ok(url: str) -> Optional[bool]:
-    hit = await db.naturist_bonus_check.find_one({"url": url}, {"_id": 0, "ok": 1})
+    hit = await db.naturist_bonus_check.find_one({"url": url, "v": 2}, {"_id": 0, "ok": 1})
     if hit:
         return hit["ok"]
     day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    if (await db.cache.find_one_and_update({"_id": f"bonus-quota-{day}"}, {"$inc": {"n": 1}}, upsert=True, return_document=True))["n"] > 120:
+    if (await db.cache.find_one_and_update({"_id": f"bonus-quota-{day}"}, {"$inc": {"n": 1}}, upsert=True, return_document=True))["n"] > 300:
         return None
     try:
         from emergentintegrations.llm.chat import ImageContent as _Img, LlmChat as _Chat, UserMessage as _Msg
@@ -3915,7 +3916,7 @@ async def bonus_ok(url: str) -> Optional[bool]:
         logger.info("bonus check failed %s: %s", url[-60:], exc)
         return None
     ok = verdict.get("ok") is True
-    await db.naturist_bonus_check.update_one({"url": url}, {"$set": {"url": url, "ok": ok, "level": "cheeky" if verdict.get("level") == "cheeky" else "full", "reason": str(verdict.get("reason", ""))[:120], "at": now_iso()}}, upsert=True)
+    await db.naturist_bonus_check.update_one({"url": url}, {"$set": {"url": url, "ok": ok, "v": 2, "dip": verdict.get("dip") is True, "level": "cheeky" if verdict.get("level") == "cheeky" else "full", "reason": str(verdict.get("reason", ""))[:120], "at": now_iso()}}, upsert=True)
     return ok
 
 
@@ -3952,6 +3953,69 @@ async def hide_bonus_photo(body: OwnerHideIn):
     await db.cache.update_one({"_id": "naturist-bonus-hidden"}, {"$addToSet": {"keys": key}}, upsert=True)
     await db.cache.update_one({"_id": "naturist-bonus-2"}, {"$pull": {"photos": {"url": body.url}}})
     return {"hidden": key}
+
+
+SKINNY_TERMS = ('"skinny dipping"', 'skinny dipping lake', 'skinny dipping sea', 'incategory:"Skinny dipping"', '"nude swimming"', '"naked swimming"',
+                'incategory:"Nude swimming"', '"nude bathing" lake', 'naturist swimming', 'FKK baden see', 'nackt baden', '"bain naturiste"', '"nude swim"')
+SKINNY_REFRESH = {"busy": False}
+
+
+async def refresh_skinny():
+    SKINNY_REFRESH["busy"] = True
+    try:
+        hidden = await bonus_hidden()
+        saved = await db.cache.find_one({"_id": "skinny-dips"}) or {}
+        keep = [p for p in saved.get("photos", []) if photo_key(p["url"]) not in hidden]
+        found = []
+        async with httpx.AsyncClient(timeout=25, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool; noisyboiler@googlemail.com)"}) as client:
+            for term in SKINNY_TERMS:
+                for attempt in range(3):
+                    try:
+                        d = (await client.get("https://commons.wikimedia.org/w/api.php", params={"action": "query", "format": "json", "generator": "search", "gsrnamespace": 6, "gsrlimit": 40,
+                                                                                                "gsrsearch": f"{term} filetype:bitmap", "prop": "imageinfo", "iiprop": "url|extmetadata|mime", "iiurlwidth": 800})).json()
+                    except (httpx.HTTPError, ValueError):
+                        break
+                    if "too-busy" in str((d.get("error") or {}).get("code", "")):
+                        await asyncio.sleep(2 + attempt * 3)
+                        continue
+                    for pg in ((d.get("query") or {}).get("pages") or {}).values():
+                        info = (pg.get("imageinfo") or [{}])[0]
+                        meta = info.get("extmetadata") or {}
+                        url = info.get("thumburl") or info.get("url")
+                        lic = (meta.get("LicenseShortName") or {}).get("value") or ""
+                        title = pg["title"].removeprefix("File:").rsplit(".", 1)[0]
+                        if url and info.get("mime") in ("image/jpeg", "image/png", "image/webp") and re.search(r"(?i)cc|public domain|pd", lic) and not NOT_ADULT_SAFE.search(title):
+                            found.append({"url": url, "title": title, "license": lic, "page": info.get("descriptionurl"),
+                                          "artist": strip_html((meta.get("Artist") or {}).get("value", ""))[:120] or None, "source": "Wikimedia Commons"})
+                    break
+        random.shuffle(found)
+        for p in unique_photos(found):
+            if len(keep) >= 50:
+                break
+            if photo_key(p["url"]) in hidden or len(unique_photos(keep + [p])) == len(keep):
+                continue
+            ok = await bonus_ok(p["url"])
+            if ok is None:
+                break
+            hit = await db.naturist_bonus_check.find_one({"url": p["url"]}, {"_id": 0, "dip": 1, "level": 1})
+            if ok and (hit or {}).get("dip"):
+                keep.append({**p, "level": hit.get("level")})
+                await db.cache.update_one({"_id": "skinny-dips"}, {"$set": {"photos": keep}}, upsert=True)
+        await db.cache.update_one({"_id": "skinny-dips"}, {"$set": {"photos": keep, "at": time.time()}}, upsert=True)
+        return keep
+    finally:
+        SKINNY_REFRESH["busy"] = False
+
+
+@api.get("/skinny-dips")
+async def skinny_dips():
+    saved = await db.cache.find_one({"_id": "skinny-dips"})
+    photos = (saved or {}).get("photos") or []
+    if (len(photos) < 50 and (saved or {}).get("at", 0) < time.time() - 1800 or not saved) and not SKINNY_REFRESH["busy"]:
+        spawn(refresh_skinny())
+    hidden = await bonus_hidden()
+    photos = [p for p in unique_photos(photos) if photo_key(p["url"]) not in hidden]
+    return {"photos": random.sample(photos, len(photos))}
 
 
 @api.get("/naturist-bonus")
@@ -4025,7 +4089,7 @@ async def _refresh_bonus():
                                   "page": x.get("foreign_landing_url") or x.get("url"), "source": x.get("source"), "lgbt": bool(re.search(r"(?i)gay|lesbian", term))})
     random.shuffle(found)
     found.sort(key=lambda p: not p["lgbt"])
-    keep = [p for p in unique_photos(list((saved or {}).get("photos", []))) if photo_key(p["url"]) not in hidden]
+    keep = [p for p in unique_photos(list((saved or {}).get("photos", []))) if photo_key(p["url"]) not in hidden and await bonus_ok(p["url"]) is not False]
     for p in [p for p in unique_photos(found) if photo_key(p["url"]) not in hidden]:
         if len(keep) >= 80:
             break

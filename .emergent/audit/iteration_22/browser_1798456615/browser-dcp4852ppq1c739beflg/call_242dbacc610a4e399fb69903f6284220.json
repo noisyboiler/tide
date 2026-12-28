@@ -1,0 +1,16 @@
+{
+ "agent_key": "browser-dcp4852ppq1c739beflg",
+ "submitted_at": "2026-12-28T11:14:43Z",
+ "findings": [
+  {
+   "title": "Surf carousel does not return after clearing nude flags",
+   "severity": "HIGH",
+   "screen": "Home footer at 390px, ordinary mode",
+   "steps": "Set both flags, reload, scroll bottom, close video; remove tide-nude and tide-adult from sessionStorage; reload; scroll to bottom; inspect footer DOM and visible content.",
+   "observed": "Studland treat returned, but [data-testid=surf-banner] was absent.",
+   "expected": "After clearing tide-nude and tide-adult and reloading, the ordinary surf carousel [data-testid=surf-banner] and Studland treat [data-testid=studland-treat] should both return.",
+   "evidence": "After removing both sessionStorage flags and reloading home at 390px, DOM check returned {\"surf\":false,\"stud\":true,\"nude\":false}; visible bottom content showed Studland Naturist Beach but no surf carousel."
+  }
+ ],
+ "coverage": "Tested nude mode interactions at 390px, then cleared both sessionStorage flags and reloaded at 390px; Studland returned but surf carousel did not."
+}

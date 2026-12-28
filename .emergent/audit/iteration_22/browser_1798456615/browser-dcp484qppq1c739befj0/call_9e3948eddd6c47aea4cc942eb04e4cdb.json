@@ -1,0 +1,16 @@
+{
+ "agent_key": "browser-dcp484qppq1c739befj0",
+ "submitted_at": "2026-12-28T11:13:20Z",
+ "findings": [
+  {
+   "title": "Bonus gallery is missing from the mobile nude-mode beach page",
+   "severity": "HIGH",
+   "screen": "Wreck Beach page, nude mode, 390px mobile viewport",
+   "steps": "Set sessionStorage tide-nude=1 and tide-adult=1, reload Wreck Beach, set viewport to 390x844, reload, scroll to document bottom, inspect the naturist section and page controls.",
+   "observed": "The naturist section and LGBTQ+ badge render on mobile, but the required bonus gallery and its controls are absent.",
+   "expected": "In nude mode, the bonus gallery must appear at the bottom of the beach page and expose the shuffle and surprise controls, including on the mobile layout.",
+   "evidence": "At viewport 390px, DOM query returned `beach-page-naturist=1`, `beach-page-rainbow=1`, but `beach-page-naturist-people-bonus=0`; after scrolling to document bottom, visible content ended with LGBTQ+ naturist videos and no bonus gallery, shuffle, or surprise buttons. `scrollWidth=380` and `clientWidth=380`, so this is not horizontal overflow hiding it."
+  }
+ ],
+ "coverage": "Tested Wreck Beach in nude mode at 390px and scrolled to the bottom of the page."
+}

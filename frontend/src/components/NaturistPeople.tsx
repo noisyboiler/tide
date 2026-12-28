@@ -10,6 +10,8 @@ interface Pic { url: string; title: string; artist: string | null; license: stri
 
 
 const BONUS_SET = 8;
+export const loadSurprise = () => api<{ photos: Pic[] }>("/skinny-dips").then((r) => r.photos.length >= 5 ? r.photos : api<{ photos: Pic[] }>("/naturist-bonus").then((x) => x.photos))
+  .then((ps) => surpriseMix(uniquePics(ps, new Set())));
 const shuffled = <T,>(a: T[]) => a.map((x) => [Math.random(), x] as const).sort((x, y) => x[0] - y[0]).map((x) => x[1]);
 const surpriseMix = (a: Pic[]) => {
   const full = shuffled(a.filter((p) => p.level === "full")), mild = shuffled(a.filter((p) => p.level !== "full")), out: Pic[] = [];
@@ -38,7 +40,7 @@ function BonusGallery({ testId, skipKey }: { testId: string; skipKey: string }) 
       <div className="flex items-center justify-between gap-2">
         <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#FDBA74]">bonus gallery</p>
         <div className="flex gap-2">
-        <button type="button" data-testid={`${testId}-surprise`} onClick={() => { setOpen(null); setSurprise(surpriseMix(all)); setSurpriseAt(0); }}
+        <button type="button" data-testid={`${testId}-surprise`} onClick={() => { setOpen(null); loadSurprise().then((u) => { setSurpriseAt(0); setSurprise(u.length ? u : surpriseMix(all)); }).catch(() => setSurprise(surpriseMix(all))); }}
           className="flex items-center gap-1 rounded-full bg-[#FDBA74] px-3 py-1 font-mono text-[10px] font-semibold text-[#070F18] transition-transform hover:scale-105">
           <Sparkles className="h-3 w-3" /> surprise me
         </button>
@@ -83,7 +85,10 @@ export function NaturistPeople({ lat, lon, name, town, testId, skipUrls = [] }: 
       show naturists at this beach · photos include nudity, 18+ only
     </button>
   );
-  if (pics === null) return <p className="mt-3 font-mono text-[10px] text-[#8BA2B9]">looking for nude and naturist photos from this beach…</p>;
+  if (pics === null) return (<>
+    <p className="mt-3 font-mono text-[10px] text-[#8BA2B9]">looking for nude and naturist photos from this beach…</p>
+    {nudeMode() && <BonusGallery testId={`${testId}-bonus`} skipKey={skipKey} />}
+  </>);
   const bonusSkip = [skipKey, ...pics.map((p) => p.url)].filter(Boolean).join("|");
   const bonus = nudeMode() && <BonusGallery testId={`${testId}-bonus`} skipKey={bonusSkip} />;
   if (!pics.length) return (<>
@@ -110,7 +115,7 @@ export function SurpriseButton({ testId }: { testId: string }) {
   const [at, setAt] = useState(0);
   const [busy, setBusy] = useState(false);
   if (!nudeMode()) return null;
-  const go = () => { setBusy(true); api<{ photos: Pic[] }>("/naturist-bonus").then((r) => { const u = surpriseMix(uniquePics(r.photos, new Set())); if (u.length) { setAt(0); setPics(u); } }).catch(() => {}).finally(() => setBusy(false)); };
+  const go = () => { setBusy(true); loadSurprise().then((u) => { if (u.length) { setAt(0); setPics(u); } }).catch(() => {}).finally(() => setBusy(false)); };
   return (<>
     <button type="button" data-testid={testId} onClick={go} disabled={busy}
       className="flex items-center gap-1.5 rounded-full bg-[#FDBA74] px-4 py-2 font-mono text-[11px] font-semibold text-[#070F18] transition-transform hover:scale-105 disabled:opacity-60">

@@ -1,3 +1,4 @@
+import { NudeVideos } from "../components/NudeVideos";
 import { BeachRainbow } from "../components/RainbowBadge";
 import { LocalWatersports } from "../components/LocalWatersports";
 import { Watersports } from "../components/Watersports";
@@ -305,6 +306,7 @@ export default function BeachPage() {
           <p className="flex flex-wrap items-center gap-2 font-mono text-[10px] uppercase tracking-[0.25em] text-[#FDBA74]">naturist mode <BeachRainbow lat={b.lat} lon={b.lon} /></p>
           <NaturistCam lat={b.lat} lon={b.lon} testId="beach-page-naturist-cam" />
           <div className="w-full"><NaturistPeople lat={b.lat} lon={b.lon} name={b.name} town={(b.area || "").split(",")[0]} testId="beach-page-naturist-people" skipUrls={b.photos.map((p) => p.url)} /></div>
+          {nudeMode() && <div className="w-full"><NudeVideos testId="beach-page-bonus-videos" /></div>}
         </section>}
         <div className="mt-10 grid gap-5 md:grid-cols-[1.4fr_1fr]">
           <DayTides b={b} />
