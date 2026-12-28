@@ -3715,6 +3715,7 @@ async def naturist_extras(rows: list) -> list:
     tags = await lgbtq_tags(rows)
     for r in rows:
         r["lgbtq"] = tags.get(r["key"])
+    rows.sort(key=lambda r: not r["lgbtq"])
     return rows
 
 
@@ -4120,7 +4121,13 @@ async def naturist_league(sort: str = Query(default="overall", pattern="^(overal
         r["lgbtq"] = tags.get(r["key"])
     if lgbtq:
         out = [r for r in out if r["lgbtq"]]
+    out.sort(key=lambda r: not r["lgbtq"])
     return {"items": out[:25], "sort": sort}
+
+
+@api.get("/naturist-lgbtq")
+async def naturist_lgbtq(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180)):
+    return {"lgbtq": (await lgbtq_tags([{"lat": lat, "lon": lon}])).get(nude_key(lat, lon))}
 
 
 @api.post("/naturist-ratings")
@@ -4207,7 +4214,9 @@ async def naturist_slugs(rows: list) -> None:
 
 @api.get("/naturist-world")
 async def naturist_world():
-    return {"items": await on_sea(await naturist_world_rows())}
+    rows = await on_sea(await naturist_world_rows())
+    tags = await lgbtq_tags(rows)
+    return {"items": [{**r, "lgbtq": tags.get(nude_key(r["lat"], r["lon"]))} for r in rows]}
 
 
 @api.get("/naturist-spot")

@@ -1,3 +1,4 @@
+import { RainbowBadge, rainbowPinHtml } from "./RainbowBadge";
 import { PhotoViewer } from "./PhotoViewer";
 import { NaturistPeople } from "./NaturistPeople";
 import { useEffect, useState } from "react";
@@ -68,10 +69,11 @@ function CardRating({ s }: { s: NudeSpot }) {
 }
 
 export interface Rating { quiet: number; respect: number; n: number }
-export interface NudeSpot { name: string; lat: number; lon: number; nudism: string; km: number | null; photo?: string; artist?: string; license?: string; slug?: string; key: string; rating?: Rating }
+export interface NudeSpot { name: string; lat: number; lon: number; nudism: string; km: number | null; photo?: string; artist?: string; license?: string; slug?: string; key: string; rating?: Rating; lgbtq?: string | null }
 
 const LABEL: Record<string, string> = { designated: "official naturist beach", yes: "naturism allowed", customary: "naturism customary" };
 const pin = L.divIcon({ className: "", iconSize: [24, 24], iconAnchor: [12, 12], html: '<span class="tide-acc" style="background:#FDBA74;font:700 11px monospace;color:#070F18">N</span>' });
+const rainbowPin = L.divIcon({ className: "", iconSize: [24, 24], iconAnchor: [12, 12], html: rainbowPinHtml });
 
 type WorldSpot = Omit<NudeSpot, "key" | "km">;
 
@@ -94,11 +96,11 @@ export function NaturistLayer({ onCount, onPick }: { onCount: (n: number | null)
   return (
     <>
       {spots.filter((s) => zoom < 8 || view.contains([s.lat, s.lon])).map((s, i) => zoom >= 8
-        ? <Marker key={`${s.lat},${s.lon}`} position={[s.lat, s.lon]} icon={pin} zIndexOffset={700} eventHandlers={{ click: () => pick(s) }}>
+        ? <Marker key={`${s.lat},${s.lon}`} position={[s.lat, s.lon]} icon={s.lgbtq ? rainbowPin : pin} zIndexOffset={s.lgbtq ? 750 : 700} eventHandlers={{ click: () => pick(s) }}>
             <Tooltip direction="top" offset={[0, -12]} className="tide-tip"><span data-testid={`map-naturist-pin-${i}`} className="font-mono text-[11px]"><b>{s.name}</b><br />tap to open the beach page</span></Tooltip>
           </Marker>
         : <CircleMarker key={`${s.lat},${s.lon}`} center={[s.lat, s.lon]} radius={zoom <= 4 ? 6 : 8} eventHandlers={{ click: () => pick(s) }}
-            pathOptions={{ color: "#070F18", weight: 2, fillColor: "#FDBA74", fillOpacity: 0.95 }}>
+            pathOptions={{ color: s.lgbtq ? "#E879F9" : "#070F18", weight: s.lgbtq ? 3 : 2, fillColor: s.lgbtq ? "#FFED00" : "#FDBA74", fillOpacity: 0.95 }}>
             <Tooltip direction="top" offset={[0, -6]} className="tide-tip"><span className="font-mono text-[11px]"><b>{s.name}</b><br />tap to open the beach page</span></Tooltip>
           </CircleMarker>)}
     </>
@@ -121,6 +123,7 @@ export function NaturistCard({ s, onClose }: { s: NudeSpot; onClose: () => void 
         <p className="font-mono text-[10px] uppercase tracking-[0.25em] text-[#FDBA74]">{LABEL[s.nudism] || "naturism allowed"}</p>
         {s.slug ? <Link to={`/beach/${s.slug}`} data-testid="map-naturist-card-name" className="mt-0.5 block font-display text-lg font-semibold leading-snug hover:text-[#FDBA74]">{s.name} →</Link>
           : <p data-testid="map-naturist-card-name" className="mt-0.5 font-display text-lg font-semibold leading-snug">{s.name}</p>}
+        {s.lgbtq && <span className="mt-1 block"><RainbowBadge source={s.lgbtq} testId="map-naturist-card-rainbow" /></span>}
         <CardTides lat={s.lat} lon={s.lon} />
         <NaturistPeople lat={s.lat} lon={s.lon} name={s.name} town="" testId="map-naturist-people" />
         <div className="mt-3 flex flex-wrap items-center gap-2">

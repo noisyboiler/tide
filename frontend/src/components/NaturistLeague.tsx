@@ -1,3 +1,4 @@
+import { RainbowBadge } from "./RainbowBadge";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
@@ -22,7 +23,7 @@ export function NaturistLeague() {
           <li key={r.key} data-testid={`naturist-league-${i}`} className="flex items-baseline gap-3 text-sm">
             <span className="w-5 shrink-0 text-right font-mono text-[11px] text-[#577390]">{i + 1}</span>
             {r.slug ? <Link to={`/beach/${r.slug}`} className="min-w-0 flex-1 truncate font-semibold hover:text-[#FDBA74]">{r.name}</Link> : <span className="min-w-0 flex-1 truncate font-semibold">{r.name}</span>}
-            {r.lgbtq && <span className="font-mono text-[9px] text-[#FBBF24]">LGBTQ+</span>}
+            <RainbowBadge source={r.lgbtq} testId={`naturist-league-rainbow-${i}`} short />
             <span className="shrink-0 font-mono text-[11px] text-[#C9DCEC]">quiet {r.rating.quiet} · respect {r.rating.respect} · {r.rating.n} {r.rating.n === 1 ? "vote" : "votes"}</span>
           </li>))}</ol>)}
       <p className="mt-2 text-[10px] text-[#577390]">LGBTQ+ friendly comes from Wikipedia, OpenStreetMap tags or at least 2 visitors saying so</p>

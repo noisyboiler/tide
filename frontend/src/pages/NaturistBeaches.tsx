@@ -1,3 +1,4 @@
+import { RainbowBadge } from "../components/RainbowBadge";
 import { NaturistLeague } from "../components/NaturistLeague";
 import { useEffect, useState } from "react";
 import { PhotoViewer } from "../components/PhotoViewer";
@@ -62,7 +63,7 @@ export default function NaturistBeaches() {
                 {s.slug ? <Link to={`/beach/${s.slug}`} data-testid={`naturist-beach-link-${i}`} className="block truncate font-semibold hover:text-[#FDBA74]">{s.name}</Link>
                   : <span className="block truncate font-semibold">{s.name}</span>}
                 <span className="block font-mono text-[10px] text-[#8BA2B9]">{LABEL[s.nudism] || "naturism allowed"}{s.km != null ? ` · ${s.km} km` : ""}</span>
-                {s.lgbtq && <span data-testid={`naturist-lgbtq-${i}`} title={`source: ${s.lgbtq}`} className="mt-0.5 inline-block rounded-full bg-gradient-to-r from-[#F87171]/30 via-[#FBBF24]/30 to-[#818CF8]/30 px-2 font-mono text-[9px] text-white">LGBTQ+ friendly · {s.lgbtq}</span>}
+                {s.lgbtq && <span className="mt-1 block"><RainbowBadge source={s.lgbtq} testId={`naturist-lgbtq-${i}`} /></span>}
               </span>
               <NaturistCam lat={s.lat} lon={s.lon} testId={`naturist-cam-${i}`} />
               <a href={directionsUrl(s.lat, s.lon, s.name)} target="_blank" rel="noreferrer" data-testid={`naturist-directions-${i}`} className="flex items-center gap-1 rounded-full border border-[#1E3A57] px-3 py-1.5 font-mono text-[11px] text-[#7DD3FC] hover:border-[#38BDF8]"><Navigation size={11} /> directions</a>
