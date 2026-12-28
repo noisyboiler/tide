@@ -3777,7 +3777,7 @@ async def openverse_nude(client: httpx.AsyncClient, places: list) -> list:
     out, seen = [], set()
     for place in places[:2]:
         words = [w for w in re.findall(r"[a-z]{3,}", fold(place)) if w not in ("the", "des", "del", "les", "and")]
-        for term in ("nude", "naturist", "nudist"):
+        for term in ("nude", "naturist", "nudist", "naked", "fkk", "skinny dipping", "clothing optional"):
             r = await client.get("https://api.openverse.org/v1/images/", params={"q": f"{place} {term}", "mature": "true", "page_size": 40}, headers=headers)
             if r.status_code in (401, 403, 429):
                 OPENVERSE["until"] = time.time() + 3600
@@ -3797,13 +3797,22 @@ async def openverse_nude(client: httpx.AsyncClient, places: list) -> list:
 async def naturist_people(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180), name: str = Query(default="", max_length=200), town: str = Query(default="", max_length=200)):
     k = nude_key(lat, lon)
     saved = await db.naturist_people.find_one({"key": k}, {"_id": 0})
-    if saved and saved.get("v") == 5 and saved.get("at", 0) > time.time() - (14 if saved.get("photos") else 1) * 86400:
+    if saved and saved.get("v") == 6 and saved.get("at", 0) > time.time() - (14 if saved.get("photos") else 1) * 86400:
         return saved
-    if WIKIMEDIA_PAUSE["until"] > time.time():
-        return saved or {"photos": [], "error": True}
     places = list(dict.fromkeys(x for x in (re.sub(r"(?i)\b(fkk|naturista?|nudista?|nudyst\w*|nudistick\w*|nude|beach|strand|plage|playa|praia|plaża|pláž|spiaggia)\b", " ", name).strip(" -,"), town.strip()) if len(x) > 2))
     API_ = "https://commons.wikimedia.org/w/api.php"
     photos, titles = [], {}
+    if WIKIMEDIA_PAUSE["until"] > time.time():
+        try:
+            async with httpx.AsyncClient(timeout=25) as client:
+                photos = await openverse_nude(client, places)
+        except (httpx.HTTPError, ValueError) as exc:
+            logger.info("openverse %s: %s", k, exc)
+        if not photos:
+            return saved or {"photos": [], "error": True}
+        data = {"key": k, "photos": photos[:24], "at": time.time(), "v": 6}
+        await db.naturist_people.update_one({"key": k}, {"$set": data}, upsert=True)
+        return data
     try:
         async with httpx.AsyncClient(timeout=25, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool)"}) as client:
             r = await client.get(API_, params={"action": "query", "format": "json", "list": "geosearch", "gscoord": f"{lat}|{lon}", "gsradius": 3000, "gslimit": 500, "gsnamespace": 6})
@@ -3840,15 +3849,17 @@ async def naturist_people(lat: float = Query(ge=-90, le=90), lon: float = Query(
     except (httpx.HTTPError, ValueError) as exc:
         logger.info("naturist people %s: %s", k, exc)
         return saved or {"photos": [], "error": True}
-    data = {"key": k, "photos": photos[:24], "at": time.time(), "v": 5}
+    data = {"key": k, "photos": photos[:24], "at": time.time(), "v": 6}
     await db.naturist_people.update_one({"key": k}, {"$set": data}, upsert=True)
     return data
 
 BONUS_CHECK = ("You review photos for an 18+ naturist beach gallery. Reply with only JSON: {\"ok\": true|false, \"reason\": \"<8 words\"}. "
                "ok=true only if ALL hold: a real photo of nude or topless people sunbathing, swimming or relaxing outdoors at a beach, lake or naturist place; "
                "every person is clearly an adult; nothing sexual (no sexual acts, arousal or sexual posing); not a close-up of genitals; "
-               "it looks like an open public naturist setting, not a private or hidden-camera shot. If you are unsure about any of these, ok=false.")
-BONUS_TERMS = ('"nude sunbathing"', '"naturist beach"', '"nudist beach"', 'FKK Strand', '"naked sunbathing"', '"clothing optional beach"', 'plage naturiste', 'playa nudista')
+               "it looks like an open public naturist setting, not a private or hidden-camera shot. Same-sex couples and groups are welcome. If you are unsure about any of these, ok=false.")
+BONUS_TERMS = ('"nude sunbathing"', '"naturist beach"', '"nudist beach"', 'FKK Strand', '"naked sunbathing"', '"clothing optional beach"', 'plage naturiste', 'playa nudista',
+               '"gay nude beach"', '"gay naturist"', 'gay nudist beach', '"lesbian naturist"', 'lesbian nude beach')
+BONUS_OPENVERSE = ("gay nude beach", "gay naturist", "lesbian naturist beach", "gay nudist", "naturist beach sunbathing")
 
 
 async def bonus_ok(url: str) -> Optional[bool]:
@@ -3881,9 +3892,9 @@ async def bonus_ok(url: str) -> Optional[bool]:
 
 @api.get("/naturist-bonus")
 async def naturist_bonus():
-    saved = await db.cache.find_one({"_id": "naturist-bonus"})
-    if saved and saved.get("at", 0) > time.time() - (7 * 86400 if len(saved["photos"]) >= 12 else 3600):
-        return {"photos": saved["photos"]}
+    saved = await db.cache.find_one({"_id": "naturist-bonus-2"})
+    if saved and saved.get("at", 0) > time.time() - (7 * 86400 if len(saved["photos"]) >= 20 else 3600):
+        return {"photos": random.sample(saved["photos"], len(saved["photos"]))}
     found, seen = [], set()
     api_ = "https://commons.wikimedia.org/w/api.php"
     async with httpx.AsyncClient(timeout=25, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool; noisyboiler@googlemail.com)"}) as client:
@@ -3904,14 +3915,31 @@ async def naturist_bonus():
                 seen.add(url)
                 found.append({"url": url, "title": pg["title"].removeprefix("File:").rsplit(".", 1)[0], "license": lic, "page": info.get("descriptionurl"),
                               "artist": strip_html((meta.get("Artist") or {}).get("value", ""))[:120] or None, "source": "Wikimedia Commons"})
+        if OPENVERSE["until"] < time.time():
+            for term in BONUS_OPENVERSE:
+                try:
+                    r = await client.get("https://api.openverse.org/v1/images/", params={"q": term, "mature": "true", "page_size": 20})
+                    rows = (r.json().get("results") or []) if r.status_code == 200 else []
+                except (httpx.HTTPError, ValueError):
+                    break
+                for x in rows:
+                    text = " ".join([x.get("title") or ""] + [t.get("name") or "" for t in x.get("tags") or []])
+                    url = x.get("thumbnail") or x.get("url")
+                    if not url or url in seen or NOT_ADULT_SAFE.search(text):
+                        continue
+                    seen.add(url)
+                    lic = f"CC {(x.get('license') or '').upper()} {x.get('license_version') or ''}".strip().replace("CC PDM", "Public domain").replace("CC CC0", "CC0")
+                    found.append({"url": url, "title": x.get("title") or term, "artist": (x.get("creator") or "")[:120] or None, "license": lic,
+                                  "page": x.get("foreign_landing_url") or x.get("url"), "source": x.get("source")})
+    random.shuffle(found)
     keep = list((saved or {}).get("photos", []))
     for p in found:
-        if len(keep) >= 30:
+        if len(keep) >= 40:
             break
         if p["url"] not in {k["url"] for k in keep} and await bonus_ok(p["url"]):
             keep.append(p)
-    await db.cache.update_one({"_id": "naturist-bonus"}, {"$set": {"photos": keep, "at": time.time()}}, upsert=True)
-    return {"photos": keep}
+    await db.cache.update_one({"_id": "naturist-bonus-2"}, {"$set": {"photos": keep, "at": time.time()}}, upsert=True)
+    return {"photos": random.sample(keep, len(keep))}
 
 
 class NudeRatingIn(BaseModel):
