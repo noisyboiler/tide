@@ -9037,6 +9037,30 @@ async def sewage_news():
 
 api.include_router(payments.make_router(db))
 api.include_router(instagram_router(db, member, publish_image_wave))
+
+@api.get("/sunny-week")
+async def sunny_week(lat: float, lon: float):
+    key = f"sunny-week-{round(lat, 2)}-{round(lon, 2)}"
+    hit = await db.cache.find_one({"_id": key})
+    if hit and time.time() - hit["at"] < 10800:
+        return hit["data"]
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            r = await client.get("https://api.open-meteo.com/v1/forecast", params={"latitude": lat, "longitude": lon, "forecast_days": 7, "timezone": "auto",
+                                 "daily": "sunshine_duration,temperature_2m_max,precipitation_probability_max,weather_code"})
+            r.raise_for_status()
+            d = r.json()["daily"]
+    except Exception:
+        if hit:
+            return hit["data"]
+        raise HTTPException(503, "Forecast out of reach right now")
+    days = [{"date": t, "sun": round((d["sunshine_duration"][i] or 0) / 3600, 1), "max": d["temperature_2m_max"][i],
+             "rain": d["precipitation_probability_max"][i] or 0, "code": d["weather_code"][i]} for i, t in enumerate(d["time"])]
+    best = max(days, key=lambda x: x["sun"] - x["rain"] / 20 + (x["max"] or 0) / 10)
+    data = {"best": best, "days": days}
+    await db.cache.update_one({"_id": key}, {"$set": {"data": data, "at": time.time()}}, upsert=True)
+    return data
+
 app.include_router(api)
 
 @app.middleware("http")
