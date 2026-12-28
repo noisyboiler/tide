@@ -7,6 +7,7 @@ import { api } from "../lib/api";
 import { directionsUrl } from "../lib/directions";
 import { Logo } from "../components/Logo";
 import { NaturistCam } from "../components/NaturistCam";
+import { SurpriseButton } from "../components/NaturistPeople";
 
 interface Spot { name: string; lat: number; lon: number; nudism: string; km: number | null; photo?: string; artist?: string; license?: string; slug?: string; lgbtq?: string | null }
 
@@ -44,6 +45,7 @@ export default function NaturistBeaches() {
         </div>
         <h1 className="mt-12 font-display text-4xl font-bold tracking-tight sm:text-5xl">naturist beaches</h1>
         <p className="mt-3 text-sm text-[#C9DCEC]">{near ? "the nearest naturist beaches to you" : "official naturist beaches across Europe"} where OpenStreetMap says clothing is optional. rules change, follow local signs and be respectful</p>
+        <div className="mt-5"><SurpriseButton testId="naturist-surprise" /></div>
         {items === undefined ? <p className="mt-8 flex items-center gap-2 font-mono text-xs text-[#8BA2B9]"><Loader2 size={13} className="animate-spin" /> looking…</p>
           : items === null ? <p data-testid="naturist-error" className="mt-8 text-sm text-[#8BA2B9]">out of reach right now · try again later</p>
           : !items.length ? <p data-testid="naturist-empty" className="mt-8 text-sm text-[#8BA2B9]">no naturist beaches mapped near you</p>

@@ -96,3 +96,18 @@ export function NaturistPeople({ lat, lon, name, town, testId, skipUrls = [] }: 
     {bonus}
   </>);
 }
+
+export function SurpriseButton({ testId }: { testId: string }) {
+  const [pics, setPics] = useState<Pic[] | null>(null);
+  const [at, setAt] = useState(0);
+  const [busy, setBusy] = useState(false);
+  if (!nudeMode()) return null;
+  const go = () => { setBusy(true); api<{ photos: Pic[] }>("/naturist-bonus").then((r) => { const u = shuffled(uniquePics(r.photos, new Set())); if (u.length) { setAt(0); setPics(u); } }).catch(() => {}).finally(() => setBusy(false)); };
+  return (<>
+    <button type="button" data-testid={testId} onClick={go} disabled={busy}
+      className="flex items-center gap-1.5 rounded-full bg-[#FDBA74] px-4 py-2 font-mono text-[11px] font-semibold text-[#070F18] transition-transform hover:scale-105 disabled:opacity-60">
+      <Sparkles className="h-3.5 w-3.5" /> {busy ? "finding…" : "surprise me"}
+    </button>
+    {pics && <PhotoViewer pics={pics} index={at} onIndex={setAt} onClose={() => setPics(null)} />}
+  </>);
+}

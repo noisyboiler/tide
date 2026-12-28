@@ -3954,9 +3954,29 @@ async def hide_bonus_photo(body: OwnerHideIn):
 async def naturist_bonus():
     hidden = await bonus_hidden()
     saved = await db.cache.find_one({"_id": "naturist-bonus-2"})
-    if saved and saved.get("at", 0) > time.time() - (7 * 86400 if len(saved["photos"]) >= 20 and any(p.get("lgbt") for p in saved["photos"]) else 3600):
+    if saved and saved.get("photos"):
+        fresh = saved.get("at", 0) > time.time() - (7 * 86400 if len(saved["photos"]) >= 20 and any(p.get("lgbt") for p in saved["photos"]) else 3600)
+        if not fresh and not BONUS_REFRESH["busy"]:
+            asyncio.create_task(refresh_bonus())
         uniq = [p for p in unique_photos(saved["photos"]) if photo_key(p["url"]) not in hidden]
         return {"photos": random.sample(uniq, len(uniq))}
+    return await refresh_bonus()
+
+
+BONUS_REFRESH = {"busy": False}
+
+
+async def refresh_bonus():
+    BONUS_REFRESH["busy"] = True
+    try:
+        return await _refresh_bonus()
+    finally:
+        BONUS_REFRESH["busy"] = False
+
+
+async def _refresh_bonus():
+    hidden = await bonus_hidden()
+    saved = await db.cache.find_one({"_id": "naturist-bonus-2"})
     found, seen = [], set()
     api_ = "https://commons.wikimedia.org/w/api.php"
     async with httpx.AsyncClient(timeout=25, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool; noisyboiler@googlemail.com)"}) as client:
