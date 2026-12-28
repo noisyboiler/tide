@@ -3712,6 +3712,9 @@ async def naturist_extras(rows: list) -> list:
         if k in rated:
             g = rated[k]
             r["rating"] = {"quiet": round(g["quiet"], 1), "respect": round(g["respect"], 1), "n": g["n"]}
+    tags = await lgbtq_tags(rows)
+    for r in rows:
+        r["lgbtq"] = tags.get(r["key"])
     return rows
 
 
@@ -3810,7 +3813,7 @@ async def naturist_people(lat: float = Query(ge=-90, le=90), lon: float = Query(
             logger.info("openverse %s: %s", k, exc)
         if not photos:
             return saved or {"photos": [], "error": True}
-        data = {"key": k, "photos": photos[:24], "at": time.time(), "v": 6}
+        data = {"key": k, "photos": unique_photos(photos)[:24], "at": time.time(), "v": 6}
         await db.naturist_people.update_one({"key": k}, {"$set": data}, upsert=True)
         return data
     try:
@@ -3849,9 +3852,30 @@ async def naturist_people(lat: float = Query(ge=-90, le=90), lon: float = Query(
     except (httpx.HTTPError, ValueError) as exc:
         logger.info("naturist people %s: %s", k, exc)
         return saved or {"photos": [], "error": True}
-    data = {"key": k, "photos": photos[:24], "at": time.time(), "v": 6}
+    data = {"key": k, "photos": unique_photos(photos)[:24], "at": time.time(), "v": 6}
     await db.naturist_people.update_one({"key": k}, {"$set": data}, upsert=True)
     return data
+
+def photo_key(url: str) -> str:
+    u = (url or "").split("?")[0]
+    m = re.search(r"upload\.wikimedia\.org/wikipedia/[^/]+/(?:thumb/)?[0-9a-f]/[0-9a-f]{2}/([^/]+)", u)
+    if m:
+        return "wm:" + unquote(m.group(1)).lower()
+    m = re.search(r"staticflickr\.com/(?:\d+/)*(\d+)_", u)
+    return f"fl:{m.group(1)}" if m else re.sub(r"/\d+px-", "/", u).lower()
+
+
+def unique_photos(photos: list) -> list:
+    seen, out = set(), []
+    for p in photos:
+        t = (p.get("title") or "").strip().lower()
+        keys = {photo_key(p.get("url", ""))} | ({f"t:{t}"} if len(t) > 12 else set())
+        if keys & seen:
+            continue
+        seen |= keys
+        out.append(p)
+    return out
+
 
 BONUS_CHECK = ("You review photos for an 18+ naturist beach gallery. Reply with only JSON: {\"ok\": true|false, \"reason\": \"<8 words\"}. "
                "ok=true only if ALL hold: a real photo of nude or topless people sunbathing, swimming or relaxing outdoors at a beach, lake or naturist place; "
@@ -3894,7 +3918,8 @@ async def bonus_ok(url: str) -> Optional[bool]:
 async def naturist_bonus():
     saved = await db.cache.find_one({"_id": "naturist-bonus-2"})
     if saved and saved.get("at", 0) > time.time() - (7 * 86400 if len(saved["photos"]) >= 20 else 3600):
-        return {"photos": random.sample(saved["photos"], len(saved["photos"]))}
+        uniq = unique_photos(saved["photos"])
+        return {"photos": random.sample(uniq, len(uniq))}
     found, seen = [], set()
     api_ = "https://commons.wikimedia.org/w/api.php"
     async with httpx.AsyncClient(timeout=25, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool; noisyboiler@googlemail.com)"}) as client:
@@ -3932,11 +3957,11 @@ async def naturist_bonus():
                     found.append({"url": url, "title": x.get("title") or term, "artist": (x.get("creator") or "")[:120] or None, "license": lic,
                                   "page": x.get("foreign_landing_url") or x.get("url"), "source": x.get("source")})
     random.shuffle(found)
-    keep = list((saved or {}).get("photos", []))
-    for p in found:
+    keep = unique_photos(list((saved or {}).get("photos", [])))
+    for p in unique_photos(found):
         if len(keep) >= 40:
             break
-        if p["url"] not in {k["url"] for k in keep} and await bonus_ok(p["url"]):
+        if len(unique_photos(keep + [p])) > len(keep) and await bonus_ok(p["url"]):
             keep.append(p)
     await db.cache.update_one({"_id": "naturist-bonus-2"}, {"$set": {"photos": keep, "at": time.time()}}, upsert=True)
     return {"photos": random.sample(keep, len(keep))}
@@ -3947,12 +3972,92 @@ class NudeRatingIn(BaseModel):
     device: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9-]+$")
     quiet: int = Field(ge=1, le=5)
     respect: int = Field(ge=1, le=5)
+    lgbtq: Optional[bool] = None
+
+
+async def lgbtq_osm() -> list:
+    saved = await db.cache.find_one({"_id": "lgbtq-osm"})
+    if saved and saved.get("at", 0) > time.time() - 30 * 86400:
+        return saved["rows"]
+    els = await overpass_json('[out:json][timeout:120];(nwr["natural"="beach"]["lgbtq"~"^(primary|welcome|friendly|yes|only)$"];nwr["natural"="beach"]["gay"~"^(yes|welcome|primary|only)$"];'
+                              'nwr["nudism"]["lgbtq"~"^(primary|welcome|friendly|yes|only)$"];nwr["nudism"]["gay"~"^(yes|welcome|primary|only)$"];);out tags center 2000;')
+    if els is None:
+        await db.cache.update_one({"_id": "lgbtq-osm"}, {"$set": {"rows": (saved or {}).get("rows", []), "at": time.time() - 30 * 86400 + 3600}}, upsert=True)
+        return (saved or {}).get("rows", [])
+    rows = []
+    for e in els:
+        la, lo = (e.get("lat"), e.get("lon")) if e["type"] == "node" else ((e.get("center") or {}).get("lat"), (e.get("center") or {}).get("lon"))
+        if la is not None:
+            rows.append({"lat": la, "lon": lo, "name": e.get("tags", {}).get("name", "")})
+    await db.cache.update_one({"_id": "lgbtq-osm"}, {"$set": {"rows": rows, "at": time.time()}}, upsert=True)
+    return rows
+
+
+LGBTQ_WIKI = ("Es Cavallet", "Elia Beach", "Herring Cove Beach", "Lady Bay Beach", "Hanlan's Point Beach", "Gunnison Beach", "Haulover Beach Park",
+              "Black's Beach", "Little Beach (Maui)", "Maspalomas Dunes", "Praia 19", "Wreck Beach", "Fire Island Pines, New York", "Cherry Grove, New York",
+              "Playa del Inglés", "Bakers Beach", "Baker Beach", "Mykonos", "Sitges", "Costa da Caparica", "Kiosk 7", "Spiaggia di Capocotta", "Playa de Torremolinos")
+
+
+async def lgbtq_wiki() -> list:
+    saved = await db.cache.find_one({"_id": "lgbtq-wiki"})
+    if saved and saved.get("at", 0) > time.time() - 30 * 86400:
+        return saved["rows"]
+    rows = []
+    try:
+        async with httpx.AsyncClient(timeout=20, headers={"User-Agent": "tide.cool/1.0 (https://tide.cool; noisyboiler@googlemail.com)"}) as client:
+            for title in LGBTQ_WIKI:
+                r = await client.get(WIKI_API, params={"action": "query", "format": "json", "titles": title, "redirects": 1,
+                                                       "prop": "coordinates|extracts|info", "explaintext": 1, "inprop": "url", "exlimit": "max"})
+                for pg in ((r.json().get("query") or {}).get("pages") or {}).values():
+                    text, co = pg.get("extract") or "", (pg.get("coordinates") or [{}])[0]
+                    m = re.search(r"[^.]*\b(gay|LGBT\w*|lesbian|queer)\b[^.]*\.", text)
+                    if m and co.get("lat") is not None:
+                        rows.append({"lat": co["lat"], "lon": co["lon"], "name": pg["title"], "url": pg.get("fullurl"), "quote": re.sub(r"=+[^=]+=+", "", m.group(0)).strip()[:240]})
+    except (httpx.HTTPError, ValueError) as exc:
+        logger.info("lgbtq wiki: %s", exc)
+        return (saved or {}).get("rows", [])
+    await db.cache.update_one({"_id": "lgbtq-wiki"}, {"$set": {"rows": rows, "at": time.time()}}, upsert=True)
+    return rows
+
+
+async def lgbtq_tags(rows: list) -> dict:
+    wiki = await lgbtq_wiki()
+    osm = await lgbtq_osm()
+    keys = [nude_key(r["lat"], r["lon"]) for r in rows]
+    votes = {d["_id"]: d async for d in db.naturist_ratings.aggregate([{"$match": {"key": {"$in": keys}, "lgbtq": {"$in": [True, False]}}},
+                                                                       {"$group": {"_id": "$key", "yes": {"$sum": {"$cond": ["$lgbtq", 1, 0]}}, "n": {"$sum": 1}}}])}
+    out = {}
+    for r, k in zip(rows, keys):
+        w = next((o for o in wiki if km_between((o["lat"], o["lon"]), (r["lat"], r["lon"])) <= 3), None)
+        if w:
+            out[k] = f"Wikipedia: {w['name']}"
+        elif any(abs(o["lat"] - r["lat"]) < 0.02 and abs(o["lon"] - r["lon"]) < 0.03 and km_between((o["lat"], o["lon"]), (r["lat"], r["lon"])) <= 1.5 for o in osm):
+            out[k] = "OpenStreetMap"
+        elif k in votes and votes[k]["yes"] >= 2 and votes[k]["yes"] * 2 > votes[k]["n"]:
+            out[k] = f"{votes[k]['yes']} visitors"
+    return out
+
+
+@api.get("/naturist-league")
+async def naturist_league(sort: str = Query(default="overall", pattern="^(overall|quiet|respect)$"), lgbtq: bool = False):
+    score = {"overall": {"$add": ["$quiet", "$respect"]}, "quiet": "$quiet", "respect": "$respect"}[sort]
+    rows = await db.naturist_ratings.aggregate([{"$group": {"_id": "$key", "quiet": {"$avg": "$quiet"}, "respect": {"$avg": "$respect"}, "n": {"$sum": 1}}},
+                                                {"$addFields": {"score": score}}, {"$sort": {"score": -1, "n": -1}}, {"$limit": 300}]).to_list(300)
+    world = {nude_key(r["lat"], r["lon"]): r for r in await naturist_world_rows()}
+    out = [{**world[g["_id"]], "key": g["_id"], "rating": {"quiet": round(g["quiet"], 1), "respect": round(g["respect"], 1), "n": g["n"]}} for g in rows if g["_id"] in world]
+    tags = await lgbtq_tags(out)
+    for r in out:
+        r["lgbtq"] = tags.get(r["key"])
+    if lgbtq:
+        out = [r for r in out if r["lgbtq"]]
+    return {"items": out[:25], "sort": sort}
 
 
 @api.post("/naturist-ratings")
 async def rate_naturist(body: NudeRatingIn):
     await db.naturist_ratings.update_one({"key": body.key, "device": body.device},
-                                         {"$set": {"key": body.key, "device": body.device, "quiet": body.quiet, "respect": body.respect, "at": now_iso()}}, upsert=True)
+                                         {"$set": {"key": body.key, "device": body.device, "quiet": body.quiet, "respect": body.respect, "at": now_iso(),
+                                                   **({"lgbtq": body.lgbtq} if body.lgbtq is not None else {})}}, upsert=True)
     rows = await db.naturist_ratings.aggregate([{"$match": {"key": body.key}}, {"$group": {"_id": None, "quiet": {"$avg": "$quiet"}, "respect": {"$avg": "$respect"}, "n": {"$sum": 1}}}]).to_list(1)
     g = rows[0]
     return {"quiet": round(g["quiet"], 1), "respect": round(g["respect"], 1), "n": g["n"]}

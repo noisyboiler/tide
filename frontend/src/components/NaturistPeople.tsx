@@ -2,14 +2,15 @@ import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { nudeMode } from "../lib/secret";
 import { PhotoViewer, picCredit as credit } from "./PhotoViewer";
+import { photoKey, uniquePics } from "../lib/photoKey";
 
 interface Pic { url: string; title: string; artist: string | null; license: string | null; page: string | null; source?: string | null }
 
 
-function BonusGallery({ testId }: { testId: string }) {
+function BonusGallery({ testId, skipKey }: { testId: string; skipKey: string }) {
   const [pics, setPics] = useState<Pic[] | null>(null);
   const [open, setOpen] = useState<number | null>(null);
-  useEffect(() => { api<{ photos: Pic[] }>("/naturist-bonus").then((r) => setPics(r.photos)).catch(() => setPics([])); }, []);
+  useEffect(() => { api<{ photos: Pic[] }>("/naturist-bonus").then((r) => setPics(uniquePics(r.photos, new Set(skipKey ? skipKey.split("|").map(photoKey) : [])))).catch(() => setPics([])); }, [skipKey]);
   if (!pics?.length) return null;
   return (
     <div data-testid={testId} className="mt-3">
@@ -27,7 +28,8 @@ function BonusGallery({ testId }: { testId: string }) {
   );
 }
 
-export function NaturistPeople({ lat, lon, name, town, testId }: { lat: number; lon: number; name: string; town: string; testId: string }) {
+export function NaturistPeople({ lat, lon, name, town, testId, skipUrls = [] }: { lat: number; lon: number; name: string; town: string; testId: string; skipUrls?: string[] }) {
+  const skipKey = skipUrls.join("|");
   const [adult, setAdult] = useState(() => nudeMode() || sessionStorage.getItem("tide-adult") === "1");
   const [pics, setPics] = useState<Pic[] | null>(null);
   const [open, setOpen] = useState<number | null>(null);
@@ -36,8 +38,8 @@ export function NaturistPeople({ lat, lon, name, town, testId }: { lat: number; 
     if (!adult) return;
     setPics(null);
     api<{ photos: Pic[]; error?: boolean }>(`/naturist-people?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&name=${encodeURIComponent(name)}&town=${encodeURIComponent(town)}`)
-      .then((r) => { setPics(r.photos || []); setBusy(!!r.error); }).catch(() => setPics([]));
-  }, [adult, lat, lon, name, town]);
+      .then((r) => { setPics(uniquePics(r.photos || [], new Set(skipKey ? skipKey.split("|").map(photoKey) : []))); setBusy(!!r.error); }).catch(() => setPics([]));
+  }, [adult, lat, lon, name, town, skipKey]);
   if (!adult) return (
     <button data-testid={`${testId}-adult`} onClick={() => { sessionStorage.setItem("tide-adult", "1"); setAdult(true); }}
       className="mt-3 w-full rounded-xl border border-[#FDBA74]/40 px-3 py-2 text-left font-mono text-[11px] text-[#FDBA74] hover:bg-[#FDBA74]/10">
@@ -48,7 +50,7 @@ export function NaturistPeople({ lat, lon, name, town, testId }: { lat: number; 
   if (!pics.length && busy) return <p data-testid={`${testId}-limit`} className="mt-3 font-mono text-[10px] text-[#FDBA74]">the photo libraries' free limit has been reached for now · try again in a few minutes</p>;
   if (!pics.length) return (<>
     <p data-testid={`${testId}-none`} className="mt-3 font-mono text-[10px] text-[#8BA2B9]">no freely licensed nude photos from this beach found yet</p>
-    {nudeMode() && <BonusGallery testId={`${testId}-bonus`} />}
+    {nudeMode() && <BonusGallery testId={`${testId}-bonus`} skipKey={skipKey} />}
   </>);
   return (
     <div data-testid={testId} className="no-scrollbar mt-3 flex gap-2 overflow-x-auto">

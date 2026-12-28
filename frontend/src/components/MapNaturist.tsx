@@ -44,9 +44,9 @@ function Stars({ label, value, onPick, testId }: { label: string; value: number;
 function CardRating({ s }: { s: NudeSpot }) {
   const [avg, setAvg] = useState<Rating | undefined>(s.rating);
   const [mine, setMine] = useState(() => JSON.parse(localStorage.getItem(`tide-nude-${s.key}`) || "null") as { quiet: number; respect: number } | null);
-  const [draft, setDraft] = useState({ quiet: mine?.quiet || 0, respect: mine?.respect || 0 });
+  const [draft, setDraft] = useState<{ quiet: number; respect: number; lgbtq?: boolean }>({ quiet: mine?.quiet || 0, respect: mine?.respect || 0 });
   useEffect(() => { setAvg(s.rating); }, [s]);
-  const send = (next: { quiet: number; respect: number }) => {
+  const send = (next: { quiet: number; respect: number; lgbtq?: boolean }) => {
     setDraft(next);
     if (!next.quiet || !next.respect) return;
     api<Rating>("/naturist-ratings", { method: "POST", json: { key: s.key, device: deviceId(), ...next } })
@@ -58,6 +58,9 @@ function CardRating({ s }: { s: NudeSpot }) {
       <div className="mt-2 space-y-1">
         <Stars label="quiet" value={draft.quiet} onPick={(n) => send({ ...draft, quiet: n })} testId="rate-quiet" />
         <Stars label="respectful" value={draft.respect} onPick={(n) => send({ ...draft, respect: n })} testId="rate-respect" />
+        <p className="flex items-center gap-1.5 font-mono text-[10px] text-[#C9DCEC]">LGBTQ+ friendly?
+          {([["yes", true], ["no", false]] as const).map(([l, v]) => <button key={l} data-testid={`rate-lgbtq-${l}`} onClick={() => send({ ...draft, lgbtq: v })}
+            className={`rounded-full px-2 py-0.5 ${draft.lgbtq === v ? "bg-[#FDBA74] text-[#070F18]" : "border border-[#1E3A57] hover:border-[#FDBA74]"}`}>{l}</button>)}</p>
       </div>
       {mine && <p data-testid="map-naturist-card-rated" className="mt-1 font-mono text-[9px] text-[#577390]">thanks, your rating is saved · tap to change</p>}
     </div>

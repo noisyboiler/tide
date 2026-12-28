@@ -303,7 +303,7 @@ export default function BeachPage() {
         {(nudeMode() || b.naturist) && <section data-testid="beach-page-naturist" className="relative z-20 mt-8 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[#FDBA74]/30 bg-[#0B1724]/80 px-5 py-4">
           <p className="font-mono text-[10px] uppercase tracking-[0.25em] text-[#FDBA74]">naturist mode</p>
           <NaturistCam lat={b.lat} lon={b.lon} testId="beach-page-naturist-cam" />
-          <div className="w-full"><NaturistPeople lat={b.lat} lon={b.lon} name={b.name} town={(b.area || "").split(",")[0]} testId="beach-page-naturist-people" /></div>
+          <div className="w-full"><NaturistPeople lat={b.lat} lon={b.lon} name={b.name} town={(b.area || "").split(",")[0]} testId="beach-page-naturist-people" skipUrls={b.photos.map((p) => p.url)} /></div>
         </section>}
         <div className="mt-10 grid gap-5 md:grid-cols-[1.4fr_1fr]">
           <DayTides b={b} />
