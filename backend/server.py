@@ -3955,6 +3955,22 @@ async def hide_bonus_photo(body: OwnerHideIn):
     return {"hidden": key}
 
 
+class OwnerHideManyIn(BaseModel):
+    token: str = Field(min_length=10, max_length=100)
+    urls: list[str] = Field(min_length=1, max_length=200)
+
+
+@api.post("/naturist-bonus/hide-many")
+async def hide_bonus_photos(body: OwnerHideManyIn):
+    if not secrets.compare_digest(body.token, await owner_token()):
+        raise HTTPException(403, "Not allowed")
+    keys = [photo_key(u) for u in body.urls if 8 <= len(u) <= 1000]
+    await db.cache.update_one({"_id": "naturist-bonus-hidden"}, {"$addToSet": {"keys": {"$each": keys}}}, upsert=True)
+    for cid in ("naturist-bonus-2", "skinny-dips"):
+        await db.cache.update_one({"_id": cid}, {"$pull": {"photos": {"url": {"$in": body.urls}}}})
+    return {"hidden": len(keys)}
+
+
 SKINNY_TERMS = ('"skinny dipping"', 'skinny dipping lake', 'skinny dipping sea', 'incategory:"Skinny dipping"', '"nude swimming"', '"naked swimming"',
                 'incategory:"Nude swimming"', '"nude bathing" lake', 'naturist swimming', 'FKK baden see', 'nackt baden', '"bain naturiste"', '"nude swim"')
 SKINNY_REFRESH = {"busy": False}
