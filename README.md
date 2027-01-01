@@ -125,10 +125,10 @@ uvicorn server:app --host 0.0.0.0 --port 8001 --reload
 Leave this terminal open. Check it is working from a second terminal:
 
 ```bash
-curl "http://localhost:8001/api/sunny-week?lat=50.66&lon=-1.95"
+curl http://localhost:8001/api/health
 ```
 
-You should get a JSON weather forecast for Studland (this check needs no data in your database). Interactive API docs are at http://localhost:8001/docs.
+You should get `{"ok":true,"db":"ok"}`. If you get `{"ok":false,"db":"unreachable"}` with status 503, MongoDB isn't running or `MONGO_URL` is wrong. Interactive API docs are at http://localhost:8001/docs.
 
 If you call `POST`, `PUT`, `PATCH` or `DELETE` routes yourself (for example with curl), add the header `-H "X-Tide-Client: web"` — the backend rejects write requests without it. The website sends it automatically.
 

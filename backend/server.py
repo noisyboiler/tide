@@ -9054,6 +9054,15 @@ async def sewage_news():
 api.include_router(payments.make_router(db))
 api.include_router(instagram_router(db, member, publish_image_wave))
 
+
+@api.get("/health")
+async def health():
+    try:
+        await asyncio.wait_for(db.command("ping"), timeout=3)
+        return {"ok": True, "db": "ok"}
+    except Exception:
+        return JSONResponse({"ok": False, "db": "unreachable"}, status_code=503)
+
 @api.get("/sunny-week")
 async def sunny_week(lat: float, lon: float):
     key = f"sunny-week-{round(lat, 2)}-{round(lon, 2)}"
