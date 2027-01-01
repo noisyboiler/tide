@@ -2,6 +2,8 @@
 
 Live site: https://tide.cool
 
+**New to all this and have nothing installed?** Start with the [Starters Guide](STARTERS_GUIDE.md) — it walks you through every install step on macOS, Windows and Linux.
+
 Tide has two parts:
 
 | Part | Folder | Built with |
@@ -137,7 +139,7 @@ Optional — features that use them are simply unavailable or quiet without them
 | Key | Used for |
 |-----|---------|
 | `EMERGENT_LLM_KEY` | AI beach summaries, photo checks and scenic-photo picks |
-| `EMERGENT_EMAIL_KEY` | sending alert, digest and owner-link emails |
+| `EMERGENT_EMAIL_KEY` | sending alert, digest and confirmation emails |
 | `EMERGENT_STORAGE_KEY` | visitor photo uploads |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_MODE` | donations |
 | `YOUTUBE_API_KEY` | weekly big-wave video feed |
@@ -272,10 +274,325 @@ python scripts/export_sample.py
 ## 7. Good to know
 
 - **Empty database at first.** A fresh local MongoDB has no beaches. Load the sample beaches (see section 6) so pages look complete straight away; everything else fills in as the backend fetches data from its public sources (OpenStreetMap, Open-Meteo, Wikipedia, Wikimedia Commons), subject to their rate limits. For a full copy of real data, use `mongodump` / `mongorestore`.
-- **Nude mode and owner controls.** Nude mode is switched on from the site itself and stored per browser tab. The owner page is at http://localhost:3000/owner and needs email sending (`EMERGENT_EMAIL_KEY`) to send the private link.
+- **Nude mode.** Nude mode is switched on from the site itself and stored per browser tab.
 - **Ports.** Backend `8001`, frontend `3000`. If `3000` is busy, `yarn start` offers another port — add that address to `CORS_ORIGINS` in `backend/.env` and restart the backend.
 - **Common problems.**
   - `ModuleNotFoundError` when starting the backend: the virtual environment isn't switched on — run `source .venv/bin/activate`.
   - `ServerSelectionTimeoutError`: MongoDB isn't running or `MONGO_URL` is wrong.
   - Browser shows CORS errors: `CORS_ORIGINS` doesn't match the frontend address.
   - Frontend loads but nothing appears: `REACT_APP_BACKEND_URL` is wrong or the backend isn't running.
+
+---
+
+## 8. Scripts
+
+| Script | Run from | What it does |
+|---|---|---|
+| `scripts/run-local.sh` | project folder | Starts everything locally in bash: checks tools, starts MongoDB, installs packages when they change, starts the backend, waits until healthy, starts the website. Ctrl+C stops it all. |
+| `scripts/run-local.zsh` | project folder | The same, written for zsh (the default shell on macOS). |
+| `backend/scripts/seed_sample.py` | `backend/` (venv on) | Loads 15 sample beaches with their photos, stories, food, walks and more. Safe to run again; never deletes anything. |
+| `backend/scripts/export_sample.py` | `backend/` (venv on) | Rebuilds `backend/sample_data/sample_beaches.json` from a database that has real data. Edit its `SLUGS` list to choose the beaches. |
+| `backend/scripts/fetch_beach_photos.py` | `backend/` (venv on) | Finds freely licensed Wikimedia Commons photos near each beach and adds them to `backend/coastal_images.json`. Add `--dry` to preview without saving. |
+
+Run-script options (same for both):
+
+```bash
+./scripts/run-local.sh --seed         # also load the sample beaches
+./scripts/run-local.sh --no-install   # skip package installs for a faster start
+BACKEND_PORT=8002 FRONTEND_PORT=3001 ./scripts/run-local.sh
+BROWSER=none ./scripts/run-local.sh   # don't open a browser tab
+```
+
+The backend log is written to `logs/backend.log` (not committed to git).
+
+Python scripts need the backend's virtual environment switched on first:
+
+```bash
+cd backend
+source .venv/bin/activate
+python scripts/seed_sample.py
+python scripts/export_sample.py
+python scripts/fetch_beach_photos.py --dry
+```
+
+---
+
+## 9. The API
+
+Every backend address starts with `/api`. Locally that's `http://localhost:8001/api/...`; live it's `https://tide.cool/api/...`.
+
+- **Interactive docs:** with the backend running, open http://localhost:8001/docs to see and try every endpoint in the browser (http://localhost:8001/redoc for a read-only version).
+- **Reading data:** `GET` requests need nothing extra:
+
+```bash
+curl http://localhost:8001/api/health
+curl "http://localhost:8001/api/sunny-week?lat=50.66&lon=-1.95"
+curl http://localhost:8001/api/beach-pages/knoll-beach-studland
+```
+
+- **Sending data:** `POST`, `PUT`, `PATCH` and `DELETE` requests must include the header `X-Tide-Client: web` (the website adds it automatically), otherwise they're refused with "Missing app header":
+
+```bash
+curl -X POST http://localhost:8001/api/<endpoint> \
+  -H "Content-Type: application/json" -H "X-Tide-Client: web" \
+  -d '{"example": "value"}'
+```
+
+- **Health check:** `GET /api/health` returns `{"ok": true, "db": "ok"}` (status 200) when the backend is up and MongoDB answers, or `{"ok": false, "db": "unreachable"}` (status 503) when it can't reach the database. Use it for load balancers and uptime monitors.
+- **Weekly digest job:** `POST /api/cron/weekly-digest` with `Authorization: Bearer <WEBHOOK_CRON_SECRET>` sends the weekly beach digest. It's scheduled every Sunday at 09:00 UTC.
+- **Payments:** Stripe calls `POST /api/stripe/webhook` after a donation; it checks Stripe's signature, so don't call it by hand.
+- **Sitemaps:** search engines read `/sitemap.xml` on the website, which points at `/api/sitemaps/...`.
+- **Rate limits:** many endpoints fetch live data from public services (Open-Meteo, OpenStreetMap Overpass, Wikimedia, Wikipedia and others) and cache the results in MongoDB. The first request for a beach can be slow; repeat requests are fast.
+
+### All endpoints
+
+<details>
+<summary>Show the full list of endpoints</summary>
+
+| Method | Path | What it does | Query options |
+|---|---|---|---|
+| GET | `/api/access-map` | Access Map | kind, s, n, w, e |
+| POST | `/api/auth/logout` | Logout |  |
+| GET | `/api/auth/me` | Auth Me |  |
+| POST | `/api/auth/session` | Create Session |  |
+| GET | `/api/backgrounds` | Backgrounds |  |
+| GET | `/api/beach-cams` | Beach Cams | offset, country, live, lat, lon, category … |
+| GET | `/api/beach-count` | Beach Count |  |
+| GET | `/api/beach-highlights` | Beach Highlights |  |
+| GET | `/api/beach-of-the-day` | Beach Of The Day | day |
+| GET | `/api/beach-of-the-day/another` | Another Beach | exclude |
+| GET | `/api/beach-pages` | Beach Pages | country, region |
+| GET | `/api/beach-pages/{slug}` | Beach Page |  |
+| GET | `/api/beach-pages/{slug}/access` | Beach Access |  |
+| GET | `/api/beach-pages/{slug}/aurora` | Beach Aurora |  |
+| GET | `/api/beach-pages/{slug}/calmer` | Calmer Nearby |  |
+| GET | `/api/beach-pages/{slug}/events` | Beach Events |  |
+| POST | `/api/beach-pages/{slug}/events/search` | Start Event Search |  |
+| GET | `/api/beach-pages/{slug}/fact` | Beach Fact |  |
+| GET | `/api/beach-pages/{slug}/food` | Beach Food |  |
+| GET | `/api/beach-pages/{slug}/history` | Beach History |  |
+| GET | `/api/beach-pages/{slug}/leave` | Beach Leave | from_lat, from_lon |
+| GET | `/api/beach-pages/{slug}/lifeguards` | Beach Lifeguards |  |
+| GET | `/api/beach-pages/{slug}/low-tide` | Low Tide Walks |  |
+| GET | `/api/beach-pages/{slug}/markets` | Beach Markets |  |
+| GET | `/api/beach-pages/{slug}/moon` | Beach Moon |  |
+| GET | `/api/beach-pages/{slug}/nature` | Beach Nature |  |
+| GET | `/api/beach-pages/{slug}/nearby` | Nearby Beaches |  |
+| GET | `/api/beach-pages/{slug}/news` | Beach News |  |
+| GET | `/api/beach-pages/{slug}/planner` | Beach Planner |  |
+| GET | `/api/beach-pages/{slug}/planner-nearby` | Planner Nearby |  |
+| GET | `/api/beach-pages/{slug}/pollution-news` | Beach Pollution News |  |
+| POST | `/api/beach-pages/{slug}/sewage-reports` | Add Sewage Report |  |
+| GET | `/api/beach-pages/{slug}/sewage-reports` | Beach Sewage Reports |  |
+| GET | `/api/beach-pages/{slug}/social` | Beach Social |  |
+| GET | `/api/beach-pages/{slug}/stories` | Beach Stories |  |
+| GET | `/api/beach-pages/{slug}/story-line` | Beach Story Line |  |
+| GET | `/api/beach-pages/{slug}/summary` | Beach Ai Summary |  |
+| GET | `/api/beach-pages/{slug}/sun` | Beach Sun |  |
+| GET | `/api/beach-pages/{slug}/surf-school-listings` | Surf School Listings |  |
+| POST | `/api/beach-pages/{slug}/surf-school-listings` | Add Surf School Listing |  |
+| GET | `/api/beach-pages/{slug}/surf-schools` | Beach Surf Schools |  |
+| GET | `/api/beach-pages/{slug}/surf-videos` | Beach Surf Videos |  |
+| GET | `/api/beach-pages/{slug}/swell-week` | Beach Swell Week |  |
+| GET | `/api/beach-pages/{slug}/swim` | Beach Swim |  |
+| GET | `/api/beach-pages/{slug}/towns` | Beach Towns |  |
+| POST | `/api/beach-pages/{slug}/view` | Count Beach View |  |
+| GET | `/api/beach-pages/{slug}/visit` | Beach Visit |  |
+| POST | `/api/beach-pages/{slug}/visitor-photos` | Add Visitor Photo |  |
+| GET | `/api/beach-pages/{slug}/walks` | Beach Walks |  |
+| GET | `/api/beach-pages/{slug}/warnings` | Beach Warnings |  |
+| GET | `/api/beach-pages/{slug}/water-quality` | Beach Water Quality |  |
+| GET | `/api/beach-pages/{slug}/watersports` | Beach Watersports |  |
+| GET | `/api/beach-pages/{slug}/watersports-listings` | Watersports Listings |  |
+| GET | `/api/beach-pages/{slug}/watersports-places` | Beach Watersports Places |  |
+| GET | `/api/beach-pages/{slug}/webcams` | Beach Webcams | refresh |
+| GET | `/api/beach-pages/{slug}/wiki` | Beach Wiki |  |
+| GET | `/api/beach-pages/{slug}/wildlife-season` | Wildlife Season |  |
+| GET | `/api/beach-pages/{slug}/wrecks` | Beach Wrecks |  |
+| GET | `/api/beach-pins` | Beach Pins | grid, s, n, w, e |
+| POST | `/api/beach-readings` | Beach Readings |  |
+| GET | `/api/beach-temps` | Beach Temps |  |
+| GET | `/api/beach-waves` | Waves Near | lat, lon |
+| GET | `/api/beaches` | Search Beaches | q, lat, lon |
+| GET | `/api/beaches-near` | Beaches Near | lat, lon |
+| GET | `/api/beautiful-votes` | Beautiful Votes | device |
+| POST | `/api/beautiful-votes` | Vote Beautiful |  |
+| GET | `/api/big-swells` | Big Swells | min_wave, limit |
+| GET | `/api/bookmarks` | List Bookmarks | before |
+| GET | `/api/calmest` | Calmest Beach | slugs |
+| GET | `/api/calmest-near` | Calmest Near | lat, lon |
+| GET | `/api/cam-of-the-day` | Cam Of The Day |  |
+| GET | `/api/coastal-photos` | Coastal Photos | region |
+| POST | `/api/coastal-photos` | Add Coastal Photo |  |
+| GET | `/api/coastline-league` | Coastline League |  |
+| GET | `/api/coldest-beach` | Coldest Beach |  |
+| GET | `/api/collections` | Collections Index |  |
+| GET | `/api/collections/{key}` | Collection |  |
+| GET | `/api/country-map` | Country Map |  |
+| GET | `/api/cover-of-the-week` | Cover Of The Week |  |
+| POST | `/api/cron/weekly-digest` | Cron Weekly Digest |  |
+| POST | `/api/donations/checkout` | Donate |  |
+| GET | `/api/donations/options` | Options |  |
+| GET | `/api/events-map` | Events Map | s, n, w, e |
+| GET | `/api/events-near` | Events Near | lat, lon |
+| GET | `/api/fact-of-the-day` | Fact Of The Day |  |
+| GET | `/api/feed` | Feed | tab, before |
+| GET | `/api/files/{path}` | Download |  |
+| GET | `/api/food-map` | Food Map | s, n, w, e |
+| GET | `/api/fun-facts` | Fun Facts | n |
+| GET | `/api/handles/check` | Check Handle | handle |
+| GET | `/api/health` | Health |  |
+| GET | `/api/html` | Html Index |  |
+| GET | `/api/html/beach/{slug}` | Html Beach |  |
+| GET | `/api/html/beaches/{country}` | Html Country |  |
+| GET | `/api/html/lakes` | Html Lakes |  |
+| GET | `/api/html/lakes/{slug}` | Html Lake |  |
+| GET | `/api/html/map` | Html Map |  |
+| GET | `/api/html/webcams` | Html Webcams |  |
+| GET | `/api/huge-waves` | Huge Waves |  |
+| GET | `/api/ice-swims` | Ice Swims |  |
+| POST | `/api/image-credits` | Image Credits |  |
+| GET | `/api/instagram/callback` | Callback | state, code, error |
+| POST | `/api/instagram/connect` | Connect |  |
+| DELETE | `/api/instagram/connection` | Disconnect |  |
+| GET | `/api/instagram/media` | Media | after |
+| POST | `/api/instagram/share` | Share |  |
+| GET | `/api/instagram/status` | Status |  |
+| GET | `/api/lake-temp` | Lake Temp | lat, lon |
+| GET | `/api/lakes` | Lake League |  |
+| GET | `/api/lakes/{slug}` | Lake Beaches |  |
+| GET | `/api/limits` | Feed Limits |  |
+| GET | `/api/loved-lake-beaches` | Loved Lake Beaches |  |
+| GET | `/api/map-search` | Map Search | q |
+| GET | `/api/map-wrecks` | Map Wrecks | s, n, w, e |
+| GET | `/api/map-wrecks-famous` | Map Wrecks Famous |  |
+| GET | `/api/map/wildlife` | Map Wildlife | s, w, n, e |
+| DELETE | `/api/me` | Delete Account |  |
+| PATCH | `/api/me` | Update Me |  |
+| GET | `/api/me/collected` | List Collected | kind, before |
+| POST | `/api/me/fav-scenes` | Add Fav Scene |  |
+| POST | `/api/me/fav-scenes/remove` | Remove Fav Scene |  |
+| POST | `/api/me/onboard` | Onboard |  |
+| GET | `/api/me/scene-of-the-day` | Scene Of The Day | day |
+| POST | `/api/me/tide-spots` | Add Tide Spot |  |
+| POST | `/api/me/tide-spots/remove` | Remove Tide Spot |  |
+| GET | `/api/most-visited` | Most Visited |  |
+| GET | `/api/naturist-beaches` | Naturist Beaches | lat, lon |
+| GET | `/api/naturist-bonus` | Naturist Bonus |  |
+| GET | `/api/naturist-cams` | Naturist Cams | lat, lon |
+| GET | `/api/naturist-league` | Naturist League | sort, lgbtq |
+| GET | `/api/naturist-lgbtq` | Naturist Lgbtq | lat, lon |
+| GET | `/api/naturist-people` | Naturist People | lat, lon, name, town |
+| POST | `/api/naturist-ratings` | Rate Naturist |  |
+| GET | `/api/naturist-spot` | Naturist Spot | lat, lon, name, nudism |
+| GET | `/api/naturist-top` | Naturist Top |  |
+| GET | `/api/naturist-world` | Naturist World |  |
+| GET | `/api/nearest-beach` | Nearest Beach | lat, lon |
+| GET | `/api/notes` | List Notes |  |
+| POST | `/api/notes` | Add Note |  |
+| DELETE | `/api/notes/{note_id}` | Delete Note |  |
+| POST | `/api/notes/{note_id}/pin` | Pin Note |  |
+| GET | `/api/notifications` | List Notifications |  |
+| POST | `/api/notifications/read` | Mark Read |  |
+| GET | `/api/notifications/unread_count` | Unread Count |  |
+| GET | `/api/party-beaches` | Party Beaches |  |
+| GET | `/api/payments/status/{session_id}` | Payment Status |  |
+| GET | `/api/photo-of-the-day` | Photo Of The Day |  |
+| GET | `/api/place-name` | Place Name | lat, lon |
+| GET | `/api/places` | Search Places | q |
+| GET | `/api/random-beach` | Random Beach | naturist |
+| GET | `/api/recent-conditions` | Recent Conditions | slugs |
+| GET | `/api/search` | Search | q |
+| GET | `/api/secret-beaches` | Secret Beaches | all |
+| GET | `/api/sewage-hotspots` | Sewage Hotspots |  |
+| GET | `/api/sewage-news` | Sewage News |  |
+| GET | `/api/sewage-now` | Sewage Now |  |
+| GET | `/api/sewage-reports/map` | Sewage Reports Map |  |
+| GET | `/api/sewage-reports/recent` | Recent Sewage Reports |  |
+| GET | `/api/sewage-reports/{rid}` | Sewage Report One |  |
+| POST | `/api/sewage-reports/{rid}/flag` | Flag Sewage Report |  |
+| POST | `/api/sewage-reports/{rid}/photo` | Add Sewage Photo |  |
+| GET | `/api/sewage-reports/{rid}/photo` | Sewage Photo |  |
+| GET | `/api/share/beach/{slug}` | Share Beach |  |
+| GET | `/api/shark-map` | Shark Map |  |
+| GET | `/api/shark-news` | Shark News |  |
+| GET | `/api/sitemap-beaches.xml` | Beach Sitemap | page |
+| GET | `/api/sitemap-html.xml` | Html Sitemap | page |
+| GET | `/api/sitemap-index.xml` | Sitemap Index |  |
+| GET | `/api/sitemaps/beaches-{country}.xml` | Country Beach Sitemap |  |
+| GET | `/api/sitemaps/html-beaches-{country}.xml` | Html Beaches Sitemap |  |
+| GET | `/api/sitemaps/html-{country}.xml` | Country Html Sitemap |  |
+| GET | `/api/sitemaps/html.xml` | Html Pages Sitemap |  |
+| GET | `/api/sitemaps/lake-beaches-{country}.xml` | Lake Beaches Sitemap |  |
+| GET | `/api/sitemaps/lakes.xml` | Lakes Sitemap |  |
+| GET | `/api/sitemaps/maps.xml` | Maps Sitemap |  |
+| GET | `/api/sitemaps/places.xml` | Places Sitemap |  |
+| GET | `/api/sitemaps/site.xml` | Site Sitemap |  |
+| GET | `/api/sitemaps/webcams.xml` | Webcams Sitemap |  |
+| GET | `/api/skinny-dips` | Skinny Dips |  |
+| GET | `/api/snorkel-picks` | Snorkel Picks |  |
+| GET | `/api/species/search` | Species Search | q |
+| GET | `/api/species/{taxon_id}/beaches` | Species Beaches |  |
+| GET | `/api/story-archive` | Story Archive |  |
+| GET | `/api/story-of-the-day` | Story Of The Day |  |
+| POST | `/api/stripe/webhook` | Stripe Webhook |  |
+| GET | `/api/sun-cams` | Sun Cams | phase |
+| GET | `/api/sunny-week` | Sunny Week | lat, lon |
+| GET | `/api/sunset-cams` | Sunset Cams |  |
+| GET | `/api/supporters` | Supporters |  |
+| POST | `/api/surf-alerts` | Subscribe Surf Alerts |  |
+| GET | `/api/surf-alerts/confirm` | Confirm Surf Alerts | token |
+| GET | `/api/surf-alerts/stop` | Stop Surf Alerts | token |
+| GET | `/api/surf-classics` | Surf Classics |  |
+| GET | `/api/surf-images` | Surf Images |  |
+| GET | `/api/surf-map` | Surf Map |  |
+| GET | `/api/surf-news` | Surf News |  |
+| GET | `/api/surf-school-directory` | Surf School Directory |  |
+| GET | `/api/surf-school-listings/confirm` | Confirm Surf School | token |
+| GET | `/api/surf-school-listings/remove` | Remove Surf School | token |
+| GET | `/api/surf-school-pins` | Surf School Pins |  |
+| GET | `/api/surf-videos` | Fresh Surf Videos |  |
+| GET | `/api/swim-league` | Swim League |  |
+| GET | `/api/swim-league/rank` | Swim League Rank | country, region |
+| GET | `/api/swim-scores` | Swim Scores |  |
+| GET | `/api/swim-time` | Best Swim Time | lat, lon |
+| GET | `/api/tides` | Tides | lat, lon, day |
+| GET | `/api/top-towns` | Top Towns Api |  |
+| GET | `/api/towns/{town}` | Town Page |  |
+| GET | `/api/travel` | Travel | from_lat, from_lon, to_lat, to_lon |
+| GET | `/api/trending` | Trending |  |
+| POST | `/api/upload` | Upload |  |
+| GET | `/api/users/suggestions` | Suggestions |  |
+| GET | `/api/users/{handle}` | Get Profile |  |
+| POST | `/api/users/{handle}/follow` | Follow |  |
+| DELETE | `/api/users/{handle}/follow` | Unfollow |  |
+| GET | `/api/users/{handle}/waves` | User Waves | tab, before |
+| GET | `/api/visitor-photos/{pid}/image` | Visitor Photo Image | token |
+| GET | `/api/walk-of-the-day` | Walk Of The Day |  |
+| GET | `/api/walk-route/{rid}` | Walk Route | lat, lon |
+| GET | `/api/warmest-beach` | Warmest Beach |  |
+| GET | `/api/warmest-league` | Warmest League |  |
+| GET | `/api/water-league` | Water League | kind |
+| GET | `/api/watersports-league` | Watersports League |  |
+| GET | `/api/watersports-near` | Watersports Near | lat, lon |
+| GET | `/api/watersports-pins` | Watersports Pins |  |
+| GET | `/api/wave-grid` | Wave Grid |  |
+| POST | `/api/waves` | Create Wave |  |
+| POST | `/api/waves/counts` | Wave Counts |  |
+| POST | `/api/waves/scene` | Share Scene |  |
+| POST | `/api/waves/tide-card` | Share Tide Card |  |
+| GET | `/api/waves/{wave_id}` | Get Thread |  |
+| DELETE | `/api/waves/{wave_id}` | Delete Wave |  |
+| POST | `/api/waves/{wave_id}/bookmark` | Save Wave |  |
+| DELETE | `/api/waves/{wave_id}/bookmark` | Unsave Wave |  |
+| POST | `/api/waves/{wave_id}/ripple` | Ripple |  |
+| DELETE | `/api/waves/{wave_id}/ripple` | Unripple |  |
+| POST | `/api/waves/{wave_id}/shell` | Shell |  |
+| DELETE | `/api/waves/{wave_id}/shell` | Unshell |  |
+| GET | `/api/weather` | Weather | lat, lon |
+| GET | `/api/webcams-map` | Webcams Map | s, n, w, e, z, category |
+| GET | `/api/weekend` | Weekend Forecast | slugs |
+| GET | `/api/wreck-of-the-day` | Wreck Of The Day |  |
+
+</details>
+
