@@ -3945,6 +3945,17 @@ async def owner_check(token: str = Query(min_length=10, max_length=100)):
     return {"ok": secrets.compare_digest(token, await owner_token())}
 
 
+@api.get("/owner/api-status")
+async def owner_api_status(token: str = Query(min_length=10, max_length=100), fresh: bool = False):
+    if not secrets.compare_digest(token, await owner_token()):
+        raise HTTPException(403, "Not allowed")
+    import api_status
+    cfg = {"edm": EDM_FEEDS, "dcww": DCWW_FEED, "scottish": SCOTTISH_FEED, "eea": EEA_BW.format(year=datetime.now(timezone.utc).year - 1),
+           "sepa_now": SEPA_NOW, "ireland": IRELAND_BW, "daera": DAERA_BW, "overpass": OVERPASS_URLS, "windy": WINDY_URL,
+           "openverse_until": OPENVERSE["until"]}
+    return await api_status.api_status(db, cfg, fresh)
+
+
 @api.post("/naturist-bonus/hide")
 async def hide_bonus_photo(body: OwnerHideIn):
     if not secrets.compare_digest(body.token, await owner_token()):

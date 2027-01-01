@@ -59,6 +59,39 @@ git clone <your-repository-url> tide
 cd tide
 ```
 
+### Quickest way: one script does everything
+
+Once the tools in section 1 are installed, run **one** of these from the project folder:
+
+```bash
+./scripts/run-local.sh            # bash (Linux, macOS, Windows WSL)
+./scripts/run-local.zsh           # zsh (default shell on macOS)
+```
+
+The script:
+
+1. checks Python 3.11+, Node, Yarn and curl are installed
+2. starts MongoDB if it isn't running (Docker container `tide-mongo`, Homebrew or systemctl)
+3. creates `backend/.env` with local settings if you don't have one
+4. creates `backend/.venv` and installs the backend packages (only when `requirements.txt` changes)
+5. starts the backend on port 8001 (log in `logs/backend.log`) and waits until `/api/health` says it's healthy
+6. writes `frontend/.env.local`, installs the frontend packages (only when they change) and starts the website on http://localhost:3000
+
+Press **Ctrl+C** to stop both the website and the backend.
+
+Options:
+
+```bash
+./scripts/run-local.sh --seed         # also load the 15 sample beaches (section 6)
+./scripts/run-local.sh --no-install   # skip package installs for a faster start
+BACKEND_PORT=8002 FRONTEND_PORT=3001 ./scripts/run-local.sh   # use other ports
+BROWSER=none ./scripts/run-local.sh   # don't open a browser tab
+```
+
+If you get "permission denied", run `chmod +x scripts/run-local.sh scripts/run-local.zsh` once.
+
+The sections below explain each step by hand, in case you'd rather run them yourself.
+
 ---
 
 ## 3. Run the backend (FastAPI)

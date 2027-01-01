@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import { ownerToken } from "../lib/owner";
+import { OwnerApiStatus } from "../components/OwnerApiStatus";
 import { OwnerPhotoReview } from "../components/OwnerPhotoReview";
 
 export default function OwnerPage() {
@@ -22,6 +23,7 @@ export default function OwnerPage() {
         {state === "checking" && <p className="mt-4 text-[#8BA2B9]">checking…</p>}
         {state === "on" && <div data-testid="owner-on" className="mt-4 space-y-3 text-[#C9DCEC]"><p>owner controls are on for this browser. in nude mode, bonus gallery photos now show a <b>hide</b> button.</p>
           <button data-testid="owner-off" onClick={() => { localStorage.removeItem("tide-owner"); setState("off"); }} className="rounded-full border border-[#1E3A57] px-4 py-2 font-mono text-[11px] hover:border-[#F87171]">switch off on this browser</button>
+          <OwnerApiStatus />
           <OwnerPhotoReview /></div>}
         {state === "off" && <div className="mt-4 space-y-3 text-[#C9DCEC]"><p>only the site owner can use these. we'll email the owner a private link.</p>
           <button data-testid="owner-send-link" onClick={send} className="rounded-full bg-[#38BDF8] px-4 py-2 font-mono text-[11px] font-semibold text-[#070F18]">email the owner link</button></div>}
