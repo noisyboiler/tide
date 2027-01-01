@@ -207,9 +207,38 @@ Then open http://localhost:3000.
 
 ---
 
-## 6. Good to know
+## 6. Load sample beaches (recommended for a fresh copy)
 
-- **Empty database at first.** A fresh local MongoDB has no beaches; pages fill in as the backend fetches data from its public sources (OpenStreetMap, Open-Meteo, Wikipedia, Wikimedia Commons), which can take a while and is subject to their rate limits. To work with real data, restore a copy with `mongodump` / `mongorestore`.
+The repository includes 15 real beaches with their photos, stories, food, walks, access details and events in `backend/sample_data/sample_beaches.json` — among them Studland, Brighton, Bondi, Fistral, Wreck Beach, Black's Beach, Maspalomas, Cap d'Agde and Strandbad Wannsee (a lake beach).
+
+With MongoDB running and `backend/.env` filled in:
+
+```bash
+cd backend
+source .venv/bin/activate
+python scripts/seed_sample.py
+```
+
+You'll see a count per collection, for example `beaches: 15 loaded`. It is safe to run again: records are matched and replaced, beaches you already have are skipped, and nothing is deleted.
+
+Then, with the backend and frontend running, open:
+
+- http://localhost:3000/beach/knoll-beach-studland
+- http://localhost:3000/beach/bondi-beach-sydney
+- http://localhost:3000/beach/fistral-beach-newquay
+- http://localhost:3000/beach/strandbad-wannsee-steglitz-zehlendorf
+
+To refresh the sample from a database that has real data (change the list of beaches in `SLUGS` inside the script if you like):
+
+```bash
+python scripts/export_sample.py
+```
+
+---
+
+## 7. Good to know
+
+- **Empty database at first.** A fresh local MongoDB has no beaches. Load the sample beaches (see section 6) so pages look complete straight away; everything else fills in as the backend fetches data from its public sources (OpenStreetMap, Open-Meteo, Wikipedia, Wikimedia Commons), subject to their rate limits. For a full copy of real data, use `mongodump` / `mongorestore`.
 - **Nude mode and owner controls.** Nude mode is switched on from the site itself and stored per browser tab. The owner page is at http://localhost:3000/owner and needs email sending (`EMERGENT_EMAIL_KEY`) to send the private link.
 - **Ports.** Backend `8001`, frontend `3000`. If `3000` is busy, `yarn start` offers another port — add that address to `CORS_ORIGINS` in `backend/.env` and restart the backend.
 - **Common problems.**
