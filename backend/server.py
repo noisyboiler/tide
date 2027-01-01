@@ -53,6 +53,26 @@ db = client[os.environ['DB_NAME']]
 health_client = AsyncIOMotorClient(os.environ['MONGO_URL'], maxPoolSize=2, serverSelectionTimeoutMS=4000, connectTimeoutMS=4000)
 logger = logging.getLogger(__name__)
 
+METEO_PAUSE = {"until": 0.0}
+_raw_send = httpx.AsyncClient.send
+
+
+async def _guarded_send(self, request, *args, **kwargs):
+    # one shared brake for every Open-Meteo call: after a 429, stop calling until the wait is over
+    if not request.url.host.endswith("open-meteo.com"):
+        return await _raw_send(self, request, *args, **kwargs)
+    if time.time() < METEO_PAUSE["until"]:
+        return httpx.Response(429, request=request, headers={"x-tide-paused": "1"})
+    r = await _raw_send(self, request, *args, **kwargs)
+    if r.status_code == 429:
+        ra = r.headers.get("retry-after", "")
+        METEO_PAUSE["until"] = time.time() + min(max(int(ra) if ra.isdigit() else 900, 60), 3600)
+        logger.warning("open-meteo rate limited, pausing calls for %ds", int(METEO_PAUSE["until"] - time.time()))
+    return r
+
+
+INSTANCE = uuid.uuid4().hex
+
 INDEXES: dict[str, list[IndexModel]] = {
     "users": [
         IndexModel([("user_id", ASCENDING)], name="user_id", unique=True),
@@ -1638,11 +1658,10 @@ WIKIMEDIA_PAUSE = {"until": 0.0}
 FEED_LIMITS: dict = {}
 FEED_NAMES = (("open-meteo", "tides, sea and weather"), ("wikimedia", "beach photos"), ("wikipedia", "beach stories"), ("wikidata", "beach stories"),
               ("overpass", "map data"), ("windy", "live webcams"), ("openverse", "extra naturist photos"), ("nominatim", "place names"), ("inaturalist", "wildlife sightings"), ("gbif", "wildlife sightings"))
-_httpx_send = httpx.AsyncClient.send
 
 
 async def _send_watch(self, request, *args, **kwargs):
-    r = await _httpx_send(self, request, *args, **kwargs)
+    r = await _guarded_send(self, request, *args, **kwargs)
     if r.status_code == 429 and IN_REQUEST.get():
         host = request.url.host or ""
         feed = next((n for k, n in FEED_NAMES if k in host), None)
@@ -3099,6 +3118,8 @@ async def refresh_sea_grid() -> None:
             todo = sorted((r for r in rows if have.get(grid_key(r["lat"], r["lon"]), "") < cutoff), key=lambda r: have.get(grid_key(r["lat"], r["lon"]), ""))[:GRID_PER_RUN if len(have) >= 300 else 150]
             async with httpx.AsyncClient(timeout=8) as client:
                 for r in todo:
+                    if time.time() < METEO_PAUSE["until"]:
+                        break
                     c = await cached_conditions(client, r["lat"], r["lon"])
                     if c is None:
                         await db.sea_grid.update_one({"cell": grid_key(r["lat"], r["lon"])}, {"$set": {"cell": grid_key(r["lat"], r["lon"]), "lat": r["lat"], "lon": r["lon"], "at": now_iso()}}, upsert=True)
@@ -3109,7 +3130,7 @@ async def refresh_sea_grid() -> None:
                     await asyncio.sleep(0.3)
         except Exception as exc:
             logger.info("sea grid: %s", exc)
-        await asyncio.sleep(600)
+        await asyncio.sleep(1200)
 
 
 async def sea_grid() -> list[dict]:
@@ -10039,9 +10060,42 @@ async def run_quietly(coro) -> None:
         logger.warning("background job %s failed: %s", getattr(coro, "__name__", coro), exc)
 
 
+async def take_lead() -> bool:
+    now = time.time()
+    try:
+        await db.cache.find_one_and_update({"_id": "bg-leader", "$or": [{"owner": INSTANCE}, {"until": {"$lt": now}}]},
+                                           {"$set": {"owner": INSTANCE, "until": now + 120}}, upsert=True)
+        return True
+    except DuplicateKeyError:
+        return False
+
+
+async def keep_lead() -> None:
+    while True:
+        await asyncio.sleep(45)
+        with suppress(Exception):
+            if not await take_lead():
+                logger.warning("background leader lease lost to another server")
+
+
+async def run_lead_check() -> bool:
+    try:
+        return await take_lead()
+    except Exception as exc:
+        logger.info("leader check: %s", exc)
+        return False
+
+
 async def background_work() -> None:
-    # one job at a time so a small server stays responsive after every start
-    await asyncio.sleep(60)
+    # only one server copy runs background jobs, one job at a time, so alerts aren't doubled and pages stay fast
+    await asyncio.sleep(30)
+    while not await run_lead_check():
+        await asyncio.sleep(60)
+    logger.info("this server runs the background jobs (%s)", INSTANCE[:8])
+    spawn(keep_lead())
+    spawn(surf_alert_loop())
+    spawn(insights_email_loop())
+    await asyncio.sleep(30)
     for loop in (fill_town_slugs, hide_non_beaches, restore_inland, tide_check_sweep, water_sync, indexnow_sync, refresh_sea_grid):
         spawn(run_quietly(loop()))
         await asyncio.sleep(20)
@@ -10054,8 +10108,6 @@ async def background_work() -> None:
 @app.on_event("startup")
 async def startup():
     spawn(payments.sync_catalog_on_startup())
-    spawn(surf_alert_loop())
-    spawn(insights_email_loop())
     await db.beaches_hidden.create_index([("lat", 1), ("lon", 1)])
     app.state.index_task = asyncio.create_task(ensure_indexes())
     try:
