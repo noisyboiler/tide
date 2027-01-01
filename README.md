@@ -331,7 +331,7 @@ python scripts/fetch_beach_photos.py --dry
 Every backend address starts with `/api`. Locally that's `http://localhost:8001/api/...`; live it's `https://tide.cool/api/...`.
 
 - **Interactive docs:** with the backend running, open http://localhost:8001/docs to see and try every endpoint in the browser (http://localhost:8001/redoc for a read-only version).
-- **Reading data:** `GET` requests need nothing extra:
+- **Reading data:** all the endpoints listed here are `GET` requests and need nothing extra:
 
 ```bash
 curl http://localhost:8001/api/health
@@ -339,31 +339,19 @@ curl "http://localhost:8001/api/sunny-week?lat=50.66&lon=-1.95"
 curl http://localhost:8001/api/beach-pages/knoll-beach-studland
 ```
 
-- **Sending data:** `POST`, `PUT`, `PATCH` and `DELETE` requests must include the header `X-Tide-Client: web` (the website adds it automatically), otherwise they're refused with "Missing app header":
-
-```bash
-curl -X POST http://localhost:8001/api/<endpoint> \
-  -H "Content-Type: application/json" -H "X-Tide-Client: web" \
-  -d '{"example": "value"}'
-```
-
 - **Health check:** `GET /api/health` returns `{"ok": true, "db": "ok"}` (status 200) when the backend is up and MongoDB answers, or `{"ok": false, "db": "unreachable"}` (status 503) when it can't reach the database. Use it for load balancers and uptime monitors.
-- **Weekly digest job:** `POST /api/cron/weekly-digest` with `Authorization: Bearer <WEBHOOK_CRON_SECRET>` sends the weekly beach digest. It's scheduled every Sunday at 09:00 UTC.
-- **Payments:** Stripe calls `POST /api/stripe/webhook` after a donation; it checks Stripe's signature, so don't call it by hand.
 - **Sitemaps:** search engines read `/sitemap.xml` on the website, which points at `/api/sitemaps/...`.
 - **Rate limits:** many endpoints fetch live data from public services (Open-Meteo, OpenStreetMap Overpass, Wikimedia, Wikipedia and others) and cache the results in MongoDB. The first request for a beach can be slow; repeat requests are fast.
 
-### All endpoints
+### All GET endpoints
 
 <details>
-<summary>Show the full list of endpoints</summary>
+<summary>Show all GET endpoints</summary>
 
 | Method | Path | What it does | Query options |
 |---|---|---|---|
 | GET | `/api/access-map` | Access Map | kind, s, n, w, e |
-| POST | `/api/auth/logout` | Logout |  |
 | GET | `/api/auth/me` | Auth Me |  |
-| POST | `/api/auth/session` | Create Session |  |
 | GET | `/api/backgrounds` | Backgrounds |  |
 | GET | `/api/beach-cams` | Beach Cams | offset, country, live, lat, lon, category … |
 | GET | `/api/beach-count` | Beach Count |  |
@@ -376,7 +364,6 @@ curl -X POST http://localhost:8001/api/<endpoint> \
 | GET | `/api/beach-pages/{slug}/aurora` | Beach Aurora |  |
 | GET | `/api/beach-pages/{slug}/calmer` | Calmer Nearby |  |
 | GET | `/api/beach-pages/{slug}/events` | Beach Events |  |
-| POST | `/api/beach-pages/{slug}/events/search` | Start Event Search |  |
 | GET | `/api/beach-pages/{slug}/fact` | Beach Fact |  |
 | GET | `/api/beach-pages/{slug}/food` | Beach Food |  |
 | GET | `/api/beach-pages/{slug}/history` | Beach History |  |
@@ -391,7 +378,6 @@ curl -X POST http://localhost:8001/api/<endpoint> \
 | GET | `/api/beach-pages/{slug}/planner` | Beach Planner |  |
 | GET | `/api/beach-pages/{slug}/planner-nearby` | Planner Nearby |  |
 | GET | `/api/beach-pages/{slug}/pollution-news` | Beach Pollution News |  |
-| POST | `/api/beach-pages/{slug}/sewage-reports` | Add Sewage Report |  |
 | GET | `/api/beach-pages/{slug}/sewage-reports` | Beach Sewage Reports |  |
 | GET | `/api/beach-pages/{slug}/social` | Beach Social |  |
 | GET | `/api/beach-pages/{slug}/stories` | Beach Stories |  |
@@ -399,15 +385,12 @@ curl -X POST http://localhost:8001/api/<endpoint> \
 | GET | `/api/beach-pages/{slug}/summary` | Beach Ai Summary |  |
 | GET | `/api/beach-pages/{slug}/sun` | Beach Sun |  |
 | GET | `/api/beach-pages/{slug}/surf-school-listings` | Surf School Listings |  |
-| POST | `/api/beach-pages/{slug}/surf-school-listings` | Add Surf School Listing |  |
 | GET | `/api/beach-pages/{slug}/surf-schools` | Beach Surf Schools |  |
 | GET | `/api/beach-pages/{slug}/surf-videos` | Beach Surf Videos |  |
 | GET | `/api/beach-pages/{slug}/swell-week` | Beach Swell Week |  |
 | GET | `/api/beach-pages/{slug}/swim` | Beach Swim |  |
 | GET | `/api/beach-pages/{slug}/towns` | Beach Towns |  |
-| POST | `/api/beach-pages/{slug}/view` | Count Beach View |  |
 | GET | `/api/beach-pages/{slug}/visit` | Beach Visit |  |
-| POST | `/api/beach-pages/{slug}/visitor-photos` | Add Visitor Photo |  |
 | GET | `/api/beach-pages/{slug}/walks` | Beach Walks |  |
 | GET | `/api/beach-pages/{slug}/warnings` | Beach Warnings |  |
 | GET | `/api/beach-pages/{slug}/water-quality` | Beach Water Quality |  |
@@ -419,28 +402,23 @@ curl -X POST http://localhost:8001/api/<endpoint> \
 | GET | `/api/beach-pages/{slug}/wildlife-season` | Wildlife Season |  |
 | GET | `/api/beach-pages/{slug}/wrecks` | Beach Wrecks |  |
 | GET | `/api/beach-pins` | Beach Pins | grid, s, n, w, e |
-| POST | `/api/beach-readings` | Beach Readings |  |
 | GET | `/api/beach-temps` | Beach Temps |  |
 | GET | `/api/beach-waves` | Waves Near | lat, lon |
 | GET | `/api/beaches` | Search Beaches | q, lat, lon |
 | GET | `/api/beaches-near` | Beaches Near | lat, lon |
 | GET | `/api/beautiful-votes` | Beautiful Votes | device |
-| POST | `/api/beautiful-votes` | Vote Beautiful |  |
 | GET | `/api/big-swells` | Big Swells | min_wave, limit |
 | GET | `/api/bookmarks` | List Bookmarks | before |
 | GET | `/api/calmest` | Calmest Beach | slugs |
 | GET | `/api/calmest-near` | Calmest Near | lat, lon |
 | GET | `/api/cam-of-the-day` | Cam Of The Day |  |
 | GET | `/api/coastal-photos` | Coastal Photos | region |
-| POST | `/api/coastal-photos` | Add Coastal Photo |  |
 | GET | `/api/coastline-league` | Coastline League |  |
 | GET | `/api/coldest-beach` | Coldest Beach |  |
 | GET | `/api/collections` | Collections Index |  |
 | GET | `/api/collections/{key}` | Collection |  |
 | GET | `/api/country-map` | Country Map |  |
 | GET | `/api/cover-of-the-week` | Cover Of The Week |  |
-| POST | `/api/cron/weekly-digest` | Cron Weekly Digest |  |
-| POST | `/api/donations/checkout` | Donate |  |
 | GET | `/api/donations/options` | Options |  |
 | GET | `/api/events-map` | Events Map | s, n, w, e |
 | GET | `/api/events-near` | Events Near | lat, lon |
@@ -460,12 +438,8 @@ curl -X POST http://localhost:8001/api/<endpoint> \
 | GET | `/api/html/webcams` | Html Webcams |  |
 | GET | `/api/huge-waves` | Huge Waves |  |
 | GET | `/api/ice-swims` | Ice Swims |  |
-| POST | `/api/image-credits` | Image Credits |  |
 | GET | `/api/instagram/callback` | Callback | state, code, error |
-| POST | `/api/instagram/connect` | Connect |  |
-| DELETE | `/api/instagram/connection` | Disconnect |  |
 | GET | `/api/instagram/media` | Media | after |
-| POST | `/api/instagram/share` | Share |  |
 | GET | `/api/instagram/status` | Status |  |
 | GET | `/api/lake-temp` | Lake Temp | lat, lon |
 | GET | `/api/lakes` | Lake League |  |
@@ -476,15 +450,8 @@ curl -X POST http://localhost:8001/api/<endpoint> \
 | GET | `/api/map-wrecks` | Map Wrecks | s, n, w, e |
 | GET | `/api/map-wrecks-famous` | Map Wrecks Famous |  |
 | GET | `/api/map/wildlife` | Map Wildlife | s, w, n, e |
-| DELETE | `/api/me` | Delete Account |  |
-| PATCH | `/api/me` | Update Me |  |
 | GET | `/api/me/collected` | List Collected | kind, before |
-| POST | `/api/me/fav-scenes` | Add Fav Scene |  |
-| POST | `/api/me/fav-scenes/remove` | Remove Fav Scene |  |
-| POST | `/api/me/onboard` | Onboard |  |
 | GET | `/api/me/scene-of-the-day` | Scene Of The Day | day |
-| POST | `/api/me/tide-spots` | Add Tide Spot |  |
-| POST | `/api/me/tide-spots/remove` | Remove Tide Spot |  |
 | GET | `/api/most-visited` | Most Visited |  |
 | GET | `/api/naturist-beaches` | Naturist Beaches | lat, lon |
 | GET | `/api/naturist-bonus` | Naturist Bonus |  |
@@ -492,17 +459,12 @@ curl -X POST http://localhost:8001/api/<endpoint> \
 | GET | `/api/naturist-league` | Naturist League | sort, lgbtq |
 | GET | `/api/naturist-lgbtq` | Naturist Lgbtq | lat, lon |
 | GET | `/api/naturist-people` | Naturist People | lat, lon, name, town |
-| POST | `/api/naturist-ratings` | Rate Naturist |  |
 | GET | `/api/naturist-spot` | Naturist Spot | lat, lon, name, nudism |
 | GET | `/api/naturist-top` | Naturist Top |  |
 | GET | `/api/naturist-world` | Naturist World |  |
 | GET | `/api/nearest-beach` | Nearest Beach | lat, lon |
 | GET | `/api/notes` | List Notes |  |
-| POST | `/api/notes` | Add Note |  |
-| DELETE | `/api/notes/{note_id}` | Delete Note |  |
-| POST | `/api/notes/{note_id}/pin` | Pin Note |  |
 | GET | `/api/notifications` | List Notifications |  |
-| POST | `/api/notifications/read` | Mark Read |  |
 | GET | `/api/notifications/unread_count` | Unread Count |  |
 | GET | `/api/party-beaches` | Party Beaches |  |
 | GET | `/api/payments/status/{session_id}` | Payment Status |  |
@@ -519,8 +481,6 @@ curl -X POST http://localhost:8001/api/<endpoint> \
 | GET | `/api/sewage-reports/map` | Sewage Reports Map |  |
 | GET | `/api/sewage-reports/recent` | Recent Sewage Reports |  |
 | GET | `/api/sewage-reports/{rid}` | Sewage Report One |  |
-| POST | `/api/sewage-reports/{rid}/flag` | Flag Sewage Report |  |
-| POST | `/api/sewage-reports/{rid}/photo` | Add Sewage Photo |  |
 | GET | `/api/sewage-reports/{rid}/photo` | Sewage Photo |  |
 | GET | `/api/share/beach/{slug}` | Share Beach |  |
 | GET | `/api/shark-map` | Shark Map |  |
@@ -544,12 +504,10 @@ curl -X POST http://localhost:8001/api/<endpoint> \
 | GET | `/api/species/{taxon_id}/beaches` | Species Beaches |  |
 | GET | `/api/story-archive` | Story Archive |  |
 | GET | `/api/story-of-the-day` | Story Of The Day |  |
-| POST | `/api/stripe/webhook` | Stripe Webhook |  |
 | GET | `/api/sun-cams` | Sun Cams | phase |
 | GET | `/api/sunny-week` | Sunny Week | lat, lon |
 | GET | `/api/sunset-cams` | Sunset Cams |  |
 | GET | `/api/supporters` | Supporters |  |
-| POST | `/api/surf-alerts` | Subscribe Surf Alerts |  |
 | GET | `/api/surf-alerts/confirm` | Confirm Surf Alerts | token |
 | GET | `/api/surf-alerts/stop` | Stop Surf Alerts | token |
 | GET | `/api/surf-classics` | Surf Classics |  |
@@ -570,11 +528,8 @@ curl -X POST http://localhost:8001/api/<endpoint> \
 | GET | `/api/towns/{town}` | Town Page |  |
 | GET | `/api/travel` | Travel | from_lat, from_lon, to_lat, to_lon |
 | GET | `/api/trending` | Trending |  |
-| POST | `/api/upload` | Upload |  |
 | GET | `/api/users/suggestions` | Suggestions |  |
 | GET | `/api/users/{handle}` | Get Profile |  |
-| POST | `/api/users/{handle}/follow` | Follow |  |
-| DELETE | `/api/users/{handle}/follow` | Unfollow |  |
 | GET | `/api/users/{handle}/waves` | User Waves | tab, before |
 | GET | `/api/visitor-photos/{pid}/image` | Visitor Photo Image | token |
 | GET | `/api/walk-of-the-day` | Walk Of The Day |  |
@@ -586,18 +541,7 @@ curl -X POST http://localhost:8001/api/<endpoint> \
 | GET | `/api/watersports-near` | Watersports Near | lat, lon |
 | GET | `/api/watersports-pins` | Watersports Pins |  |
 | GET | `/api/wave-grid` | Wave Grid |  |
-| POST | `/api/waves` | Create Wave |  |
-| POST | `/api/waves/counts` | Wave Counts |  |
-| POST | `/api/waves/scene` | Share Scene |  |
-| POST | `/api/waves/tide-card` | Share Tide Card |  |
 | GET | `/api/waves/{wave_id}` | Get Thread |  |
-| DELETE | `/api/waves/{wave_id}` | Delete Wave |  |
-| POST | `/api/waves/{wave_id}/bookmark` | Save Wave |  |
-| DELETE | `/api/waves/{wave_id}/bookmark` | Unsave Wave |  |
-| POST | `/api/waves/{wave_id}/ripple` | Ripple |  |
-| DELETE | `/api/waves/{wave_id}/ripple` | Unripple |  |
-| POST | `/api/waves/{wave_id}/shell` | Shell |  |
-| DELETE | `/api/waves/{wave_id}/shell` | Unshell |  |
 | GET | `/api/weather` | Weather | lat, lon |
 | GET | `/api/webcams-map` | Webcams Map | s, n, w, e, z, category |
 | GET | `/api/weekend` | Weekend Forecast | slugs |
