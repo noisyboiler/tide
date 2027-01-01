@@ -605,3 +605,46 @@ curl -X POST http://localhost:8001/api/<endpoint> \
 
 </details>
 
+---
+
+## 10. Outside APIs and services
+
+**Last updated: 2027-01-01 21:53 UTC**
+
+> **Contributors:** when you add, remove or change an outside API or service, update this table **and** the "Last updated" date and time above (UTC) in the same commit.
+
+| Service | What Tide uses it for | Key needed | Limits to know |
+|---|---|---|---|
+| [Open-Meteo Forecast](https://open-meteo.com/) | weather, sunshine, rain-triggered sewage alerts, best sunny day | no | 10,000 calls/day (free, non-commercial) |
+| [Open-Meteo Marine](https://open-meteo.com/en/docs/marine-weather-api) | waves, swell, sea temperature, surf ratings and safety | no | 10,000 calls/day |
+| [Open-Meteo Geocoding](https://open-meteo.com/en/docs/geocoding-api) | town search | no | 10,000 calls/day |
+| [NOAA Space Weather](https://www.swpc.noaa.gov/) | aurora chance | no | fair use |
+| [OpenStreetMap Overpass](https://wiki.openstreetmap.org/wiki/Overpass_API) (3 public servers) | naturist beaches, food, toilets, watersports, access, lakes | no | a few slots per visitor IP; busy at peak times |
+| [Nominatim](https://nominatim.org/) | place lookups, beach seeding | no | max 1 request/second |
+| [Photon (Komoot)](https://photon.komoot.io/) | beach and town search | no | fair use |
+| [OSRM routing](https://routing.openstreetmap.de/) | drive times | no | fair use |
+| [BigDataCloud](https://www.bigdatacloud.com/) | visitor's nearest town | no | client-side free tier |
+| [Wikimedia Commons](https://commons.wikimedia.org/) | beach photos, photo of the day, bonus and skinny-dipping photos | no | polite rate; "too busy" at peak |
+| [Wikipedia](https://en.wikipedia.org/api/rest_v1/) | beach summaries, facts, fun facts | no | 200 requests/second |
+| [Wikidata](https://query.wikidata.org/) | beach facts, European beaches, naturist and LGBT+ tags | no | 60 s of query time per minute |
+| [Openverse](https://api.openverse.org/) | naturist photos per beach | optional (registered app) | anonymous: about 1,000/day |
+| [iNaturalist](https://api.inaturalist.org/) | wildlife seen at beaches | no | about 60 requests/minute |
+| [Google News RSS](https://news.google.com/) | beach news | no | fair use |
+| [EEA bathing water](https://www.eea.europa.eu/en/topics/in-depth/bathing-water) | European water quality | no | — |
+| [SEPA](https://www.sepa.org.uk/environment/water/bathing-waters/) | Scottish water quality | no | — |
+| [Beaches.ie](https://www.beaches.ie/) | Irish water quality | no | — |
+| [DAERA](https://www.daera-ni.gov.uk/) | Northern Ireland water quality | no | — |
+| Water company storm-overflow feeds (ArcGIS) | live sewage spills: Thames, Southern, South West, Wessex, Anglian, Severn Trent, United Utilities, Yorkshire, Northumbrian, Dŵr Cymru, Scottish Water | no | fair use |
+| [YouTube Data API](https://developers.google.com/youtube/v3) | surf videos, weekly big-wave feed | `YOUTUBE_API_KEY` | 10,000 units/day (a search costs 100) |
+| [Windy Webcams](https://api.windy.com/webcams) | beach webcams | `WINDY_API_KEY` | per-plan; reported in response headers |
+| [Stripe](https://stripe.com/) | donations | `STRIPE_SECRET_KEY` | — |
+| Emergent AI (Claude) | beach summaries, photo checks, scenic photo picks | `EMERGENT_LLM_KEY` | Tide caps photo checks at 300/day |
+| Emergent email (Resend) | alerts, weekly digest, confirmations | `EMERGENT_EMAIL_KEY` | — |
+| Emergent object storage | visitor photo uploads | `EMERGENT_STORAGE_KEY` | — |
+| [Google Search Console](https://search.google.com/search-console) | weekly search insights, sitemap submission | connector | 1,200 queries/minute |
+| [IndexNow](https://www.indexnow.org/) | tells Bing and others about new pages | `INDEXNOW_KEY` | 10,000 URLs per request |
+| [Instagram](https://developers.facebook.com/docs/instagram) / [Facebook](https://developers.facebook.com/) | beach photos, sign-in | `INSTAGRAM_APP_ID`, `META_APP_ID` + secrets | per Meta app limits |
+| [Trustpilot TrustBox](https://business.trustpilot.com/) | reviews strip on every page | no (business ID in page) | — |
+| [MongoDB](https://www.mongodb.com/) | database for everything | `MONGO_URL`, `DB_NAME` | — |
+
+Most data is fetched on first visit and cached in MongoDB, so outside services are only called again when the cache expires.

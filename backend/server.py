@@ -48,8 +48,9 @@ from storage import APP_NAME, get_object, put_object  # noqa: E402
 from emailer import send_email  # noqa: E402
 from beach_photos import commons_photos_near, rank_photos  # noqa: E402
 
-client = AsyncIOMotorClient(os.environ['MONGO_URL'])
+client = AsyncIOMotorClient(os.environ['MONGO_URL'], maxPoolSize=40, serverSelectionTimeoutMS=8000, connectTimeoutMS=8000, socketTimeoutMS=60000)
 db = client[os.environ['DB_NAME']]
+health_client = AsyncIOMotorClient(os.environ['MONGO_URL'], maxPoolSize=2, serverSelectionTimeoutMS=4000, connectTimeoutMS=4000)
 logger = logging.getLogger(__name__)
 
 INDEXES: dict[str, list[IndexModel]] = {
@@ -1527,6 +1528,10 @@ async def town_page(town: str):
 
 
 async def mark_duplicate_beaches() -> None:
+    day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    if (await db.cache.find_one({"_id": "dupes-marked"}) or {}).get("day") == day:
+        return
+    await db.cache.update_one({"_id": "dupes-marked"}, {"$set": {"day": day}}, upsert=True)
     groups = db.beaches.aggregate([{"$match": {"naturist": {"$ne": True}}},
                                    {"$group": {"_id": {"n": "$name", "la": {"$round": ["$lat", 2]}, "lo": {"$round": ["$lon", 2]}}, "c": {"$sum": 1},
                                                "b": {"$push": {"slug": "$slug", "lat": "$lat", "lon": "$lon", "p": {"$ifNull": ["$photo_count", 0]}, "t": "$created_at"}}}},
@@ -2408,20 +2413,11 @@ async def fill_place_slugs() -> None:
 async def seed_famous_beaches() -> None:
     await fill_place_slugs()
     await seed_coasts()
-    spawn(seed_europe())
-    spawn(seed_boxes(ASIA_LANE))
-    spawn(seed_boxes(PACIFIC_LANE))
-    spawn(seed_boxes(AFRICA_LANE))
-    spawn(seed_boxes(RUSSIA_LANE))
-    spawn(seed_boxes(POLAR_LANE))
-    spawn(seed_boxes(BALTIC_LANE))
-    spawn(seed_boxes(NORTH_LANE))
-    spawn(seed_boxes(AFRICA_LAKES))
-    spawn(lakes_osm_import())
-    spawn(bulk_osm_import())
     spawn(access_sweep())
-    spawn(seed_antarctica())
-    await seed_boxes()
+    for job in (seed_europe(), seed_boxes(ASIA_LANE), seed_boxes(PACIFIC_LANE), seed_boxes(AFRICA_LANE), seed_boxes(RUSSIA_LANE),
+                seed_boxes(POLAR_LANE), seed_boxes(BALTIC_LANE), seed_boxes(NORTH_LANE), seed_boxes(AFRICA_LAKES), seed_antarctica(),
+                seed_boxes(), lakes_osm_import(), bulk_osm_import()):
+        await run_quietly(job)
     if await db.beaches.count_documents({}) >= len(FAMOUS_BEACHES) // 2:
         return
     for q, must, *area in FAMOUS_BEACHES:
@@ -9069,7 +9065,7 @@ api.include_router(instagram_router(db, member, publish_image_wave))
 @api.get("/health")
 async def health():
     try:
-        await asyncio.wait_for(db.command("ping"), timeout=3)
+        await asyncio.wait_for(health_client[os.environ['DB_NAME']].command("ping"), timeout=5)
         return {"ok": True, "db": "ok"}
     except Exception:
         return JSONResponse({"ok": False, "db": "unreachable"}, status_code=503)
@@ -10036,35 +10032,37 @@ async def water_league(kind: str = Query(default="ratings", pattern="^(ratings|s
     return data
 
 
+async def run_quietly(coro) -> None:
+    try:
+        await coro
+    except Exception as exc:
+        logger.warning("background job %s failed: %s", getattr(coro, "__name__", coro), exc)
+
+
+async def background_work() -> None:
+    # one job at a time so a small server stays responsive after every start
+    await asyncio.sleep(60)
+    for loop in (fill_town_slugs, hide_non_beaches, restore_inland, tide_check_sweep, water_sync, indexnow_sync, refresh_sea_grid):
+        spawn(run_quietly(loop()))
+        await asyncio.sleep(20)
+    for job in (fix_country_names, mark_duplicate_beaches, missing_country_beaches_once, seed_zimbabwe_beaches, fix_areas,
+                tag_naturist_names, secret_story_sweep, recheck_stories, indexnow_recrawl, backfill_beach_photos, seed_famous_beaches):
+        await run_quietly(job())
+        await asyncio.sleep(5)
+
+
 @app.on_event("startup")
 async def startup():
     spawn(payments.sync_catalog_on_startup())
     spawn(surf_alert_loop())
-    spawn(fix_country_names())
-    spawn(mark_duplicate_beaches())
-    spawn(fill_town_slugs())
-    spawn(missing_country_beaches_once())
-    spawn(seed_zimbabwe_beaches())
-    spawn(fix_areas())
-    spawn(hide_non_beaches())
-    spawn(restore_inland())
-    await db.beaches_hidden.create_index([("lat", 1), ("lon", 1)])
-    spawn(tide_check_sweep())
-    spawn(water_sync())
-    spawn(tag_naturist_names())
-    spawn(secret_story_sweep())
-    spawn(recheck_stories())
-    spawn(indexnow_sync())
-    spawn(indexnow_recrawl())
     spawn(insights_email_loop())
+    await db.beaches_hidden.create_index([("lat", 1), ("lon", 1)])
     app.state.index_task = asyncio.create_task(ensure_indexes())
     try:
         await seed_samples()
     except Exception as exc:
         logger.error("seed failed: %s", exc)
-    app.state.beach_task = asyncio.create_task(seed_famous_beaches())
-    spawn(backfill_beach_photos())
-    spawn(refresh_sea_grid())
+    app.state.beach_task = asyncio.create_task(background_work())
     try:
         await remove_qa_accounts()
     except Exception as exc:
@@ -10078,3 +10076,4 @@ async def shutdown_db_client():
     with suppress(asyncio.CancelledError):
         await app.state.index_task
     client.close()
+    health_client.close()
