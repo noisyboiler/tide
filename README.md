@@ -297,6 +297,8 @@ python scripts/export_sample.py
 
 | Script | Run from | What it does |
 |---|---|---|
+| `install.sh` / `install.zsh` | project folder | Installs everything: system tools (Git, Python 3.11, Node 20, Yarn, Docker — via Homebrew on macOS or apt on Ubuntu/Debian/WSL), then the backend and website packages and local settings. `--project-only` skips the system tools. Safe to run again. |
+| `tide.sh` / `tide.zsh` | project folder | Starts and stops Tide in the background: `start [--seed]`, `stop [--all]` (`--all` also stops MongoDB), `restart`, `status`, `logs`. Logs go to `logs/`, process IDs to `.run/`. |
 | `scripts/run-local.sh` | project folder | Starts everything locally in bash: checks tools, starts MongoDB, installs packages when they change, starts the backend, waits until healthy, starts the website. Ctrl+C stops it all. |
 | `scripts/run-local.zsh` | project folder | The same, written for zsh (the default shell on macOS). |
 | `backend/scripts/seed_sample.py` | `backend/` (venv on) | Loads 15 sample beaches with their photos, stories, food, walks and more. Safe to run again; never deletes anything. |
@@ -310,6 +312,16 @@ Run-script options (same for both):
 ./scripts/run-local.sh --no-install   # skip package installs for a faster start
 BACKEND_PORT=8002 FRONTEND_PORT=3001 ./scripts/run-local.sh
 BROWSER=none ./scripts/run-local.sh   # don't open a browser tab
+```
+
+Background start and stop:
+
+```bash
+./install.sh            # once (or ./install.zsh)
+./tide.sh start --seed  # first time: also loads sample beaches
+./tide.sh status
+./tide.sh logs          # follow both logs, Ctrl+C to stop following
+./tide.sh stop          # add --all to stop MongoDB too
 ```
 
 The backend log is written to `logs/backend.log` (not committed to git).

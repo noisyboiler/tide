@@ -187,7 +187,17 @@ cd tide
 
 Replace `<your-github-repository-url>` with the address of your Tide repository on GitHub (the green **Code** button → copy the HTTPS address).
 
-### 3. Start Tide with one command
+### 3. The two-command way (recommended)
+
+```bash
+chmod +x install.sh install.zsh tide.sh tide.zsh
+./install.sh            # macOS: ./install.zsh — installs all the tools and packages
+./tide.sh start --seed  # macOS: ./tide.zsh start --seed
+```
+
+`install` can also install Git, Python, Node, Yarn and Docker for you, so you can skip the install sections above (on macOS, click **Install** if Apple asks for its command-line tools, then run `./install.zsh` again). When `start` says **"Tide is running"**, open http://localhost:3000. Stop with `./tide.sh stop` (or `./tide.zsh stop`), check with `status`.
+
+### 3b. Or: start Tide in the terminal window
 
 On **macOS** (zsh):
 
